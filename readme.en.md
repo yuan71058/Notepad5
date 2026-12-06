@@ -84,7 +84,7 @@ You can also switch it from *Settings → Advanced Settings → UI Language*.
 
 ### Appearance
 - The dark theme covers window, menus, toolbar, tab strip and editor, and is compiled into the exe — a single folder is enough.
-- *Settings → Theme* offers **Follow system / Light / Dark**, and following the system reacts live to Windows theme changes.
+- *Scheme → Style Theme* offers **Follow system / Light / Dark**, and following the system reacts live to Windows theme changes.
 - The toolbar uses the [Lucide](https://lucide.dev) line icon set, so strokes stay even in the dark theme.
 
 ### Automatic encoding detection
