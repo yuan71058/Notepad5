@@ -48,12 +48,12 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.12.6393-win64-zh-Hans.zip` | x64 | 自带简体中文界面资源，**推荐** |
-| `Notepad5-v26.12.6393-win64-en.zip` | x64 | 纯英文，体积最小 |
-| `Notepad5-v26.12.6393-win64-i18n.zip` | x64 | 11 种界面语言：de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
-| `Notepad5-v26.12.6393-win32-zh-Hans.zip` | x86 | 32 位系统用，自带简体中文 |
-| `Notepad5-v26.12.6393-win32-en.zip` | x86 | 32 位，纯英文 |
-| `Notepad5-v26.12.6393-win32-i18n.zip` | x86 | 32 位，11 种界面语言 |
+| `Notepad5-v26.13.6392-win64-zh-Hans.zip` | x64 | 自带简体中文界面资源，**推荐** |
+| `Notepad5-v26.13.6392-win64-en.zip` | x64 | 纯英文，体积最小 |
+| `Notepad5-v26.13.6392-win64-i18n.zip` | x64 | 11 种界面语言：de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
+| `Notepad5-v26.13.6392-win32-zh-Hans.zip` | x86 | 32 位系统用，自带简体中文 |
+| `Notepad5-v26.13.6392-win32-en.zip` | x86 | 32 位，纯英文 |
+| `Notepad5-v26.13.6392-win32-i18n.zip` | x86 | 32 位，11 种界面语言 |
 
 解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。

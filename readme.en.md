@@ -48,12 +48,12 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.12.6393-win64-zh-Hans.zip` | x64 | bundles the Simplified Chinese UI, **recommended** |
-| `Notepad5-v26.12.6393-win64-en.zip` | x64 | English only, smallest |
-| `Notepad5-v26.12.6393-win64-i18n.zip` | x64 | 11 UI languages: de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
-| `Notepad5-v26.12.6393-win32-zh-Hans.zip` | x86 | for 32-bit Windows, bundles Simplified Chinese |
-| `Notepad5-v26.12.6393-win32-en.zip` | x86 | 32-bit, English only |
-| `Notepad5-v26.12.6393-win32-i18n.zip` | x86 | 32-bit, 11 UI languages |
+| `Notepad5-v26.13.6392-win64-zh-Hans.zip` | x64 | bundles the Simplified Chinese UI, **recommended** |
+| `Notepad5-v26.13.6392-win64-en.zip` | x64 | English only, smallest |
+| `Notepad5-v26.13.6392-win64-i18n.zip` | x64 | 11 UI languages: de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
+| `Notepad5-v26.13.6392-win32-zh-Hans.zip` | x86 | for 32-bit Windows, bundles Simplified Chinese |
+| `Notepad5-v26.13.6392-win32-en.zip` | x86 | 32-bit, English only |
+| `Notepad5-v26.13.6392-win32-i18n.zip` | x86 | 32-bit, 11 UI languages |
 
 Unzip anywhere and run `Notepad5.exe` — portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
