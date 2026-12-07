@@ -253,6 +253,7 @@ void UpdateWindowTitle() noexcept;
 void UpdateStatusbar() noexcept;
 void UpdateStatusBarCache(int item) noexcept;
 void UpdateToolbar() noexcept;
+void TabBar_RefreshFont() noexcept;
 void UpdateFoldMarginWidth() noexcept;
 void UpdateLineNumberWidth() noexcept;
 void UpdateBookmarkMarginWidth() noexcept;

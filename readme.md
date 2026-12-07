@@ -48,12 +48,12 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.12.6392-win64-zh-Hans.zip` | x64 | 自带简体中文界面资源，**推荐** |
-| `Notepad5-v26.12.6392-win64-en.zip` | x64 | 纯英文，体积最小 |
-| `Notepad5-v26.12.6392-win64-i18n.zip` | x64 | 11 种界面语言：de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
-| `Notepad5-v26.12.6392-win32-zh-Hans.zip` | x86 | 32 位系统用，自带简体中文 |
-| `Notepad5-v26.12.6392-win32-en.zip` | x86 | 32 位，纯英文 |
-| `Notepad5-v26.12.6392-win32-i18n.zip` | x86 | 32 位，11 种界面语言 |
+| `Notepad5-v26.12.6393-win64-zh-Hans.zip` | x64 | 自带简体中文界面资源，**推荐** |
+| `Notepad5-v26.12.6393-win64-en.zip` | x64 | 纯英文，体积最小 |
+| `Notepad5-v26.12.6393-win64-i18n.zip` | x64 | 11 种界面语言：de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
+| `Notepad5-v26.12.6393-win32-zh-Hans.zip` | x86 | 32 位系统用，自带简体中文 |
+| `Notepad5-v26.12.6393-win32-en.zip` | x86 | 32 位，纯英文 |
+| `Notepad5-v26.12.6393-win32-i18n.zip` | x86 | 32 位，11 种界面语言 |
 
 解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。
@@ -86,6 +86,7 @@ UILanguage=2052
 - 暗色主题覆盖窗口、菜单、工具栏、标签栏与编辑区，主题内嵌进 exe，单文件夹即可用。
 - 「设置 → 主题」可选 **跟随系统 / 亮色 / 暗色**；跟随系统时随 Windows 深浅色实时切换。
 - 工具栏图标整套换成 [Lucide](https://lucide.dev) 线性图标，暗色主题下线条均匀不发糊。
+- 标签栏沿用菜单同款界面字体（按 DPI 缩放），页签为直角色块、活动页签顶部一条蓝色指示条；关闭按钮是矢量细线叉，悬停时出现圆形浅底。
 
 ### 编码自动识别
 - 无 BOM 的 **GB18030** 正确识别，四字节扩展区（如 `𠀀`）不再显示成 `\xNN`。
@@ -112,6 +113,7 @@ UILanguage=2052
 | 切标签后自动换行被关掉 | 新标签的 `EditFileVars` 被 memset 成 0，切换时 `Apply()` 把 `SC_WRAP_NONE` 写回 |
 | 标签栏在暗色主题下仍是白底 | `SysTabControl32` 不发送 `NM_CUSTOMDRAW`，改为 `TCS_OWNERDRAWFIXED` + `WM_DRAWITEM` 自绘 |
 | 「全部关闭」只是清空当前标签 | 最后一个标签走 `FileLoad(FileLoadFlag_New)`，`TabPrepareForLoad()` 又开了新标签；改为原地复用 |
+| 标签栏字体不跟随程序、关闭按钮是文字 ×、最后一个标签右侧露出白色空白 | 自绘标签改用系统界面字体（110%），关闭图标改为矢量叉 + 悬停圆底，并把条带右侧空白统一成条带底色 |
 | 中文包在英文 Windows 上打开是英文 | 单语言构建残留的 `.obj` 让多语言 exe 把 locale 加载器编译掉了；构建脚本改为结束即清理，中文包附带 `UILanguage=2052` |
 
 ---

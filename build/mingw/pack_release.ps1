@@ -22,7 +22,7 @@
     .\pack_release.ps1 -NoZip
 #>
 param(
-    [string]$Version = 'v26.12.6392',
+    [string]$Version = 'v26.12.6393',
     [ValidateSet('win64', 'win32', 'all')]
     [string]$Arch = 'win64',
     [switch]$NoZip

@@ -48,12 +48,12 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.12.6392-win64-zh-Hans.zip` | x64 | bundles the Simplified Chinese UI, **recommended** |
-| `Notepad5-v26.12.6392-win64-en.zip` | x64 | English only, smallest |
-| `Notepad5-v26.12.6392-win64-i18n.zip` | x64 | 11 UI languages: de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
-| `Notepad5-v26.12.6392-win32-zh-Hans.zip` | x86 | for 32-bit Windows, bundles Simplified Chinese |
-| `Notepad5-v26.12.6392-win32-en.zip` | x86 | 32-bit, English only |
-| `Notepad5-v26.12.6392-win32-i18n.zip` | x86 | 32-bit, 11 UI languages |
+| `Notepad5-v26.12.6393-win64-zh-Hans.zip` | x64 | bundles the Simplified Chinese UI, **recommended** |
+| `Notepad5-v26.12.6393-win64-en.zip` | x64 | English only, smallest |
+| `Notepad5-v26.12.6393-win64-i18n.zip` | x64 | 11 UI languages: de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
+| `Notepad5-v26.12.6393-win32-zh-Hans.zip` | x86 | for 32-bit Windows, bundles Simplified Chinese |
+| `Notepad5-v26.12.6393-win32-en.zip` | x86 | 32-bit, English only |
+| `Notepad5-v26.12.6393-win32-i18n.zip` | x86 | 32-bit, 11 UI languages |
 
 Unzip anywhere and run `Notepad5.exe` — portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
@@ -86,6 +86,7 @@ You can also switch it from *Settings → Advanced Settings → UI Language*.
 - The dark theme covers window, menus, toolbar, tab strip and editor, and is compiled into the exe — a single folder is enough.
 - *Settings → Theme* offers **Follow system / Light / Dark**, and following the system reacts live to Windows theme changes.
 - The toolbar uses the [Lucide](https://lucide.dev) line icon set, so strokes stay even in the dark theme.
+- The tab strip uses the same UI font as the menus (scaled with DPI), draws flat rectangular tabs with a blue indicator on the active one, and shows a vector close cross with a round hover backdrop.
 
 ### Automatic encoding detection
 - BOM-less **GB18030** is detected correctly; four-byte characters (e.g. `𠀀`) no longer show up as `\xNN`.

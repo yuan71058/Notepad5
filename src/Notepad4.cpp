@@ -29,6 +29,7 @@
 // #include <dbghelp.h>
 #include <cstdio>
 #include <cinttypes>
+#include <cmath>
 #include "SciCall.h"
 #include "VectorISA.h"
 #include "config.h"
@@ -1719,6 +1720,13 @@ static int s_iTabActive = 0;
 // set when the last tab is reset in place, so "File > New" must not open a tab
 static bool s_bTabReuseForNew = false;
 static HWND hwndTab = nullptr;
+// index of the tab under the mouse, or -1; the tab control does not report hot
+// tracking to an owner drawn item, so it is maintained here
+static int s_iTabHot = -1;
+// index of the tab whose close button is under the mouse, or -1
+static int s_iTabHotClose = -1;
+// scaled copy of the UI font used for the tab labels
+static HFONT s_hTabFont = nullptr;
 void UpdateStatusbar() noexcept;
 void UpdateLineNumberWidth() noexcept;
 void UpdateStatusBarCache(int item) noexcept;
@@ -1893,7 +1901,14 @@ static int TabItemWidth() noexcept {
 	// leave room for the control border, otherwise the last tab scrolls out of view
 	int width = (rc.right - rc.left - MulDiv(4, static_cast<int>(g_uCurrentDPI), 96)) / s_iTabCount;
 	const int minWidth = MulDiv(64, static_cast<int>(g_uCurrentDPI), 96);
-	return (width < minWidth) ? minWidth : width;
+	// do not stretch a couple of tabs across a wide window, keep them compact
+	const int maxWidth = MulDiv(240, static_cast<int>(g_uCurrentDPI), 96);
+	if (width < minWidth) {
+		width = minWidth;
+	} else if (width > maxWidth) {
+		width = maxWidth;
+	}
+	return width;
 }
 
 static void TabApplyItemWidth() noexcept {
@@ -1905,8 +1920,8 @@ static void TabApplyItemWidth() noexcept {
 }
 
 static void TabCloseRect(const RECT &rcItem, RECT &rcClose) noexcept {
-	const int size = MulDiv(13, static_cast<int>(g_uCurrentDPI), 96);
-	rcClose.right = rcItem.right - MulDiv(4, static_cast<int>(g_uCurrentDPI), 96);
+	const int size = MulDiv(14, static_cast<int>(g_uCurrentDPI), 96);
+	rcClose.right = rcItem.right - MulDiv(5, static_cast<int>(g_uCurrentDPI), 96);
 	rcClose.left = rcClose.right - size;
 	const int mid = rcItem.top + (rcItem.bottom - rcItem.top) / 2;
 	rcClose.top = mid - size / 2;
@@ -2003,6 +2018,9 @@ static void TabUpdateLabels() noexcept {
 	if (hwndTab == nullptr || s_iTabCount == 0) {
 		return;
 	}
+	// indexes shift when tabs are added or closed, drop the stale hover index
+	s_iTabHot = -1;
+	s_iTabHotClose = -1;
 	TabSaveState();
 
 	// keep the control item count in sync with the tab array
@@ -2056,22 +2074,132 @@ static void TabUpdateVisibility(HWND hwnd) noexcept {
 	MsgSize(hwnd, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rc.right), static_cast<int>(rc.bottom)));
 }
 
+// Colours for the owner drawn tab strip, resolved from the active UI theme so
+// the strip follows light/dark switches instead of keeping a fixed dark palette.
+struct TabBarColors {
+	COLORREF crBack;			// strip behind the tabs
+	COLORREF crTab;				// inactive tab fill
+	COLORREF crTabHot;			// inactive tab under the pointer
+	COLORREF crTabEdge;			// inactive tab outline
+	COLORREF crTabSelected;		// active tab, merges with the editor below
+	COLORREF crTabSelectedEdge;
+	COLORREF crText;
+	COLORREF crTextSelected;
+	COLORREF crClose;
+	COLORREF crCloseSelected;
+	COLORREF crCloseHot;		// close glyph under the pointer
+	COLORREF crCloseHotBack;	// rounded backdrop behind that glyph
+	COLORREF crAccent;			// indicator on top of the active tab
+	COLORREF crSeparator;		// bottom edge between the strip and the editor
+	COLORREF crBand;			// toolbar band above the strip, fills the outer corners
+	COLORREF crBandEdge;		// hairline along the rounded strip corners
+};
+
+static TabBarColors GetTabBarColors() noexcept {
+	// strip colour matches the toolbar band painted by the rebar
+	if (DarkMode_IsActive()) {
+		return {
+			DarkMode_GetRebarBackColor(),
+			RGB(52, 52, 52), RGB(57, 57, 57), RGB(70, 70, 70),
+			RGB(62, 62, 62), RGB(86, 86, 86),
+			RGB(168, 168, 168), RGB(242, 242, 242),
+			RGB(128, 128, 128), RGB(214, 214, 214),
+			RGB(236, 236, 236), RGB(78, 78, 78),
+			RGB(96, 160, 240),
+			RGB(36, 36, 36),
+			RGB(56, 56, 56),
+			RGB(0x46, 0x46, 0x46)
+		};
+	}
+	// light theme: the active tab takes the editor colours so both surfaces join
+	return {
+		DarkMode_GetRebarBackColor(),
+		RGB(0xE2, 0xE2, 0xE2), RGB(0xEE, 0xEE, 0xEE), RGB(0xCF, 0xCF, 0xCF),
+		SciCall_StyleGetBack(STYLE_DEFAULT), RGB(0xC8, 0xC8, 0xC8),
+		GetSysColor(COLOR_BTNTEXT), SciCall_StyleGetFore(STYLE_DEFAULT),
+		GetSysColor(COLOR_GRAYTEXT), GetSysColor(COLOR_BTNTEXT),
+		RGB(32, 32, 32), RGB(0xD6, 0xD6, 0xD6),
+		RGB(0, 120, 215),
+		RGB(0xC8, 0xC8, 0xC8),
+		GetSysColor(COLOR_WINDOW),
+		RGB(0xDC, 0xDC, 0xDC)
+	};
+}
+
+// Tab body: a plain rectangle, clipped at the bottom so the active tab still
+// joins the editor below without a seam.
+static void TabFillShape(HDC hdc, const RECT &rc, int radius, COLORREF fill, COLORREF edge) noexcept {
+	HBRUSH hbr = CreateSolidBrush(fill);
+	HPEN hpen = CreatePen(PS_SOLID, 1, edge);
+	HGDIOBJ hbrOld = SelectObject(hdc, hbr);
+	HGDIOBJ hpenOld = SelectObject(hdc, hpen);
+	const int state = SaveDC(hdc);
+	IntersectClipRect(hdc, rc.left, rc.top, rc.right, rc.bottom);
+	RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom + radius, radius * 2, radius * 2);
+	RestoreDC(hdc, state);
+	SelectObject(hdc, hbrOld);
+	SelectObject(hdc, hpenOld);
+	DeleteObject(hbr);
+	DeleteObject(hpen);
+}
+
+// Perfect circle, used behind the close button; RoundRect gets lumpy once the
+// corner diameter reaches the full height, so use Ellipse for this one.
+static void TabFillCircle(HDC hdc, const RECT &rc, COLORREF fill) noexcept {
+	HBRUSH hbr = CreateSolidBrush(fill);
+	HPEN hpen = CreatePen(PS_SOLID, 1, fill);
+	HGDIOBJ hbrOld = SelectObject(hdc, hbr);
+	HGDIOBJ hpenOld = SelectObject(hdc, hpen);
+	Ellipse(hdc, rc.left, rc.top, rc.right, rc.bottom);
+	SelectObject(hdc, hbrOld);
+	SelectObject(hdc, hpenOld);
+	DeleteObject(hbr);
+	DeleteObject(hpen);
+}
+
+// Body of one tab: gap fill, rounded tab, accent on the active tab. Shared by the
+// owner draw pass and by the frame repair pass below.
+static void TabPaintBody(HDC hdc, const RECT &rcItem, bool bSelected, bool bHot) noexcept {
+	const TabBarColors colors = GetTabBarColors();
+	const int dpi = static_cast<int>(g_uCurrentDPI);
+
+	// wipe the whole item first: the free space left by the inset tab body
+	// becomes the gap between two neighbouring tabs
+	HBRUSH hbr = CreateSolidBrush(colors.crBack);
+	FillRect(hdc, &rcItem, hbr);
+	DeleteObject(hbr);
+
+	RECT rcTab = rcItem;
+	const int gap = MulDiv(2, dpi, 96);
+	rcTab.left += gap;
+	rcTab.right -= gap;
+
+	// flat tiles: no outline, the fills alone separate the tabs from the strip
+	const COLORREF fill = bSelected ? colors.crTabSelected : (bHot ? colors.crTabHot : colors.crTab);
+	TabFillShape(hdc, rcTab, 0, fill, fill);
+
+	if (bSelected) {
+		// flat indicator across the active tab
+		const int accent = max(MulDiv(3, dpi, 96), 2);
+		RECT rcAccent = { rcTab.left, rcTab.top, rcTab.right, rcTab.top + accent };
+		TabFillShape(hdc, rcAccent, 0, colors.crAccent, colors.crAccent);
+	}
+}
+
 // The tab control does not support NM_CUSTOMDRAW (it is not in the custom draw
 // control list), so the strip is owner drawn: TCS_OWNERDRAWFIXED + WM_DRAWITEM.
 static void TabDrawItem(const DRAWITEMSTRUCT *dis) noexcept {
+	const TabBarColors colors = GetTabBarColors();
 	const bool bSelected = ((dis->itemState & ODS_SELECTED) != 0);
-	const COLORREF crItem = bSelected ? RGB(56, 56, 56) : RGB(38, 38, 38);
-	RECT rc = dis->rcItem;
-	HBRUSH hbr = CreateSolidBrush(crItem);
-	FillRect(dis->hDC, &rc, hbr);
-	DeleteObject(hbr);
-	if (bSelected) {
-		// accent line on top of the active tab, same colour family as the editor
-		RECT rcAccent = { rc.left, rc.top, rc.right, rc.top + 2 };
-		hbr = CreateSolidBrush(RGB(96, 160, 240));
-		FillRect(dis->hDC, &rcAccent, hbr);
-		DeleteObject(hbr);
-	}
+	const bool bHot = !bSelected && (static_cast<int>(dis->itemID) == s_iTabHot || (dis->itemState & ODS_HOTLIGHT) != 0);
+	const int dpi = static_cast<int>(g_uCurrentDPI);
+
+	TabPaintBody(dis->hDC, dis->rcItem, bSelected, bHot);
+
+	RECT rcTab = dis->rcItem;
+	const int gap = MulDiv(2, dpi, 96);
+	rcTab.left += gap;
+	rcTab.right -= gap;
 
 	WCHAR szText[MAX_PATH + 8];
 	TCITEM item{};
@@ -2082,22 +2210,174 @@ static void TabDrawItem(const DRAWITEMSTRUCT *dis) noexcept {
 	SendMessage(hwndTab, TCM_GETITEM, static_cast<WPARAM>(dis->itemID), AsInteger<LPARAM>(&item));
 
 	SetBkMode(dis->hDC, TRANSPARENT);
-	SetTextColor(dis->hDC, bSelected ? RGB(240, 240, 240) : RGB(170, 170, 170));
-	rc.left += 6;
-	rc.right -= 6;
+	SetTextColor(dis->hDC, bSelected ? colors.crTextSelected : colors.crText);
+	RECT rcText = rcTab;
+	rcText.left += MulDiv(8, dpi, 96);
+	rcText.right -= MulDiv(8, dpi, 96);
 	RECT rcClose;
 	TabCloseRect(dis->rcItem, rcClose);
-	rc.right = rcClose.left - 2;
+	rcText.right = rcClose.left - MulDiv(4, dpi, 96);
 	HGDIOBJ hOld = SelectObject(dis->hDC, GetWindowFont(hwndTab));
-	DrawText(dis->hDC, szText, -1, &rc, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX | DT_END_ELLIPSIS);
+	DrawText(dis->hDC, szText, -1, &rcText, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX | DT_END_ELLIPSIS);
 	SelectObject(dis->hDC, hOld);
-	SetTextColor(dis->hDC, bSelected ? RGB(210, 210, 210) : RGB(130, 130, 130));
-	DrawText(dis->hDC, L"\u00D7", -1, &rcClose, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+
+	// close button: a vector cross, with a round backdrop while hovered
+	const bool bCloseHot = (static_cast<int>(dis->itemID) == s_iTabHotClose);
+	if (bCloseHot) {
+		// same box as the glyph, so the disc never reaches the tab outline
+		TabFillCircle(dis->hDC, rcClose, colors.crCloseHotBack);
+	}
+	const int cx = (rcClose.left + rcClose.right) / 2;
+	const int cy = (rcClose.top + rcClose.bottom) / 2;
+	int arm = MulDiv(4, dpi, 96);
+	if (arm < 3) {
+		arm = 3;
+	}
+	const int pen = max(1, MulDiv(1, dpi, 96));
+	const COLORREF closeColor = bCloseHot ? colors.crCloseHot
+		: (bSelected ? colors.crCloseSelected : colors.crClose);
+	HPEN hpen = CreatePen(PS_SOLID, pen, closeColor);
+	HGDIOBJ hpenOld = SelectObject(dis->hDC, hpen);
+	MoveToEx(dis->hDC, cx - arm, cy - arm, nullptr);
+	LineTo(dis->hDC, cx + arm + 1, cy + arm + 1);
+	MoveToEx(dis->hDC, cx + arm, cy - arm, nullptr);
+	LineTo(dis->hDC, cx - arm - 1, cy + arm + 1);
+	SelectObject(dis->hDC, hpenOld);
+	DeleteObject(hpen);
+}
+
+// Repaint the tab that gained or lost the pointer, so an owner drawn strip
+// still gives hover feedback.
+static void TabSetHot(HWND hwnd, int index) noexcept {
+	if (s_iTabHot == index) {
+		return;
+	}
+	const int pad = MulDiv(2, static_cast<int>(g_uCurrentDPI), 96);
+	if (s_iTabHot >= 0) {
+		RECT rcOld;
+		if (SendMessage(hwnd, TCM_GETITEMRECT, static_cast<WPARAM>(s_iTabHot), AsInteger<LPARAM>(&rcOld))) {
+			InflateRect(&rcOld, 0, pad);
+			InvalidateRect(hwnd, &rcOld, FALSE);
+		}
+	}
+	s_iTabHot = index;
+	if (index >= 0) {
+		RECT rc;
+		if (SendMessage(hwnd, TCM_GETITEMRECT, static_cast<WPARAM>(index), AsInteger<LPARAM>(&rc))) {
+			InflateRect(&rc, 0, pad);
+			InvalidateRect(hwnd, &rc, FALSE);
+		}
+	}
+}
+
+// Highlight the close button of the tab under the pointer.
+static void TabSetHotClose(HWND hwnd, int index, const POINT &pt) noexcept {
+	int close = -1;
+	if (index >= 0) {
+		RECT rcItem{}, rcClose;
+		if (SendMessage(hwnd, TCM_GETITEMRECT, static_cast<WPARAM>(index), AsInteger<LPARAM>(&rcItem))) {
+			TabCloseRect(rcItem, rcClose);
+			if (PtInRect(&rcClose, pt)) {
+				close = index;
+			}
+		}
+	}
+	if (s_iTabHotClose == close) {
+		return;
+	}
+	const int previous = s_iTabHotClose;
+	s_iTabHotClose = close;
+	RECT rc;
+	if (previous >= 0 && SendMessage(hwnd, TCM_GETITEMRECT, static_cast<WPARAM>(previous), AsInteger<LPARAM>(&rc))) {
+		InvalidateRect(hwnd, &rc, FALSE);
+	}
+	if (close >= 0 && SendMessage(hwnd, TCM_GETITEMRECT, static_cast<WPARAM>(close), AsInteger<LPARAM>(&rc))) {
+		InvalidateRect(hwnd, &rc, FALSE);
+	}
+}
+
+// comctl32 paints a classic raised 3D frame over the outer pixels of every owner
+// drawn item; put the theme colours back on that band once it has finished.
+static void TabRepairItemFrames(HDC hdc) noexcept {
+	if (hwndTab == nullptr) {
+		return;
+	}
+	const int frame = MulDiv(2, static_cast<int>(g_uCurrentDPI), 96);
+	for (int i = 0; i < s_iTabCount; i++) {
+		RECT rc;
+		if (!SendMessage(hwndTab, TCM_GETITEMRECT, static_cast<WPARAM>(i), AsInteger<LPARAM>(&rc))) {
+			continue;
+		}
+		// the frame of the current tab reaches a little above the item rect
+		RECT rcOuter = rc;
+		rcOuter.top = max<LONG>(rcOuter.top - frame, 0);
+		HRGN rgnFrame = CreateRectRgnIndirect(&rcOuter);
+		HRGN rgnInner = CreateRectRgn(rc.left + frame, rc.top + frame, rc.right - frame, rc.bottom - frame);
+		const bool bValid = (CombineRgn(rgnFrame, rgnFrame, rgnInner, RGN_DIFF) != ERROR);
+		DeleteObject(rgnInner);
+		if (!bValid) {
+			DeleteObject(rgnFrame);
+			continue;
+		}
+		const int saved = SaveDC(hdc);
+		SelectClipRgn(hdc, rgnFrame);
+		TabPaintBody(hdc, rc, i == s_iTabActive, i == s_iTabHot);
+		RestoreDC(hdc, saved);
+		DeleteObject(rgnFrame);
+	}
 }
 
 // The area right of the last tab is painted by the control itself; erase it with
 // the strip colour so the owner drawn items do not sit on a light band.
 static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) noexcept {
+	if (msg == WM_MOUSEMOVE) {
+		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+		TCHITTESTINFO hti{};
+		hti.pt = pt;
+		const int index = static_cast<int>(SendMessage(hwnd, TCM_HITTEST, 0, AsInteger<LPARAM>(&hti)));
+		TabSetHot(hwnd, index);
+		TabSetHotClose(hwnd, index, pt);
+		TRACKMOUSEEVENT tme{};
+		tme.cbSize = sizeof(tme);
+		tme.dwFlags = TME_LEAVE;
+		tme.hwndTrack = hwnd;
+		TrackMouseEvent(&tme);
+	} else if (msg == WM_MOUSELEAVE) {
+		TabSetHot(hwnd, -1);
+		TabSetHotClose(hwnd, -1, POINT{ -1, -1 });
+	} else if (msg == WM_PAINT) {
+		const LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
+		RECT rc;
+		GetClientRect(hwnd, &rc);
+		const TabBarColors colors = GetTabBarColors();
+		HDC hdc = GetDC(hwnd);
+		// comctl32 fills the area right of the last tab with the window colour;
+		// keep the whole strip on one tone instead
+		if (s_iTabCount > 0) {
+			RECT rcLast{};
+			if (SendMessage(hwnd, TCM_GETITEMRECT, static_cast<WPARAM>(s_iTabCount - 1), AsInteger<LPARAM>(&rcLast))) {
+				if (rcLast.right < rc.right) {
+					RECT rcEmpty = { rcLast.right, rc.top, rc.right, rc.bottom };
+					HBRUSH hbrEmpty = CreateSolidBrush(colors.crBack);
+					FillRect(hdc, &rcEmpty, hbrEmpty);
+					DeleteObject(hbrEmpty);
+				}
+			}
+		}
+		// comctl32 paints a light 3D edge along the bottom of the strip; it glares
+		// in dark mode, so cover it with the theme separator colour
+		const int edge = MulDiv(2, static_cast<int>(g_uCurrentDPI), 96);
+		if (rc.bottom - rc.top > edge) {
+			RECT rcEdge = { rc.left, rc.bottom - edge, rc.right, rc.bottom };
+			HBRUSH hbr = CreateSolidBrush(colors.crSeparator);
+			FillRect(hdc, &rcEdge, hbr);
+			DeleteObject(hbr);
+		}
+		// the control's own 3D frame is repainted after the owner draw items
+		TabRepairItemFrames(hdc);
+		ReleaseDC(hwnd, hdc);
+		return result;
+	}
 	if (msg == WM_LBUTTONUP || msg == WM_RBUTTONUP) {
 		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		TCHITTESTINFO hti{};
@@ -2119,27 +2399,62 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 			}
 		}
 	}
-	if (msg == WM_ERASEBKGND && DarkMode_IsActive()) {
+	if (msg == WM_ERASEBKGND) {
+		HDC hdc = AsPointer<HDC>(wParam);
 		RECT rc;
 		GetClientRect(hwnd, &rc);
-		HBRUSH hbr = CreateSolidBrush(DarkMode_GetRebarBackColor());
-		FillRect(AsPointer<HDC>(wParam), &rc, hbr);
+		const TabBarColors colors = GetTabBarColors();
+		HBRUSH hbr = CreateSolidBrush(colors.crBack);
+		FillRect(hdc, &rc, hbr);
 		DeleteObject(hbr);
 		return 1;
 	}
 	return DefSubclassProc(hwnd, msg, wParam, lParam);
 }
 
+// The font the rest of the UI uses: the system message font, the same face the
+// menus, dialogs and toolbars are drawn with.  Labels are a touch larger than
+// the menus, so the height alone is scaled up.  Returns an owned font or null.
+static constexpr int TabLabelPercent = 110;
+
+static HFONT TabBar_BuildFont() noexcept {
+	NONCLIENTMETRICS ncm{};
+	ncm.cbSize = sizeof(ncm);
+	if (!SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0)) {
+		return nullptr;
+	}
+	LOGFONT lf = ncm.lfMessageFont;
+	const int height = (lf.lfHeight < 0) ? -lf.lfHeight : lf.lfHeight;
+	int scaled = (height * TabLabelPercent + 50) / 100;
+	if (scaled <= 0) {
+		scaled = height;
+	}
+	lf.lfHeight = (lf.lfHeight < 0) ? -scaled : scaled;
+	return CreateFontIndirect(&lf);
+}
+
+// Last resort: whatever the window got, then the shell font.  Not owned.
+static HFONT TabBar_FallbackFont(HWND hwnd) noexcept {
+	HFONT hfont = (hwnd != nullptr) ? GetWindowFont(hwnd) : nullptr;
+	if (hfont == nullptr) {
+		hfont = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+	}
+	return hfont;
+}
+
 static void CreateTabBar(HWND hwnd, HINSTANCE hInstance) noexcept {
 	// the sizes must be known before creation: TCS_OWNERDRAWFIXED asks for the
 	// item size (WM_MEASUREITEM) while the control is being created
+	HFONT hfontTabs = TabBar_BuildFont();
+	const HFONT hfontUse = (hfontTabs != nullptr) ? hfontTabs : TabBar_FallbackFont(hwnd);
 	{
 		HDC hdc = GetDC(hwnd);
 		if (hdc != nullptr) {
-			HGDIOBJ hOld = SelectObject(hdc, GetWindowFont(hwnd));
+			// labels follow the UI font, same as the menus
+			HGDIOBJ hOld = SelectObject(hdc, hfontUse);
 			TEXTMETRIC tm{};
 			GetTextMetrics(hdc, &tm);
-			cyTabStrip = tm.tmHeight + MulDiv(8, static_cast<int>(g_uCurrentDPI), 96);
+			cyTabStrip = tm.tmHeight + MulDiv(12, static_cast<int>(g_uCurrentDPI), 96);
 			// fixed owner draw items are sized once, so pick a width that fits
 			// typical file names; longer ones are ellipsized
 			SIZE size{};
@@ -2158,14 +2473,23 @@ static void CreateTabBar(HWND hwnd, HINSTANCE hInstance) noexcept {
 	}
 
 	hwndTab = CreateWindowEx(0, WC_TABCONTROL, nullptr,
-							 WS_CHILD | WS_CLIPSIBLINGS | TCS_HOTTRACK | TCS_FOCUSNEVER | TCS_TOOLTIPS | TCS_OWNERDRAWFIXED | TCS_FIXEDWIDTH,
+							 WS_CHILD | WS_CLIPSIBLINGS | TCS_FOCUSNEVER | TCS_TOOLTIPS | TCS_OWNERDRAWFIXED | TCS_FIXEDWIDTH,
 							 0, 0, 0, 0, hwnd,
 							 AsPointer<HMENU, ULONG_PTR>(IDC_TABS), hInstance, nullptr);
 	if (hwndTab == nullptr) {
+		if (hfontTabs != nullptr) {
+			DeleteObject(hfontTabs);
+		}
 		return;
 	}
 	SetWindowSubclass(hwndTab, TabSubclassProc, 1, 0);
-	SendMessage(hwndTab, WM_SETFONT, AsInteger<WPARAM>(GetWindowFont(hwnd)), TRUE);
+	if (hfontTabs != nullptr) {
+		if (s_hTabFont != nullptr) {
+			DeleteObject(s_hTabFont);
+		}
+		s_hTabFont = hfontTabs;
+	}
+	SendMessage(hwndTab, WM_SETFONT, AsInteger<WPARAM>(hfontUse), TRUE);
 	// owner draw fixed items take their size from TCM_SETITEMSIZE, not WM_MEASUREITEM
 	TabApplyItemWidth();
 
@@ -2179,6 +2503,55 @@ static void CreateTabBar(HWND hwnd, HINSTANCE hInstance) noexcept {
 	s_tab[0].pLex = pLexCurrent;
 	TabSaveState();
 	TabUpdateVisibility(hwnd);
+}
+
+// Rebuild the scaled UI font for the tab labels and re-measure the strip, so a
+// larger system font does not clip them.
+void TabBar_RefreshFont() noexcept {
+	const UINT dpi = static_cast<UINT>(g_uCurrentDPI);
+	HWND hwndHost = (hwndMain != nullptr) ? hwndMain : hwndTab;
+	HFONT hfontNew = TabBar_BuildFont();
+	HFONT hfont = (hfontNew != nullptr) ? hfontNew : TabBar_FallbackFont(hwndHost);
+	if (hfont == nullptr) {
+		return;
+	}
+	HWND hwndMeasure = (hwndTab != nullptr) ? hwndTab : hwndMain;
+	if (hwndMeasure == nullptr) {
+		return;
+	}
+	int stripHeight = cyTabStrip;
+	HDC hdc = GetDC(hwndMeasure);
+	if (hdc != nullptr) {
+		HGDIOBJ hOld = SelectObject(hdc, hfont);
+		TEXTMETRIC tm{};
+		if (GetTextMetrics(hdc, &tm)) {
+			stripHeight = tm.tmHeight + MulDiv(12, static_cast<int>(dpi), 96);
+		}
+		SelectObject(hdc, hOld);
+		ReleaseDC(hwndMeasure, hdc);
+	}
+	if (hwndTab == nullptr) {
+		if (hfontNew != nullptr) {
+			DeleteObject(hfontNew);
+		}
+		return;
+	}
+	SendMessage(hwndTab, WM_SETFONT, AsInteger<WPARAM>(hfont), TRUE);
+	if (hfontNew != nullptr && hfontNew != s_hTabFont) {
+		HFONT hOldFont = s_hTabFont;
+		s_hTabFont = hfontNew;
+		if (hOldFont != nullptr) {
+			DeleteObject(hOldFont);
+		}
+	}
+	if (stripHeight > 0 && stripHeight != cyTabStrip) {
+		cyTabStrip = stripHeight;
+		TabApplyItemWidth();
+		RECT rc;
+		GetClientRect(hwndMain, &rc);
+		MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(rc.right, rc.bottom));
+	}
+	InvalidateRect(hwndTab, nullptr, TRUE);
 }
 
 void UpdateBookmarkMarginWidth() noexcept {
@@ -2412,6 +2785,8 @@ LRESULT MsgCreate(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 	// Tab bar, hidden until a second document is opened
 	CreateTabBar(hwnd, hInstance);
+	// styles and fonts are loaded by now, pick up the configured label font
+	TabBar_RefreshFont();
 
 	// Window Initialization
 
@@ -2662,6 +3037,11 @@ void MsgThemeChanged(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	SendMessage(hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(rc.right, rc.bottom));
 	UpdateToolbar();
 	UpdateStatusbar();
+
+	// owner drawn tab items pick their colours from the theme; repaint the strip
+	if (hwndTab != nullptr) {
+		InvalidateRect(hwndTab, nullptr, TRUE);
+	}
 }
 
 //=============================================================================
@@ -8849,3 +9229,5 @@ void AutoSave_DoWork(FileSaveFlag saveFlag) noexcept {
 		DeleteFile(tchPath);
 	}
 }
+
+
