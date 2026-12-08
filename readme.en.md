@@ -85,7 +85,7 @@ You can also switch it from *Settings → Advanced Settings → UI Language*.
 ### Appearance
 - The dark theme covers window, menus, toolbar, tab strip and editor, and is compiled into the exe — a single folder is enough.
 - *Scheme → Style Theme* offers **Follow system / Light / Dark**, and following the system reacts live to Windows theme changes.
-- The toolbar uses the [Lucide](https://lucide.dev) line icon set, so strokes stay even in the dark theme.
+- The toolbar uses the [Lucide](https://lucide.dev) line icon set, so strokes stay even in the dark theme; the bundled matepath browser got its own 15-slot toolbar redrawn from the same art.
 - The tab strip uses the same UI font as the menus (scaled with DPI), draws flat rectangular tabs with a blue indicator on the active one, and shows a vector close cross with a round hover backdrop.
 
 ### Automatic encoding detection
@@ -113,6 +113,7 @@ You can also switch it from *Settings → Advanced Settings → UI Language*.
 | Word wrap turned off after switching tabs | A new tab's `EditFileVars` was memset to zero, and `Apply()` on switch pushed `SC_WRAP_NONE` |
 | Tab strip stayed light in the dark theme | `SysTabControl32` never sends `NM_CUSTOMDRAW`; the strip is now `TCS_OWNERDRAWFIXED` with `WM_DRAWITEM` painting |
 | "Close All" only cleared the current tab | The last tab went through `FileLoad(FileLoadFlag_New)`, and `TabPrepareForLoad()` opened yet another tab; it now reuses the tab in place |
+| The bundled matepath toolbar still used the old colour bitmaps | matepath's resource script points at its own `matepath\res\Toolbar*.bmp` (15 slots) rather than the same-named files under `res\`, so swapping the editor icons never touched it; all five sizes (16/24/32/40/48) were re-rendered from the same Lucide line art |
 | The Chinese package opened in English | A previous single-language build left objects behind, so the "multi-language" exe was linked with the locale loader compiled out; the build script now cleans up, and the Chinese package ships `UILanguage=2052` |
 
 ---

@@ -37,7 +37,8 @@ Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme and improv
 - Fixed word wrap being reset when switching tabs.
 - Multi-tab editing: files opened or dropped each get their own tab; click to switch, File > Close Tab to close, and each tab keeps its own encoding, undo history and scroll position.
 
-- Toolbar icons redrawn from the Lucide line icon set: crisp in both light and dark themes.
+- Toolbar icons redrawn from the Lucide line icon set (27 slots): crisp in both light and dark themes.
+- The bundled matepath toolbar was redrawn from the same art (15 slots) instead of the old colour bitmaps.
 - About dialog now links to the Gitee repository (yuan71058/notepad4).
 - Dark theme palette, toolbar icons and dialog tuning.
 - Better encoding detection: BOM-less GB18030 is reported as GB18030; files whose bytes are also valid GBK (Korean UHC/cp949, ...) are resolved through the system charset detector instead of showing mojibake.
