@@ -39,6 +39,7 @@ Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme and improv
 
 - Toolbar icons redrawn from the Lucide line icon set (27 slots): crisp in both light and dark themes.
 - The bundled matepath toolbar was redrawn from the same art (15 slots) instead of the old colour bitmaps.
+- The context-menu entry now reads `Edit with Notepad&5`: the old `Notepad&4` kept the digit 4 as its mnemonic after the rename. All 12 locales fixed.
 - About dialog now links to the Gitee repository (yuan71058/notepad4).
 - Dark theme palette, toolbar icons and dialog tuning.
 - Better encoding detection: BOM-less GB18030 is reported as GB18030; files whose bytes are also valid GBK (Korean UHC/cp949, ...) are resolved through the system charset detector instead of showing mojibake.

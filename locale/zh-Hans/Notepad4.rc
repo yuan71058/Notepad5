@@ -1788,7 +1788,7 @@ BEGIN
     IDS_SAVEFILE            "正在保存“%s”..."
     IDS_PRINTFILE           "正在打印页面 %s..."
     IDS_SAVINGSETTINGS      "正在保存设置..."
-    IDS_LINKDESCRIPTION     "使用 Notepad5 编辑(&4)"
+    IDS_LINKDESCRIPTION     "使用 Notepad5 编辑(&5)"
     IDS_FILE_ASSOC_MENU     "文件类型关联(&A)..."
     IDS_TAB_CLOSE           "关闭标签(&C)"
     IDS_TAB_CLOSE_OTHERS    "关闭其他标签(&O)"

@@ -1738,7 +1738,7 @@ BEGIN
     IDS_SAVEFILE            "Speichere ""%s""..."
     IDS_PRINTFILE           "Drucke Seite %s..."
     IDS_SAVINGSETTINGS      "Einstellungen speichern..."
-    IDS_LINKDESCRIPTION     "Öffnen mit Notepad&4"
+    IDS_LINKDESCRIPTION     "Öffnen mit Notepad&5"
     IDS_FILTER_ALL          "Alle Dateien (*.*)|*.*|"
     IDS_FILTER_EXE          "Ausführbare Dateien (*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|Alle Dateien (*.*)|*.*|"
 END

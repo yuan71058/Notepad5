@@ -1739,7 +1739,7 @@ BEGIN
     IDS_SAVEFILE            "Сохранение ""%s""..."
     IDS_PRINTFILE           "Печать страницы %s..."
     IDS_SAVINGSETTINGS      "Сохранение настроек..."
-    IDS_LINKDESCRIPTION     "Редактировать в Notepad&4"
+    IDS_LINKDESCRIPTION     "Редактировать в Notepad&5"
     IDS_FILTER_ALL          "Все файлы (*.*)|*.*|"
     IDS_FILTER_EXE          "Исполняемые файлы (*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|Все файлы (*.*)|*.*|"
 END

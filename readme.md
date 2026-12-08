@@ -115,6 +115,7 @@ UILanguage=2052
 | 「全部关闭」只是清空当前标签 | 最后一个标签走 `FileLoad(FileLoadFlag_New)`，`TabPrepareForLoad()` 又开了新标签；改为原地复用 |
 | 标签栏字体不跟随程序、关闭按钮是文字 ×、最后一个标签右侧露出白色空白 | 自绘标签改用系统界面字体（110%），关闭图标改为矢量叉 + 悬停圆底，并把条带右侧空白统一成条带底色 |
 | 随包的 matepath 工具栏仍是旧的彩色位图 | matepath 的 rc 指向自己的 `matepath\res\Toolbar*.bmp`（15 个图标位），与 Notepad5 用的 `res\Toolbar*.bmp` 同名不同文件，换主程序图标时它不会跟着变；用同一套 Lucide 线稿重新渲染 16/24/32/40/48 五个尺寸 |
+| 右键菜单文字仍是「使用 Notepad5 编辑(&4)」 | 资源串 `Edit with Notepad&4` 里的 4 既是程序名又是助记符，改名 Notepad5 后名字变了、助记符没变；12 个语言一并改成 `Notepad&5` / `(&5)` |
 | 中文包在英文 Windows 上打开是英文 | 单语言构建残留的 `.obj` 让多语言 exe 把 locale 加载器编译掉了；构建脚本改为结束即清理，中文包附带 `UILanguage=2052` |
 
 ---

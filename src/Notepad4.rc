@@ -1788,7 +1788,7 @@ BEGIN
     IDS_SAVEFILE            "Saving ""%s""..."
     IDS_PRINTFILE           "Printing page %s..."
     IDS_SAVINGSETTINGS      "Saving settings..."
-    IDS_LINKDESCRIPTION     "Edit with Notepad&4"
+    IDS_LINKDESCRIPTION     "Edit with Notepad&5"
     IDS_FILE_ASSOC_MENU     "File Type &Associations..."
     IDS_TAB_CLOSE           "&Close Tab"
     IDS_TAB_CLOSE_OTHERS    "Close &Other Tabs"
