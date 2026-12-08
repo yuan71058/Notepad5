@@ -6800,6 +6800,13 @@ void TryBrowseFile(HWND hwnd, LPCWSTR pszFile, bool bWarn) noexcept {
 	}
 #endif
 
+	// Keep the file browser in step with the editor's brightness. matepath reads
+	// -T for this run only and leaves its own ini setting alone, so a user who
+	// picked a theme inside matepath still gets it when launching it directly.
+	if (bDefaultExe) {
+		StrCatBuff(tchParam, DarkMode_IsActive()? L"-T dark " : L"-T light ", COUNTOF(tchParam));
+	}
+
 	if (StrNotEmpty(tchParam) && StrNotEmpty(pszFile)) {
 		StrCatBuff(tchParam, L" ", COUNTOF(tchParam));
 	}

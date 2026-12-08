@@ -192,6 +192,15 @@ flowchart TB
 
 独立 Win32 程序，编译产物作为 201 内嵌。自身也走同一套本地化机制（`matepath/src/config.h:15` 同样把 `NP2_ENABLE_APP_LOCALIZATION_DLL` 设为 1），中文资源就是内嵌的 203。标签栏是 `TCS_OWNERDRAWFIXED` + `WM_DRAWITEM` 自绘（`matepath/src/DarkMode.cpp:757`、`:1180`、`:1292`），所以深色主题下标签条会跟着变色，而不是停在浅色。
 
+主题跟随主程序的链路：
+
+1. 主程序 `TryBrowseFile()`（`src/Edit.cpp:6774`）在拼命令行时追加 `-T light` 或 `-T dark`，取值来自 `DarkMode_IsActive()`；只在用自带 matepath（`bDefaultExe`）时追加，用户自己配了别的文件浏览器不会收到这个参数。
+2. matepath 的 `ParseCommandLineOption()`（`matepath/src/matepath.cpp:2782`）解析 `-T`，写进全局 `iThemeOverride`（初值 `StyleTheme_Max+1` 表示无覆盖）。
+3. `LoadSettings()`（`matepath/src/matepath.cpp:2448`）优先用 `iThemeOverride`，否则读 ini 的 `StyleTheme`，缺省 `StyleTheme_AppDefault`（跟随系统，原来是硬编码 Dark）。
+4. 保存时若仍处于覆盖状态，写回的是 ini 原值 `iThemeIniValue`，不是本次覆盖值；用户在 matepath 设置里手动改主题会清掉覆盖（`matepath/src/Dialogs.cpp:865` 附近），此后按自己的选择持久化。
+
+所以三件事同时成立：被主程序拉起时明暗一致、matepath 单独启动时跟随系统、用户在 matepath 里的独立选择不会被主程序覆盖掉。
+
 ## 6. 配置与界面语言
 
 - 配置文件：`%LOCALAPPDATA%\Notepad5\Notepad5.ini`（便携模式为 exe 同级 `Notepad5.ini`）。
@@ -199,6 +208,7 @@ flowchart TB
 - 界面语言：`[Settings2]` 的 `UILanguage`——没有该键或 `1024` 跟随系统，`1033` 英文，`2052` 简体中文。默认跟随系统。
 - 高级设置默认值：字体质量 `SC_EFF_QUALITY_DEFAULT`、渲染技术 `SC_TECHNOLOGY_DEFAULT`（`src/Notepad4.cpp:6275-6283`），只对没写过这两个键的 ini 生效。
 - 帮助链接：「在线 Wiki」由 `OpenHelpLink()`（`src/Dialogs.cpp:174`）里的 `GetOnlineWikiLink()`（`src/Dialogs.cpp:161`）按当前界面语言选目标——中文界面打开 `CODE_WIKI.md`，其他打开 `CODE_WIKI.en.md`；判断前会先把 `LANG_USER_DEFAULT` 解析成 `GetUserDefaultUILanguage()`。
+- 主题：主程序 `[Styles]` 的 `StyleTheme`（`-1` 跟随系统 / `0` 浅色 / `1` 深色，`src/Styles.cpp:991`）。matepath 的同一键在它自己的 `matepath.ini`，默认跟随系统；被主程序拉起时会额外收到 `-T light|dark`，只作用于这一次运行，不改写它自己的 ini（见 5.7）。
 
 ## 7. 构建与发布
 

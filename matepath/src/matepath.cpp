@@ -120,6 +120,12 @@ static bool bShowDriveBox;
 
 WCHAR		tchFilter[DL_FILTER_BUFSIZE];
 int			styleThemeSetting;
+// -T light|dark|system from the command line: a one-shot override so the editor
+// can hand over its current brightness without touching matepath.ini. Values
+// above StyleTheme_Max mean "no override".
+int			iThemeOverride = StyleTheme_Max + 1;
+// The theme stored in matepath.ini, kept untouched while an override is active.
+int			iThemeIniValue = StyleTheme_AppDefault;
 bool		bNegFilter;
 bool		bDefColorNoFilter;
 bool		bDefColorFilter;
@@ -2508,7 +2514,11 @@ void LoadSettings() noexcept {
 	bTransparentMode = section.GetBool(L"TransparentMode", false);
 	bWindowLayoutRTL = section.GetBool(L"WindowLayoutRTL", false);
 
-	iValue = section.GetInt(L"StyleTheme", StyleTheme_Dark);
+	iValue = section.GetInt(L"StyleTheme", StyleTheme_AppDefault);
+	iThemeIniValue = min<int>(iValue, StyleTheme_Max);
+	if (iThemeOverride <= StyleTheme_Max) {
+		iValue = iThemeOverride;
+	}
 	iValue = min<int>(iValue, StyleTheme_Max);
 	iValue = (iValue < StyleTheme_Light)? StyleTheme_System : iValue;
 	styleThemeSetting = iValue;
@@ -2686,7 +2696,7 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetBoolEx(L"MinimizeToTray", bMinimizeToTray, false);
 	section.SetBoolEx(L"TransparentMode", bTransparentMode, false);
 	section.SetBoolEx(L"WindowLayoutRTL", bWindowLayoutRTL, false);
-	section.SetIntEx(L"StyleTheme", styleThemeSetting, StyleTheme_AppDefault);
+	section.SetIntEx(L"StyleTheme", (iThemeOverride <= StyleTheme_Max)? iThemeIniValue : styleThemeSetting, StyleTheme_AppDefault);
 	section.SetIntEx(L"EscFunction", static_cast<int>(iEscFunction), EscFunction_None);
 
 	section.SetIntEx(L"FillMask", dwFillMask, DL_ALLOBJECTS);
@@ -2805,6 +2815,20 @@ CommandParseState ParseCommandLineOption(LPWSTR lp1, LPWSTR lp2) noexcept {
 		case L'N':
 			flagNoReuseWindow = true;
 			state = CommandParseState_Consumed;
+			break;
+
+		case L'T':
+			state = CommandParseState_Argument;
+			if (ExtractFirstArgument(lp2, lp1, lp2)) {
+				if (lstrcmpi(lp1, L"dark") == 0) {
+					iThemeOverride = StyleTheme_Dark;
+				} else if (lstrcmpi(lp1, L"light") == 0) {
+					iThemeOverride = StyleTheme_Light;
+				} else if (lstrcmpi(lp1, L"system") == 0) {
+					iThemeOverride = StyleTheme_System;
+				}
+				state = CommandParseState_Consumed;
+			}
 			break;
 
 		case L'P':

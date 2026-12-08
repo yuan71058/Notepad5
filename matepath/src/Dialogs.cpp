@@ -718,6 +718,7 @@ static INT_PTR CALLBACK AdvancedPageProc(HWND hwnd, UINT umsg, WPARAM wParam, LP
 //
 //
 extern int styleThemeSetting;
+extern int iThemeOverride;
 extern bool     bDefColorNoFilter;
 extern bool     bDefColorFilter;
 extern COLORREF colorNoFilter;
@@ -859,6 +860,9 @@ INT_PTR CALLBACK ItemsPageProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPara
 			colorFilter = m_colorFilter;
 
 			styleThemeSetting = static_cast<int>(SendDlgItemMessage(hwnd, IDC_APP_THEME_LIST, CB_GETCURSEL, 0, 0)) - 1;
+			// An explicit pick in this dialog wins over the editor's -T override,
+			// and from now on it is what matepath.ini stores.
+			iThemeOverride = StyleTheme_Max + 1;
 #if NP2_ENABLE_APP_LOCALIZATION_DLL
 			SetUILanguage(static_cast<int>(SendDlgItemMessage(hwnd, IDC_LANGUAGE_LIST, CB_GETCURSEL, 0, 0)) + IDS_LANG_USER_DEFAULT);
 #endif

@@ -119,6 +119,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 | 主题切换藏在「语法高亮」菜单里，不好找 | 「主题风格」子菜单移到「设置」下，紧跟「外观」之上；上游 12 套语言资源同步调整菜单结构 |
 | matepath 工具栏仍是旧的彩色位图 | matepath 的 rc 指向自己的 `matepath\res\Toolbar*.bmp`（15 个图标位），与 Notepad5 用的 `res\Toolbar*.bmp` 同名不同文件，换主程序图标时它不会跟着变；用同一套 Lucide 线稿重新渲染 16/24/32/40/48 五个尺寸 |
 | 右键菜单文字仍是「使用 Notepad5 编辑(&4)」 | 资源串 `Edit with Notepad&4` 里的 4 既是程序名又是助记符，改名 Notepad5 后名字变了、助记符没变；上游 12 套语言资源一并改成 `Notepad&5` / `(&5)` |
+| matepath 永远是深色，不跟主程序的明暗 | 两处：matepath 的 `StyleTheme` 缺省值写死成 Dark（改为跟随系统）；主程序拉起它时也没传当前主题。现在 `TryBrowseFile()` 追加 `-T light|dark`，matepath 只在本次运行内应用，不覆盖它自己 ini 里的选择 |
 | 中文包在英文 Windows 上打开是英文 | 单语言构建残留的 `.obj` 让多语言 exe 把 locale 加载器编译掉了；构建脚本改为结束即清理，当时的中文包还附带 `UILanguage=2052`（本版起由「设置 → 语言」决定界面语言，不再靠包区分） |
 | 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 改为单文件：英文资源编进 exe，中文资源做成 `Notepad5.dll` / `matepath.dll` 以 RCDATA（202 / 203）内嵌，启动时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`，加载器在原路径找不到时回落到该目录；`matepath.exe`（201）在 `TryBrowseFile()` 里按需释放，发布包只剩一个 exe |
 | 配置只能写在 exe 同级，装到 Program Files 就得提权 | `FindIniFile()` 改为默认 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，只有 exe 同级已存在 `Notepad5.ini` 时才走便携模式 |

@@ -192,6 +192,15 @@ The theme (follow system / light / dark) is driven by `IDM_VIEW_STYLE_THEME_SYST
 
 A standalone Win32 program, shipped as payload 201. It uses the same localization mechanism (`matepath/src/config.h:15` also sets `NP2_ENABLE_APP_LOCALIZATION_DLL` to 1), with payload 203 as its Chinese resources. Its tab strip is owner-drawn (`TCS_OWNERDRAWFIXED` plus `WM_DRAWITEM`: `matepath/src/DarkMode.cpp:757`, `:1180`, `:1292`), which is why the strip follows the dark theme instead of staying light.
 
+How its theme follows the editor:
+
+1. `TryBrowseFile()` (`src/Edit.cpp:6774`) appends `-T light` or `-T dark` when it builds the command line, using `DarkMode_IsActive()`. Only done for the bundled matepath (`bDefaultExe`); a file browser the user configured themselves never sees the switch.
+2. matepath parses `-T` in `ParseCommandLineOption()` (`matepath/src/matepath.cpp:2782`) into the global `iThemeOverride` (initial value `StyleTheme_Max+1` means no override).
+3. `LoadSettings()` (`matepath/src/matepath.cpp:2448`) prefers `iThemeOverride`, otherwise reads `StyleTheme` from its ini with `StyleTheme_AppDefault` as the default (follow the system; it used to be hard-coded Dark).
+4. When settings are saved while an override is active, the ini value `iThemeIniValue` is written back instead of the override. Picking a theme by hand in matepath's settings dialog clears the override (`matepath/src/Dialogs.cpp:865`), and that choice is what gets persisted.
+
+So three things hold at once: the browser matches the editor when launched from it, follows the system when launched on its own, and never overwrites a theme the user picked inside matepath.
+
 ## 6. Settings and UI language
 
 - INI: `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, or `Notepad5.ini` beside the exe in portable mode.
@@ -199,6 +208,7 @@ A standalone Win32 program, shipped as payload 201. It uses the same localizatio
 - UI language: `[Settings2] UILanguage` — absent or `1024` follows the system, `1033` English, `2052` Simplified Chinese. Follow-system is the default.
 - Advanced defaults: font quality `SC_EFF_QUALITY_DEFAULT`, rendering technology `SC_TECHNOLOGY_DEFAULT` (`src/Notepad4.cpp:6275-6283`); they only apply when the ini has no key for them.
 - Help links: the Online Wiki entry is resolved by `GetOnlineWikiLink()` (`src/Dialogs.cpp:161`) inside `OpenHelpLink()` (`src/Dialogs.cpp:174`): a Chinese UI opens `CODE_WIKI.md`, anything else opens `CODE_WIKI.en.md`. `LANG_USER_DEFAULT` is resolved through `GetUserDefaultUILanguage()` before the comparison.
+- Theme: the editor stores `StyleTheme` under `[Styles]` (`-1` follow system, `0` light, `1` dark; `src/Styles.cpp:991`). matepath keeps the same key in its own `matepath.ini`, defaulting to follow-system; when the editor launches it, it also passes `-T light|dark`, which applies to that run only and never rewrites matepath's ini (see 5.7).
 
 ## 7. Building and releasing
 
