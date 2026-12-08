@@ -18,7 +18,7 @@ Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带
 
 1. 把 `Notepad5.exe` 放到任意目录（例如 `C:\Program Files\Notepad5`），双击即可运行，不需要安装。
 2. 配置存放在 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（改过设置后退出时才写入），删掉即恢复默认。想做绿色便携版，就在 exe 同目录放一个 `Notepad5.ini`，程序会优先用这一个。
-3. 界面语言：设置 → 语言，可选「系统语言 / English / 中文(简体)」。切换后会询问是否立即重启，重启即生效；选择记在 ini 的 `UILanguage`。
+3. 界面语言：设置 → 语言，可选「系统语言 / English / 中文(简体)」，默认「系统语言」（跟着 Windows 界面语言走）。切换后会询问是否立即重启，重启即生效；选择记在 ini 的 `UILanguage`。
 4. 文件类型关联：设置 → 文件类型关联，勾选需要的扩展名（写入 `HKCU\Software\Classes`，无需管理员权限）。
 5. 替换 Windows 记事本：设置 → 高级设置 → 系统集成，勾选「通过注册表替换 Windows 记事本」（有管理员权限时写 HKLM，否则写 HKCU，两种都能让 `notepad.exe` 与本程序关联）。
 6. 主题：设置 → 主题风格，可选「跟随系统 / 亮色 / 暗色」。配色方案已内置在 exe 里。

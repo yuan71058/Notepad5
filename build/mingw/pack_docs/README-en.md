@@ -18,7 +18,7 @@ This release is **one file, two languages**: `Notepad5.exe` is the whole program
 
 1. Put `Notepad5.exe` anywhere, e.g. `C:\Program Files\Notepad5`, and run it. No installation.
 2. Settings live in `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (written on exit once something changed); delete it to start over. For a portable setup, put a `Notepad5.ini` next to the exe - that one wins.
-3. UI language: Settings > Language offers System Language / English / 中文(简体). Switching asks whether to restart now and is stored as `UILanguage` in the ini.
+3. UI language: Settings > Language offers System Language / English / 中文(简体); the default is System Language, i.e. it follows the Windows UI language. Switching asks whether to restart now and is stored as `UILanguage` in the ini.
 4. File type associations: Settings > File Type Associations - per-user, written under `HKCU\Software\Classes`, no administrator rights needed.
 5. Replace Windows Notepad: Settings > Advanced Settings > System Integration - writes HKLM when elevated, HKCU otherwise; both route `notepad.exe` to this program.
 6. Theme: Settings > Style Theme offers Follow system / Light / Dark. The palette is built into the exe.

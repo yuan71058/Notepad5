@@ -73,7 +73,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 
 ### UI language
 - One exe carries both languages: Settings → Language offers System Language / English / 中文(简体), and the change asks whether to restart now.
-- The default follows the Windows UI language; the choice is stored as `UILanguage` in the ini (1033 = English, 2052 = Simplified Chinese, 0 = follow the system).
+- The default follows the Windows UI language; the choice is stored as `UILanguage` in the ini (1033 = English, 2052 = Simplified Chinese, 1024 or no key = follow the system).
 - Chinese comes from the embedded `locale\zh-Hans\Notepad5.dll`, English from the exe's own resources, so no visible companion file is needed.
 
 ### Multi-tab editing
