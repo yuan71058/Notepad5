@@ -198,6 +198,7 @@ flowchart TB
 - 常用节：`[Notepad5]`、`[Settings]`、`[Settings2]`（`INI_SECTION_NAME_FLAGS`，注意不是 `[Flags]`）、`[Window Position]`、`[Styles]`、`[Toolbar Labels]`、`[Suppressed Messages]`（`src/Notepad4.h:165-170`）。
 - 界面语言：`[Settings2]` 的 `UILanguage`——没有该键或 `1024` 跟随系统，`1033` 英文，`2052` 简体中文。默认跟随系统。
 - 高级设置默认值：字体质量 `SC_EFF_QUALITY_DEFAULT`、渲染技术 `SC_TECHNOLOGY_DEFAULT`（`src/Notepad4.cpp:6275-6283`），只对没写过这两个键的 ini 生效。
+- 帮助链接：「在线 Wiki」由 `OpenHelpLink()`（`src/Dialogs.cpp:174`）里的 `GetOnlineWikiLink()`（`src/Dialogs.cpp:161`）按当前界面语言选目标——中文界面打开 `CODE_WIKI.md`，其他打开 `CODE_WIKI.en.md`；判断前会先把 `LANG_USER_DEFAULT` 解析成 `GetUserDefaultUILanguage()`。
 
 ## 7. 构建与发布
 

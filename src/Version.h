@@ -37,6 +37,7 @@
 #define HELP_LINK_REPORT_ISSUE		L"https://github.com/yuan71058/Notepad5/issues"
 #define HELP_LINK_FEATURE_REQUEST	L"https://github.com/yuan71058/Notepad5/issues"
 #define HELP_LINK_ONLINE_WIKI		L"https://github.com/yuan71058/Notepad5/blob/main/CODE_WIKI.md"
+#define HELP_LINK_ONLINE_WIKI_EN	L"https://github.com/yuan71058/Notepad5/blob/main/CODE_WIKI.en.md"
 #define HELP_LINK_GITEE				L"https://gitee.com/yuan71058/notepad5"
 
 #define VERSION_BUILD_INFO_LIB		L",\nScintilla 5.6.9."

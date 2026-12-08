@@ -198,6 +198,7 @@ A standalone Win32 program, shipped as payload 201. It uses the same localizatio
 - Sections: `[Notepad5]`, `[Settings]`, `[Settings2]` (`INI_SECTION_NAME_FLAGS`, not `[Flags]`), `[Window Position]`, `[Styles]`, `[Toolbar Labels]`, `[Suppressed Messages]` (`src/Notepad4.h:165-170`).
 - UI language: `[Settings2] UILanguage` — absent or `1024` follows the system, `1033` English, `2052` Simplified Chinese. Follow-system is the default.
 - Advanced defaults: font quality `SC_EFF_QUALITY_DEFAULT`, rendering technology `SC_TECHNOLOGY_DEFAULT` (`src/Notepad4.cpp:6275-6283`); they only apply when the ini has no key for them.
+- Help links: the Online Wiki entry is resolved by `GetOnlineWikiLink()` (`src/Dialogs.cpp:161`) inside `OpenHelpLink()` (`src/Dialogs.cpp:174`): a Chinese UI opens `CODE_WIKI.md`, anything else opens `CODE_WIKI.en.md`. `LANG_USER_DEFAULT` is resolved through `GetUserDefaultUILanguage()` before the comparison.
 
 ## 7. Building and releasing
 
