@@ -55,6 +55,9 @@ function New-Package {
     $text = [System.IO.File]::ReadAllText((Join-Path $docs $DocSource), $utf8).Replace('{VER}', $Version)
     [System.IO.File]::WriteAllText((Join-Path $dir $DocName), $text, $utf8)
 
+    # A copy of the exe run from this folder writes Notepad5.ini here; it must never ship.
+    Get-ChildItem $dir -Filter 'Notepad5.ini' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+
     # manifest over everything except itself
     $lines = Get-ChildItem $dir -Recurse -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object FullName | ForEach-Object {
         $rel = $_.FullName.Substring($dir.Length + 1) -replace '\\', '/'
@@ -66,8 +69,11 @@ function New-Package {
         if (-not (Test-Path $sevenZip)) { throw "7-Zip not found: $sevenZip" }
         $zip = Join-Path $out "$Name.zip"
         if (Test-Path $zip) { Remove-Item $zip -Force }
+        Get-ChildItem $dir -Filter 'Notepad5.ini' -File -ErrorAction SilentlyContinue | Remove-Item -Force
         Push-Location $dir
-        try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 $zip * | Out-Null } finally { Pop-Location }
+        # -mcu=on keeps the Chinese doc name as UTF-8 inside the zip; a settings
+        # file left behind by a test run must never be archived.
+        try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 -mcu=on -x'!Notepad5.ini' $zip * | Out-Null } finally { Pop-Location }
     }
     $zipSize = if (Test-Path (Join-Path $out "$Name.zip")) { (Get-Item (Join-Path $out "$Name.zip")).Length } else { 0 }
     "  {0,-40} files={1,-4} zip={2}" -f $Name, (Get-ChildItem $dir -Recurse -File).Count, $zipSize

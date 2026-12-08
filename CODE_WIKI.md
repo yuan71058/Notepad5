@@ -310,10 +310,10 @@ classDiagram
 
 - **主程序依赖**：Win32 SDK（user32/gdi32/comctl32/ole32/shlwapi/uxtheme/dwmapi 等）、Scintilla 源码、C++ 标准库、C++20 编译器。
 - **词法引擎**：Scintilla `lexers/` + `lexlib/` 直接编译；`boost regex` 用于 `RESearch`（`BOOST_REGEX_STANDALONE`、`NO_CXX11_REGEX`）。
-- **本地化**：`NP2_ENABLE_APP_LOCALIZATION_DLL=1` 时运行时加载 `locale/<lang>/Notepad4.dll`（由 `Locale.py`/`.vcxproj` 生成）；`NP2_ENABLE_LOCALIZE_LEXER_NAME/STYLE_NAME` 控制词法器名/样式名本地化。
-- **功能开关**（`src/config.h`）：`NP2_ENABLE_CUSTOMIZE_TOOLBAR_LABELS`、`NP2_ENABLE_HIDPI_IMAGE_RESOURCE`、`NP2_ENABLE_DOT_LOG_FEATURE`、`NP2_ENABLE_APP_LOCALIZATION_DLL`、`NP2_ENABLE_TEST_LOCALIZATION_LAYOUT`、`NP2_ENABLE_LOCALIZE_LEXER_NAME`、`NP2_ENABLE_LOCALIZE_STYLE_NAME`；`build/BuildAll.py` 在打包前重写该文件。
+- **本地化**：`NP2_ENABLE_APP_LOCALIZATION_DLL=1` 时运行时加载 `locale/<lang>/Notepad5.dll`（由 `Locale.py`/`.vcxproj` 生成）；`NP2_ENABLE_LOCALIZE_LEXER_NAME/STYLE_NAME` 控制词法器名/样式名本地化。本分支 `src/config.h` 默认把它设为 0——发布版把某一语言的资源直接编进 exe，不再加载卫星 DLL。
+- **功能开关**（`src/config.h`）：`NP2_ENABLE_CUSTOMIZE_TOOLBAR_LABELS`、`NP2_ENABLE_HIDPI_IMAGE_RESOURCE`、`NP2_ENABLE_DOT_LOG_FEATURE`、`NP2_ENABLE_APP_LOCALIZATION_DLL`、`NP2_ENABLE_EMBED_MATEPATH`、`NP2_ENABLE_TEST_LOCALIZATION_LAYOUT`、`NP2_ENABLE_LOCALIZE_LEXER_NAME`、`NP2_ENABLE_LOCALIZE_STYLE_NAME`；上游的 `build/BuildAll.py` 在打包前重写该文件（本分支不走这条流水线）。
 - **SIMD / 平台宏**：`NP2_USE_SSE2/AVX2/AVX512`、`_WIN32_WINNT`（0x0600~0x0A00）、`UNICODE`、`NOMINMAX`、`WIN32_LEAN_AND_MEAN`、`STRICT_TYPED_ITEMIDS`、`_CRT_SECURE_NO_WARNINGS`。
-- **插件边界**：`matepath` 独立构建、通过菜单/命令行与主程序交互；不是链接进主 exe 的库。
+- **插件边界**：`matepath` 独立构建、通过菜单/命令行与主程序交互；不是链接进主 exe 的库。本分支在 `NP2_ENABLE_EMBED_MATEPATH=1` 时把 `matepath.exe` 作为 RCDATA（`IDR_MATEPATH_EXE`=201）编进主 exe，`Edit.cpp` 的 `TryBrowseFile()` 首次使用时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\` 再 `ShellExecuteEx`。
 - **仓库内依赖图**：
 
 ```mermaid
@@ -343,9 +343,9 @@ flowchart LR
 
 ### 7.1 运行环境
 
-- 直接运行发布包中的 `Notepad4.exe`（绿色软件，配置默认在 EXE 同目录 `Notepad4.ini`，也可由 `FindIniFile` 决定位置）。
+- 直接运行发布包中的 exe（本分支产品名为 `Notepad5.exe`，工程文件名仍是上游的 `Notepad4.*`；绿色软件，配置默认在 EXE 同目录 `Notepad5.ini`，也可由 `FindIniFile` 决定位置）。
 - 系统要求：见第 1 节；XP/2003 已不再支持。
-- 本地化 DLL 与 `matepath.exe` 为可选组件。
+- 本地化 DLL 与 `matepath.exe` 为可选组件；本分支的单文件发布都不再需要它们（见 7.7）。
 
 ### 7.2 使用 Visual Studio 构建（推荐）
 
@@ -392,10 +392,27 @@ CI（`build/VisualStudio/build.bat ... 1`）中的 `1` 表示执行后续本地�
 ### 7.6 本地化构建
 
 - `locale/*.vcxproj` 编译各语言 `.rc` 为资源 DLL；`locale/Locale.py` 生成 / 同步项目文件。
-- `locale/build.bat` / `build.bat all` 构建全部语言。
-- 运行时由 `Helpers.cpp` 的本地化 DLL 加载逻辑按 `uiLanguage` 加载对应 DLL。
+- `locale/build.bat` / `build.bat all` 构建全部语言；`build/mingw/build_locale.bat Release x64|Win32` 是 MinGW 下的等价方案。
+- 运行时由 `Helpers.cpp` 的 `LoadLocalizedResourceDLL()` 按 `uiLanguage` 从 exe 同级 `locale\<语言>\` 加载对应 DLL。
 
-### 7.7 调试建议
+### 7.7 本分支的单文件发布（MinGW）
+
+上游那套 VS + `BuildAll.py` + `make_zip.bat` 在本分支不用，发布走两个脚本：
+
+```powershell
+# 每个架构产出 Notepad5_zh-Hans.exe / Notepad5_en.exe 到 build\bin\SingleFile_<arch>
+build\singlefile_build.ps1 x64
+build\singlefile_build.ps1 win32
+
+# 四个 zip 到 build\release
+build\mingw\pack_release.ps1 -Version v26.15.6392 -Arch all
+```
+
+- 语言资源：`src/config.h` 里 `NP2_ENABLE_APP_LOCALIZATION_DLL=0`，`singlefile_build.ps1` 直接用 `locale\<语言>\Notepad4.rc`（就地编译，`..\..\res\`、`..\..\doc\` 前缀按该目录解析）生成 `.res`；C++ 目标文件与语言无关，每个架构只编一次，用不同 `.res` 链接两次。
+- matepath：先按同样方式编出单语种 `matepath_<语言>.exe`，再用一小段 `.rc` 以 `IDR_MATEPATH_EXE`=201 的 RCDATA 作为独立 COFF 对象链接进主 exe。
+- 构建脚本按 `build/mingw/Makefile` 的开关调 g++ / windres；`libscintilla.a` 复用 `build/bin/Release_x64`、`Release_Win32` 下已编好的那份。
+
+### 7.8 调试建议
 
 - 主窗口消息入口断点：`src/Notepad4.cpp:1111 MainWndProc`；SCN 通知在 `MsgNotify`（`4660`）。
 - 打开/保存流程断点：`FileLoad`（`6792`）→ `EditLoadFile`（`src/Edit.cpp:968`）；`FileSave`（`7063`）→ `EditSaveFile`（`src/Edit.cpp:1143`）。

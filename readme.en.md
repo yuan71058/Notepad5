@@ -21,11 +21,11 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 | Capability | Upstream Notepad4 | Notepad5 |
 | --- | --- | --- |
 | Multiple files | one document per window | **tabs**, each keeping its own encoding, line ends, lexer, undo history and scroll position |
-| Dark theme | partial | window, menus, toolbar, **tab strip** and editor all dark, optionally following the system |
+| Dark theme | editor and some controls | window, menus, toolbar, **tab strip** and editor all dark, optionally following the system |
 | Chinese encodings | GBK / UTF-8 | **GB18030** four-byte range, Korean UHC and more, with far fewer misdetections |
 | Shell integration | requires administrator | file associations and notepad replacement work **per user** (HKCU) |
-| Release shape | one exe | **one file**: the UI language is compiled in, matepath is embedded and unpacked on first use |
-| Builds | 64-bit only | **win64 + win32** |
+| Release shape | main exe + `matepath.exe` + locale resource DLLs | **one file**: the UI language is compiled in, matepath is embedded and unpacked on first use |
+| Builds | x64 / Win32 / ARM64 | **win64 + win32** (no ARM64 build here) |
 
 ---
 
@@ -57,7 +57,7 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 Unzip anywhere and run `Notepad5.exe` — one file, portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
 
-> A package holds nothing but the exe: the UI language is compiled into it, and matepath is embedded as a resource — the first *File → Browse* unpacks it to `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe`. The 32-bit build also runs on 64-bit Windows.
+> A package holds nothing but the exe: the UI language is compiled into it, and matepath is embedded as a resource — the first *File → Browse* (Ctrl+M) or *Tools → Use matepath to Open Folder* unpacks it to `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe`. The 32-bit build also runs on 64-bit Windows.
 
 ### UI language
 
@@ -69,21 +69,21 @@ This build is **single-language**: one exe carries one UI language, and there is
 
 ### One-file release
 - A package contains a single `Notepad5.exe`: the menus, dialogs and string tables of one UI language live in its resources, so no `locale\<language>\Notepad5.dll` is needed.
-- `matepath.exe` is embedded in the same exe as an RCDATA resource. The first *File → Browse* unpacks it to `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe` and starts it; a new build unpacks into a new version folder, so a stale copy is never reused.
+- `matepath.exe` is embedded in the same exe as an RCDATA resource. The first *File → Browse* (Ctrl+M) or *Tools → Use matepath to Open Folder* unpacks it to `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe` and starts it; a new build unpacks into a new version folder, so a stale copy is never reused.
 - It still imports system DLLs only (`kernel32/user32/gdi32/comctl32/comdlg32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`) — no MinGW runtime DLLs.
 
 ### Multi-tab editing
-- Drop or open several files; each one gets its own tab, and the strip appears from the second tab on.
+- Drop or open several files; each one gets its own tab, and the strip appears once the second file is open.
 - Every tab keeps its own encoding, line ends, lexer, undo history, caret and scroll position.
-- A `×` closes the tab; tabs widen to fill the window and shrink automatically (down to ~64 px) as more open.
-- Right-click a tab for **Close / Close Others / Close All**; the *File* menu gains **Close Tab**.
+- Each tab carries a `×` close button on its right; a tab is at most 240 px wide, then they split the strip width evenly and shrink as more open (down to 64 px, all DPI scaled).
+- Right-click a tab for **Close Tab / Close Other Tabs / Close All Tabs**; the *File* menu also gains **Close Tab**.
 - Closing the window walks every dirty tab, so nothing is silently lost.
 
 ### Appearance
 - The dark theme covers window, menus, toolbar, tab strip and editor, and is compiled into the exe — a single folder is enough.
 - *Settings → Style Theme* offers **Follow system / Light / Dark**, and following the system reacts live to Windows theme changes.
-- The toolbar uses the [Lucide](https://lucide.dev) line icon set, so strokes stay even in the dark theme; the bundled matepath browser got its own 15-slot toolbar redrawn from the same art.
-- The tab strip uses the same UI font as the menus (scaled with DPI), draws flat rectangular tabs with a blue indicator on the active one, and shows a vector close cross with a round hover backdrop.
+- The toolbar uses the [Lucide](https://lucide.dev) line icon set (16/24/32/40/48 px bitmaps), so strokes stay even in the dark theme; the embedded matepath browser got its own 15-slot toolbar redrawn from the same art.
+- The tab strip takes the system UI font (`SPI_GETNONCLIENTMETRICS`, 110%, scaled with DPI), draws flat rectangular tabs with a blue indicator on the active one, and shows a vector close cross with a round hover backdrop.
 
 ### Automatic encoding detection
 - BOM-less **GB18030** is detected correctly; four-byte characters (e.g. `𠀀`) no longer show up as `\xNN`.
@@ -96,7 +96,7 @@ This build is **single-language**: one exe carries one UI language, and there is
 - **Replace Windows Notepad** writes HKLM when elevated and falls back to HKCU otherwise, so it works either way.
 
 ### Languages and syntax
-- Chinese and English, each as its own single-file package; the other 9 UI languages are not part of the single-file scheme yet.
+- Chinese and English, each as its own single-file package; the other 10 upstream locales (de fr it ja ko pl pt-BR ru sl zh-Hant) are not packaged in the single-file scheme yet.
 - All upstream lexers, code folding, auto-completion and API lists come along.
 
 ---
@@ -111,10 +111,10 @@ This build is **single-language**: one exe carries one UI language, and there is
 | Tab strip stayed light in the dark theme | `SysTabControl32` never sends `NM_CUSTOMDRAW`; the strip is now `TCS_OWNERDRAWFIXED` with `WM_DRAWITEM` painting |
 | "Close All" only cleared the current tab | The last tab went through `FileLoad(FileLoadFlag_New)`, and `TabPrepareForLoad()` opened yet another tab; it now reuses the tab in place |
 | Advanced defaults were font quality ClearType and rendering Direct2D | Now font quality **Default** and rendering **Legacy GDI**; this only applies when the ini has no key for them, existing values stay |
-| The theme switch was buried under the Scheme menu | The `Style Theme` submenu moved to the Settings menu, directly above Appearance; all 12 locales got the same menu structure |
-| The bundled matepath toolbar still used the old colour bitmaps | matepath's resource script points at its own `matepath\res\Toolbar*.bmp` (15 slots) rather than the same-named files under `res\`, so swapping the editor icons never touched it; all five sizes (16/24/32/40/48) were re-rendered from the same Lucide line art |
-| The context-menu entry still read `Edit with Notepad&4` | In the resource string the digit 4 doubled as the program name and as the mnemonic; after the rename to Notepad5 the name moved on but the mnemonic did not, so all 12 locales now use `Notepad&5` |
-| The Chinese package opened in English | A previous single-language build left objects behind, so the "multi-language" exe was linked with the locale loader compiled out; the build script now cleans up, and the Chinese package ships `UILanguage=2052` |
+| The theme switch was buried under the Scheme menu | The `Style Theme` submenu moved to the Settings menu, directly above Appearance; all 12 upstream resource sets got the same menu structure |
+| The matepath toolbar still used the old colour bitmaps | matepath's resource script points at its own `matepath\res\Toolbar*.bmp` (15 slots) rather than the same-named files under `res\`, so swapping the editor icons never touched it; all five sizes (16/24/32/40/48) were re-rendered from the same Lucide line art |
+| The context-menu entry still read `Edit with Notepad&4` | In the resource string the digit 4 doubled as the program name and as the mnemonic; after the rename to Notepad5 the name moved on but the mnemonic did not, so all 12 upstream resource sets now use `Notepad&5` |
+| The Chinese package opened in English | A previous single-language build left objects behind, so the "multi-language" exe was linked with the locale loader compiled out; the build script now cleans up, and that Chinese package shipped `UILanguage=2052` (the single-language build no longer needs it) |
 | Packages needed a `locale\` tree plus `matepath.exe` | Single-file instead: with `NP2_ENABLE_APP_LOCALIZATION_DLL=0` one language's resources are compiled into the exe (`locale\<lang>\*.rc` is compiled in place), and `matepath.exe` is embedded as RCDATA (id 201); `NP2_ENABLE_EMBED_MATEPATH` makes `TryBrowseFile()` unpack it to `%LOCALAPPDATA%\Notepad5\<version>\` and run it — the package holds one exe |
 | `locale\zh-Hans\Notepad4.rc` pointed at `..\doc\Notepad5 DarkTheme.ini`, one level too shallow | The build failed with `can't open file`; fixed to `..\..\doc\`, matching the `..\..\res\` prefix used elsewhere in the same file |
 
@@ -122,8 +122,8 @@ This build is **single-language**: one exe carries one UI language, and there is
 
 ## Upgrading from Notepad4
 
-1. Unzip the new package into a fixed folder (for example `%LOCALAPPDATA%\Notepad5`).
-2. Copy your old `Notepad4.ini` to `Notepad5.ini` to keep the settings.
+1. Put the new `Notepad5.exe` in a fixed folder (for example `C:\Program Files\Notepad5` or `D:\Tools\Notepad5`) — not in `%LOCALAPPDATA%\Notepad5`, which is where matepath gets unpacked.
+2. Copy your old `Notepad4.ini` to `Notepad5.ini` in the same folder to keep the settings.
 3. The old `%LOCALAPPDATA%\Notepad4` folder and its *Apps & features* entry can be removed by hand.
 
 ---
@@ -147,10 +147,9 @@ The script drives g++ / windres with the same switches as `build\mingw\Makefile`
 <details>
 <summary>Build traps worth knowing</summary>
 
-- After running `build_singlelang.ps1`, a plain multi-language build must recompile its objects: the script sets `NP2_ENABLE_APP_LOCALIZATION_DLL` to 0, so leftover `.obj` files link an exe with `LoadLocalizedResourceDLL()` compiled out and no `locale\<lang>\Notepad5.dll` is ever loaded. The script now deletes `obj\Notepad5\*.obj`, `obj\matepath\*.obj` and the exes itself.
+- After running `build_singlelang.ps1` (the previous approach, which temporarily edited `config.h` to compile one language into the exe), a plain multi-language build must recompile its objects: leftover `.obj` files link an exe with `LoadLocalizedResourceDLL()` compiled out. The current `singlefile_build.ps1` does not touch any source file.
 - `notepad4.mk` does **not** list `obj\libscintilla.a` as a prerequisite of the exe; after editing anything under `scintilla\src\*.cxx` delete the exe or `touch` a `.cpp`, or it will not relink.
 - 32-bit builds must not link `-lmlang`: MLang is used only through `CoCreateInstance` and vtable calls, and the i686 mingw-w64 toolchain ships no `libmlang.a`.
-- `build_singlelang.ps1` writes `lto-wrapper` notes to stderr, which PowerShell turns into an error record and `$LASTEXITCODE` 1 even though the build succeeded — trust the exe size and timestamp.
 - With a GCC `@response-file`, an option and its value must sit on **the same line** (`-Isrc`, never `-I` newline `src`), and paths must use forward slashes: backslash is an escape character there, so `src\EditLexers` collapses into `srcEditLexers`.
 - The MSYS2 i686 g++ needs `E:\path\msys64\mingw32\bin` on `PATH` (its own libisl/libmpc DLLs live there); called directly without it, the compiler exits with status 1 and prints nothing at all.
 - Resource scripts have the same rule: a `RCDATA "…"` path must use forward slashes, otherwise `\S` / `\n` are read as escape sequences and windres reports `unrecognized escape sequence`.
