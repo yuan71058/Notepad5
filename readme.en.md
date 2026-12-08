@@ -113,6 +113,7 @@ You can also switch it from *Settings → Advanced Settings → UI Language*.
 | Word wrap turned off after switching tabs | A new tab's `EditFileVars` was memset to zero, and `Apply()` on switch pushed `SC_WRAP_NONE` |
 | Tab strip stayed light in the dark theme | `SysTabControl32` never sends `NM_CUSTOMDRAW`; the strip is now `TCS_OWNERDRAWFIXED` with `WM_DRAWITEM` painting |
 | "Close All" only cleared the current tab | The last tab went through `FileLoad(FileLoadFlag_New)`, and `TabPrepareForLoad()` opened yet another tab; it now reuses the tab in place |
+| Advanced defaults were font quality ClearType and rendering Direct2D | Now font quality **Default** and rendering **Legacy GDI**; this only applies when the ini has no key for them, existing values stay |
 | The theme switch was buried under the Scheme menu | The `Style Theme` submenu moved to the Settings menu, directly above Appearance; all 12 locales got the same menu structure |
 | The bundled matepath toolbar still used the old colour bitmaps | matepath's resource script points at its own `matepath\res\Toolbar*.bmp` (15 slots) rather than the same-named files under `res\`, so swapping the editor icons never touched it; all five sizes (16/24/32/40/48) were re-rendered from the same Lucide line art |
 | The context-menu entry still read `Edit with Notepad&4` | In the resource string the digit 4 doubled as the program name and as the mnemonic; after the rename to Notepad5 the name moved on but the mnemonic did not, so all 12 locales now use `Notepad&5` |

@@ -6267,14 +6267,14 @@ void LoadSettings() noexcept {
 	bEditLayoutRTL = section.GetBool(L"EditLayoutRTL", false);
 	bWindowLayoutRTL = section.GetBool(L"WindowLayoutRTL", false);
 
-	iValue = section.GetInt(L"RenderingTechnology", SC_TECHNOLOGY_DIRECTWRITE);
+	iValue = section.GetInt(L"RenderingTechnology", SC_TECHNOLOGY_DEFAULT);
 	iValue = clamp(iValue, SC_TECHNOLOGY_DEFAULT, SC_TECHNOLOGY_DIRECT_WRITE_1);
 	iRenderingTechnology = bEditLayoutRTL ? SC_TECHNOLOGY_DEFAULT : iValue;
 
 	iValue = section.GetInt(L"Bidirectional", SC_BIDIRECTIONAL_DISABLED);
 	iBidirectional = clamp(iValue, SC_BIDIRECTIONAL_DISABLED, SC_BIDIRECTIONAL_R2L);
 
-	iValue = section.GetInt(L"FontQuality", SC_EFF_QUALITY_LCD_OPTIMIZED);
+	iValue = section.GetInt(L"FontQuality", SC_EFF_QUALITY_DEFAULT);
 	iFontQuality = clamp(iValue, SC_EFF_QUALITY_DEFAULT, SC_EFF_QUALITY_LCD_OPTIMIZED);
 
 	iValue = section.GetInt(L"CaretStyle", CaretStyle_LineWidth1);
@@ -6521,9 +6521,9 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetIntEx(L"EndAtLastLine", iEndAtLastLine, 1);
 	section.SetBoolEx(L"EditLayoutRTL", bEditLayoutRTL, false);
 	section.SetBoolEx(L"WindowLayoutRTL", bWindowLayoutRTL, false);
-	section.SetIntEx(L"RenderingTechnology", iRenderingTechnology, SC_TECHNOLOGY_DIRECTWRITE);
+	section.SetIntEx(L"RenderingTechnology", iRenderingTechnology, SC_TECHNOLOGY_DEFAULT);
 	section.SetIntEx(L"Bidirectional", iBidirectional, SC_BIDIRECTIONAL_DISABLED);
-	section.SetIntEx(L"FontQuality", iFontQuality, SC_EFF_QUALITY_LCD_OPTIMIZED);
+	section.SetIntEx(L"FontQuality", iFontQuality, SC_EFF_QUALITY_DEFAULT);
 	iValue = static_cast<int>(iCaretStyle) + static_cast<int>(bBlockCaretForOVRMode)*10 + static_cast<int>(bBlockCaretOutSelection)*100;
 	section.SetIntEx(L"CaretStyle", iValue, CaretStyle_LineWidth1);
 	section.SetIntEx(L"CaretBlinkPeriod", iCaretBlinkPeriod, -1);

@@ -114,6 +114,7 @@ UILanguage=2052
 | 标签栏在暗色主题下仍是白底 | `SysTabControl32` 不发送 `NM_CUSTOMDRAW`，改为 `TCS_OWNERDRAWFIXED` + `WM_DRAWITEM` 自绘 |
 | 「全部关闭」只是清空当前标签 | 最后一个标签走 `FileLoad(FileLoadFlag_New)`，`TabPrepareForLoad()` 又开了新标签；改为原地复用 |
 | 标签栏字体不跟随程序、关闭按钮是文字 ×、最后一个标签右侧露出白色空白 | 自绘标签改用系统界面字体（110%），关闭图标改为矢量叉 + 悬停圆底，并把条带右侧空白统一成条带底色 |
+| 高级设置默认是字体质量 ClearType、渲染技术 Direct2D | 默认改为字体质量**默认**、渲染技术**传统**（GDI）；只在 ini 没有对应键时生效，已有 ini 里的值不动 |
 | 主题切换藏在「语法高亮」菜单里，不好找 | 「主题风格」子菜单移到「设置」下，紧跟「外观」之上；12 种语言同步调整菜单结构 |
 | 随包的 matepath 工具栏仍是旧的彩色位图 | matepath 的 rc 指向自己的 `matepath\res\Toolbar*.bmp`（15 个图标位），与 Notepad5 用的 `res\Toolbar*.bmp` 同名不同文件，换主程序图标时它不会跟着变；用同一套 Lucide 线稿重新渲染 16/24/32/40/48 五个尺寸 |
 | 右键菜单文字仍是「使用 Notepad5 编辑(&4)」 | 资源串 `Edit with Notepad&4` 里的 4 既是程序名又是助记符，改名 Notepad5 后名字变了、助记符没变；12 个语言一并改成 `Notepad&5` / `(&5)` |
