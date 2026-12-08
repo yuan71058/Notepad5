@@ -1,0 +1,309 @@
+# Notepad5 Code Wiki
+
+This document describes the working tree at `E:\SRC\notepad4-main`, version `26.16.6392` (upstream `r6392`, `VERSION_HASH 7b269f54`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
+
+Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the release is a single exe carrying both Chinese and English UI, and the matepath file browser is compiled into that exe. Project files and source file names are still upstream's `Notepad4.*`; only the executable name and the product identifiers inside resources say Notepad5.
+
+## 1. Overview
+
+| Item | Value |
+| --- | --- |
+| Product | Notepad5 (`Notepad5.exe`, window class `Notepad5`) |
+| Upstream | zufuliu/notepad4 r6392, BSD-3-Clause |
+| Role | Lightweight Windows text / code editor, portable, one-file distribution |
+| Engine | Embedded Scintilla (editor, lexers, Direct2D / GDI back ends) |
+| UI | Raw Win32 + Common Controls, owner-drawn menus, dark mode, per-monitor DPI |
+| Language | C++20; Scintilla is C/C++; helper scripts in Python / PowerShell |
+| Main project | `build/VisualStudio/Notepad4.vcxproj` (MSVC); `build/singlefile_build.ps1` (MinGW single file) |
+| Release shape | one exe, two zips (win64 / win32), five files per package |
+| Version | `src/VersionRev.h`: MINOR 26 / BUILD 16 / REV 6392 |
+| Platforms | Windows Vista to 11, Server 2008 to 2025; Win32 and x64 only in this fork |
+
+Four things differ from upstream: the single-file package, the in-app UI language switch, settings and resources living under `%LOCALAPPDATA%`, and help links pointing at this repository.
+
+## 2. Directory map
+
+| Path | Responsibility |
+| --- | --- |
+| `src/` | Application: window, editor wrapper, styles, encoding, completion, dialogs, helpers |
+| `src/EditLexers/` | One `stl*.cpp` per language, each defining `EDITLEXER` tables |
+| `scintilla/` | Embedded Scintilla: `src/` core, `lexers/`, `lexlib/`, `win32/` platform layer |
+| `matepath/` | File browser, standalone Win32 project, embedded as RCDATA in this fork |
+| `locale/` | Per-language resource projects; only `zh-Hans` is built here |
+| `res/` | Icons, toolbar bitmaps, manifests |
+| `build/` | `singlefile_build.ps1`, `mingw/pack_release.ps1`, VS projects, `BuildAll.py` |
+| `doc/` | Default INI, dark theme INI, historical notes |
+| `tools/` | Icon / resource / locale sample generators |
+| `wiki/` | Upstream GitHub wiki submodule (not needed to build) |
+
+## 3. Release shape: two languages in one exe
+
+This is the part to understand first. English resources are compiled into the exe; Chinese resources are built as resource-only DLLs and embedded, together with `matepath.exe`, as RCDATA into the same exe, then unpacked to the user profile on first run.
+
+### 3.1 At build time
+
+1. `windres` compiles `locale/zh-Hans/Notepad4.rc` and `locale/zh-Hans/matepath.rc` into `.res` files.
+2. `g++ -shared -nostdlib -Wl,--no-insert-timestamp` links them into `Notepad5.dll` (~158 KB) and `matepath.dll` (~191 KB) — resources only, no code.
+3. The script writes a small `embed.rc` declaring three binaries as RCDATA:
+
+| Resource ID | Constant | Payload | Unpacked to |
+| --- | --- | --- | --- |
+| 201 | `IDR_MATEPATH_EXE` | `matepath.exe` | `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe` |
+| 202 | `IDR_LOCALE_NOTEPAD5` | `Notepad5.dll` | `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\Notepad5.dll` |
+| 203 | `IDR_LOCALE_MATEPATH` | `matepath.dll` | `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\matepath.dll` |
+
+4. `embed.rc` becomes a COFF object and is linked once with the main `.res`, `libscintilla.a` and all `.obj` files, producing one `Notepad5.exe`.
+
+The IDs are defined in `src/resource.h:7-9`.
+
+### 3.2 At run time
+
+- `wWinMain` (`src/Notepad4.cpp:508`) → `FindIniFile()` → `LoadFlags()` → `ExtractEmbeddedLocaleDLLs()` (call site `src/Notepad4.cpp:587`, implementation `src/Helpers.cpp:1752`).
+- `ExtractEmbeddedLocaleDLLs()` builds the path from `GetEmbeddedRuntimeDir()` (`src/Helpers.cpp:1680`) — `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>` — creates `locale\zh-Hans\`, and calls `ExtractEmbeddedResource()` (`src/Helpers.cpp:1712`) for payloads 202 and 203. A file of the expected size is reused instead of rewritten.
+- `LoadLocalizedResourceDLL()` (`src/Helpers.cpp:1624`, called at `src/Notepad4.cpp:596` and `:644`) first looks for `locale\<lang>\` next to the exe, then falls back to the unpacked copy. If the Chinese DLL is missing it returns `nullptr` and the UI stays on the English resources compiled into the exe.
+- matepath is not started with the editor: `TryBrowseFile()` (`src/Edit.cpp:6774`) calls `ExtractEmbeddedMatepath()` (`src/Edit.cpp:6759`) to unpack payload 201 into the version directory and then `ShellExecuteEx`. matepath keeps its own `matepath.ini` in that same directory.
+
+So the only files outside the exe are two Chinese DLLs plus an on-demand `matepath.exe`; deleting them simply makes the next run recreate them.
+
+## 4. Layers
+
+```mermaid
+flowchart TB
+    subgraph Shell[Win32 shell]
+        A[Notepad4.cpp<br/>window / messages / menus / file dispatch]
+        B[Dialogs.cpp]
+        C[DarkMode.cpp]
+        D[Dlapi.cpp]
+        E[Helpers.cpp<br/>INI / paths / DPI / unpacking]
+    end
+    subgraph Logic[Application logic]
+        F[Edit.cpp]
+        G[EditEncoding.cpp]
+        H[EditAutoC.cpp]
+        I[Styles.cpp]
+    end
+    subgraph Lang[Language definitions]
+        K[EditLexer.h]
+        L[EditLexers/stl*.cpp]
+    end
+    subgraph Engine[Scintilla]
+        M[ScintillaWin.cxx]
+        N[Editor / Document / EditView]
+        O[Lexers + lexlib]
+        P[SurfaceD2D / SurfaceGDI]
+    end
+    subgraph Res[Embedded payloads]
+        Q[201 matepath.exe]
+        R[202 / 203 Chinese resource DLLs]
+    end
+    A --> B & C & D & E & F & G & H & I
+    I --> K --> L
+    F & G & H & I --> M
+    M --> N & O & P
+    E -->|unpack| Q & R
+```
+
+### 4.1 Main flows
+
+- **Startup**: `wWinMain` → `InitApplication` (704) → `InitInstance` (757) → register class, load resource DLL, set up DPI and dark mode.
+- **Open**: menu / drag-drop / command line → `FileLoad` (7744) → `EditLoadFile` (`src/Edit.cpp:970`) → encoding and EOL detection → write into Scintilla → `Style_SetLexer`.
+- **Editing**: `MainWndProc` (1123) → `MsgCommand` (3624) → `Edit*` → `SciCall_*` → Scintilla → `SCN_*` back into `MsgNotify` (5603) to refresh title and status bar.
+- **Save**: `FileSave` (8023) → `EditSaveFile` (`src/Edit.cpp:1145`) → re-encode as needed (BOM included) → write → clear savepoint.
+- **Language switch**: `SetUILanguage` (3185) stores `[Settings2] UILanguage` and offers a restart; after the restart `LoadFlags` (7208) reads it and `ValidateUILangauge` (3141) picks the radio item.
+
+## 5. Modules
+
+### 5.1 `src/Notepad4.cpp` — window and lifetime
+
+| Function | Line | Role |
+| --- | --- | --- |
+| `wWinMain` | 508 | Entry point, common controls, window, message loop |
+| `InitApplication` | 704 | Register window class, global resources |
+| `InitInstance` | 757 | Create main window, load resource DLL, prepare DPI / dark mode |
+| `MainWndProc` | 1123 | Dispatch `WM_COMMAND`, `WM_NOTIFY`, `WM_DPICHANGED`, `WM_THEMECHANGED` |
+| `MsgDPIChanged` | 2979 | Recompute layout and style metrics |
+| `MsgThemeChanged` | 3018 | Refresh colours when the system theme flips |
+| `MsgCreate` | 2751 | Toolbar, status bar, editor window, menus |
+| `MsgSize` | 3057 | Child layout |
+| `MsgInitMenu` | 3291 | Update checks, MRU, language list before a menu opens |
+| `MsgCommand` | 3624 | All menu / accelerator commands |
+| `MsgNotify` | 5603 | Scintilla `SCN_*` and control notifications |
+| `EditCreate` | 2613 | Create the Scintilla child window and direct-call pointer |
+| `LoadSettings` / `SaveSettingsNow` | 6079 / 6362 | INI read / write |
+| `ParseCommandLine` | 7101 | File, encoding, language, line, read-only switches |
+| `LoadFlags` | 7208 | Reads `[Settings2]`: single instance, language, window modes |
+| `FindIniFile` | 7289 | Chooses portable or `%LOCALAPPDATA%` ini |
+| `FileLoad` / `FileSave` | 7744 / 8023 | Top-level open / save |
+| `ValidateUILangauge` / `SetUILanguage` | 3141 / 3185 | Language mapping, switching, persistence |
+
+`FindIniFile()` rule: a `Notepad5.ini` next to the exe means portable mode; otherwise `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, created along with the folder and seeded from `Notepad5.ini-default` and `Notepad5 DarkTheme.ini-default` beside the exe.
+
+### 5.2 `src/Edit.cpp`
+
+| Function | Line | Role |
+| --- | --- | --- |
+| `EditDetectEOLMode` | 429 | Line-ending detection (with SIMD branches) |
+| `EditLoadFile` | 970 | Read, detect encoding and EOL, push into Scintilla |
+| `EditSaveFile` | 1145 | Pull text, re-encode, write |
+| `EditSortLines` | 4067 | Sorting (case, numeric, reverse) |
+| `EditFindNext` | 5313 | Next match |
+| `EditFindAll` | 5728 | Find all / select all matches |
+| `EditReplaceAll` | 5803 | Replace in document |
+| `EditReplaceAllInSelection` | 5870 | Replace inside selection |
+| `ExtractEmbeddedMatepath` | 6759 | Unpack payload 201 |
+| `TryBrowseFile` | 6774 | Browse command: unpack, launch matepath, report failure |
+
+### 5.3 `src/SciCall.h`
+
+`InitScintillaHandle` (24) resolves the pointer with `SCI_GETDIRECTPOINTER`; `SciCall(m,w,l)` (30) calls `Scintilla_DirectFunction` instead of `SendMessage`. The rest of the header is several hundred inline `SciCall_*` wrappers around `LRESULT` and pointer casts. The Scintilla entry point is `scintilla/win32/ScintillaWin.cxx:818`.
+
+### 5.4 Styles and language definitions
+
+- `EDITSTYLE` (`src/EditLexer.h:63`): one style slot (`iStyle/rid/pszName/pszDefault`).
+- `EDITLEXER` (`src/EditLexer.h:77`): one language (resource ID, extensions, tab width, keyword table, style array).
+- Each `src/EditLexers/stl*.cpp` defines one or more `EDITLEXER` objects collected in `pLexArray` in `Styles.cpp`.
+
+Key functions in `src/Styles.cpp`:
+
+| Function | Line | Role |
+| --- | --- | --- |
+| `Style_LoadTabSettings` / `Style_SaveTabSettings` | 836 / 847 | Per-language indentation settings |
+| `Style_Load` / `Style_LoadAll` | 968 / 1036 | Read a scheme / load all languages and themes |
+| `Style_Save` | 1084 | Persist the current scheme |
+| `Style_OnDPIChanged` | 1307 | Recompute pixel metrics |
+| `Style_SetLexer` | 1594 | Apply a lexer and refresh styles |
+| `Style_SetLexerFromName` | 2993 | Match by file name / extension |
+| `Style_SetLexerByLangIndex` / `Style_SetLexerFromID` | 3017 / 3215 | Switch by index / resource ID |
+
+The theme (follow system / light / dark) is driven by `IDM_VIEW_STYLE_THEME_SYSTEM|LIGHT|DARK` (`src/resource.h:725-727`, values 40477-40479), placed under Settings > Style Theme.
+
+### 5.5 Encoding and completion
+
+- `EditDetermineEncoding` (`src/EditEncoding.cpp:2377`) combines BOM, UTF-8/7 validity, the system charset detector and INI precedence; internal default is `CPI_GLOBAL_DEFAULT = CPI_UTF8`.
+- `EditCompleteWord` (`src/EditAutoC.cpp:1752`) and `EditAutoIndent` (2196) implement word-list completion and language-aware indentation.
+
+### 5.6 Dark mode, dialogs, helpers
+
+`src/DarkMode.cpp`: `DarkMode_DrawUAHMenu` (457) owner-draws system menus, `DarkMode_Init` (1517) probes OS support, `DarkMode_SetAppDarkMode` (1560) applies it, `DarkMode_ResolveStyleTheme` (1618) resolves "follow system" to light or dark, `DarkMode_ApplyToBars` (1656) handles toolbar and status bar, `DarkMode_InitDialog` (1672) themes dialogs from `WM_INITDIALOG`.
+
+`src/Dialogs.cpp` holds dialog procedures, `src/Dlapi.cpp` the list-control callbacks, and `src/Helpers.cpp` the shared string / INI / path / DPI code plus the three unpacking helpers described in 3.2.
+
+### 5.7 `matepath/`
+
+A standalone Win32 program, shipped as payload 201. It uses the same localization mechanism (`matepath/src/config.h:15` also sets `NP2_ENABLE_APP_LOCALIZATION_DLL` to 1), with payload 203 as its Chinese resources. Its tab strip is owner-drawn (`TCS_OWNERDRAWFIXED` plus `WM_DRAWITEM`: `matepath/src/DarkMode.cpp:757`, `:1180`, `:1292`), which is why the strip follows the dark theme instead of staying light.
+
+## 6. Settings and UI language
+
+- INI: `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, or `Notepad5.ini` beside the exe in portable mode.
+- Sections: `[Notepad5]`, `[Settings]`, `[Settings2]` (`INI_SECTION_NAME_FLAGS`, not `[Flags]`), `[Window Position]`, `[Styles]`, `[Toolbar Labels]`, `[Suppressed Messages]` (`src/Notepad4.h:165-170`).
+- UI language: `[Settings2] UILanguage` — absent or `1024` follows the system, `1033` English, `2052` Simplified Chinese. Follow-system is the default.
+- Advanced defaults: font quality `SC_EFF_QUALITY_DEFAULT`, rendering technology `SC_TECHNOLOGY_DEFAULT` (`src/Notepad4.cpp:6275-6283`); they only apply when the ini has no key for them.
+
+## 7. Building and releasing
+
+### 7.1 Visual Studio (upstream route, still works)
+
+Open `build/VisualStudio/Notepad4.sln`, pick Debug or Release for Win32 / x64, build. Output lands in `build/VisualStudio/<Platform>/<Configuration>/`.
+
+### 7.2 MinGW single file (this fork's release route)
+
+```powershell
+build\singlefile_build.ps1 x64     # build\bin\SingleFile_x64\
+build\singlefile_build.ps1 win32   # build\bin\SingleFile_win32\
+```
+
+Each run produces four artefacts: `Notepad5.exe` (the product), `Notepad5.dll` and `matepath.dll` (Chinese resources waiting to be embedded) and `matepath.exe` (the browser waiting to be embedded). The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mingw32\bin` must be on `PATH` or the compiler exits silently.
+
+### 7.3 Packaging
+
+```powershell
+build\mingw\pack_release.ps1 -Version v26.16.6392 -Arch all
+```
+
+Five files per package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini'` (so a test run's ini never ships). Every entry gets a pinned timestamp and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash.
+
+Package docs live in `build/mingw/pack_docs/README-zh.md` and `README-en.md`; `{VER}` is substituted at pack time.
+
+### 7.4 CI
+
+The upstream `appveyor.yml` and `.github/workflows/main.yml` are still in the tree, but this fork does not release through CI and has no build runs recorded; the pipelines are effectively unused.
+
+## 8. Key data structures
+
+```mermaid
+classDiagram
+    class EDITLEXER {
+        +int iLexer
+        +int rid
+        +DWORD lexerAttr
+        +int defaultTabWidth
+        +LPCWSTR szExtensions
+        +LPCWSTR pszKeyWords
+        +EDITSTYLE Styles[]
+    }
+    class EDITSTYLE {
+        +int iStyle
+        +int rid
+        +LPCWSTR pszName
+        +LPCWSTR pszDefault
+    }
+    class EditFindReplace {
+        +UINT flags
+        +LPCWSTR szFind
+        +LPCWSTR szReplace
+        +Prepare(UINT mask)
+    }
+    class NP2ENCODING {
+        +UINT cp
+        +int ncp
+        +LPCWSTR name
+    }
+    EDITLEXER "1" *-- "n" EDITSTYLE
+    EditFindNext --> EditFindReplace
+    EditLoadFile --> NP2ENCODING
+```
+
+`EditFindReplace` is at `src/Edit.h:71`, `NP2ENCODING` at `src/Edit.h:523`.
+
+## 9. Extending
+
+### 9.1 Adding a language
+
+1. Confirm the lexer ID in `scintilla/include/SciLexer.h`; reuse or add a `Lex*.cxx` in `scintilla/lexers/`.
+2. Allocate an `NP2LEX_*` ID in `src/EditLexer.h`, add the language name string to `src/resource.h` and `src/Notepad4.rc`.
+3. Create `src/EditLexers/stlYourLang.cpp` with the `EDITLEXER` and `EDITSTYLE` tables.
+4. Register it in `pLexArray` in `Styles.cpp`.
+5. Add it to `build/VisualStudio/Notepad4.vcxproj` and to the MinGW object list.
+6. For localization, mirror the strings in `locale/zh-Hans/Notepad4.rc`, then rebuild the single file per 7.2.
+
+### 9.2 Adding a feature flag
+
+Add `NP2_ENABLE_*` in `src/config.h` and guard the code with `#if`. If the `build/BuildAll.py` route is used too, keep `defaultConfig` and `update_config_file()` in sync.
+
+### 9.3 Changing UI text or menus
+
+Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` (Chinese). Change both or the two languages will diverge structurally. Verify by dumping resources: `LoadLibraryEx(..., LOAD_LIBRARY_AS_DATAFILE)` + `LoadMenu(100)` + `GetMenuString`.
+
+## 10. Troubleshooting index
+
+| Symptom | Look at |
+| --- | --- |
+| Mojibake on open | `EditDetermineEncoding` (`src/EditEncoding.cpp:2377`), `NP2ENCODING`, default encoding in the ini |
+| A language does not highlight | `Style_SetLexerFromName` (`src/Styles.cpp:2993`), `EDITLEXER.szExtensions`, `pLexArray` |
+| Controls stay light in dark mode | `DarkMode_ApplyToBars` (`src/DarkMode.cpp:1656`), the control's `WM_DRAWITEM` branch |
+| Chinese UI does not appear | Is `locale\zh-Hans\Notepad5.dll` present in the version directory? Check the two-step lookup in `LoadLocalizedResourceDLL` |
+| Language switch has no effect | Was `UILanguage` written to the ini? Resources only reload on restart |
+| INI cannot be found | `FindIniFile` (`src/Notepad4.cpp:7289`) |
+| Browse does nothing | Failure path of `TryBrowseFile` (`src/Edit.cpp:6774`), write permission on the version directory |
+| Package hash changes every run | Pinned entry timestamps and `-mtc/-mta` on the 7-Zip command line |
+
+## 11. Documentation map
+
+- `readme.md` / `readme.en.md`: features, upgrading, build entry points.
+- Chinese version of this document: `CODE_WIKI.md`.
+- `doc/release.md`: upstream version history and system requirements (upstream view).
+- `doc/Readme.txt`: Notepad2-era historical notes.
+- `build/readme.txt`: manual compilation and sanitizer flags.
+- `build/mingw/pack_docs/`: source of the package readmes.
+
+> Line numbers were verified against this tree; if they no longer match after edits, search by function name.

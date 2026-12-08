@@ -166,6 +166,13 @@ powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v
 
 ---
 
+## 文档
+
+- 代码结构、构建链路、单文件打包与排查索引：[CODE_WIKI.md](CODE_WIKI.md)
+- 英文版：[CODE_WIKI.en.md](CODE_WIKI.en.md)
+
+---
+
 ## 许可
 
 BSD 3-Clause，沿用上游，见 [License.txt](License.txt)。Scintilla 5.6.9 采用其自身许可；Lucide 图标为 ISC 许可。

@@ -165,6 +165,13 @@ The script drives g++ / windres with the same switches as `build\mingw\Makefile`
 
 ---
 
+## Documentation
+
+- Code structure, build chain, single-file packaging and troubleshooting: [CODE_WIKI.en.md](CODE_WIKI.en.md)
+- Chinese version: [CODE_WIKI.md](CODE_WIKI.md)
+
+---
+
 ## Licence
 
 BSD 3-Clause, inherited from upstream — see [License.txt](License.txt). Scintilla 5.6.9 keeps its own licence; the Lucide icons are ISC licensed.
