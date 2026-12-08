@@ -38,6 +38,9 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # ...\notepad4-m
 $out = Join-Path $repo 'build\release'
 $docs = Join-Path $PSScriptRoot 'pack_docs'
 $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+# Fixed timestamp for every file inside the package: a repack that changes nothing
+# must produce byte-identical zips (same SHA-256 in the release notes).
+$packStamp = [datetime]::new(2026, 12, 8, 8, 0, 0)
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 # U+8BF4 U+660E = "shuo ming" -> the Chinese doc name, kept ASCII in this file
@@ -73,10 +76,13 @@ function New-Package {
         $zip = Join-Path $out "$Name.zip"
         if (Test-Path $zip) { Remove-Item $zip -Force }
         Get-ChildItem $dir -Filter 'Notepad5.ini' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+        # Zip stores each entry's mtime, so doc files rewritten on every run would
+        # change the archive hash even when nothing else did. Pin them.
+        Get-ChildItem $dir -File | ForEach-Object { $_.LastWriteTime = $packStamp }
         Push-Location $dir
         # -mcu=on keeps the Chinese doc name as UTF-8 inside the zip; a settings
         # file left behind by a test run must never be archived.
-        try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 -mcu=on -x'!Notepad5.ini' $zip * | Out-Null } finally { Pop-Location }
+        try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 -mcu=on -mtc=off -mta=off -x'!Notepad5.ini' $zip * | Out-Null } finally { Pop-Location }
     }
     $zipSize = if (Test-Path (Join-Path $out "$Name.zip")) { (Get-Item (Join-Path $out "$Name.zip")).Length } else { 0 }
     "  {0,-40} files={1,-4} zip={2}" -f $Name, (Get-ChildItem $dir -Recurse -File).Count, $zipSize
