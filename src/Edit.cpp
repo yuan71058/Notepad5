@@ -6758,54 +6758,11 @@ void EditSelectionAction(int action) noexcept {
 // Version stamped folder: a new build extracts a new copy instead of reusing an old one.
 static bool ExtractEmbeddedMatepath(LPWSTR lpszPath, int cchPath) noexcept {
 	WCHAR szDir[MAX_PATH];
-	if (GetEnvironmentVariableW(L"LOCALAPPDATA", szDir, COUNTOF(szDir)) == 0) {
-		if (GetTempPathW(COUNTOF(szDir), szDir) == 0) {
-			return false;
-		}
+	if (!GetEmbeddedRuntimeDir(szDir, COUNTOF(szDir))) {
+		return false;
 	}
-
-	PathAppend(szDir, L"Notepad5");
-	CreateDirectoryW(szDir, nullptr);
-	PathAppend(szDir, VERSION_FILEVERSION);
-	CreateDirectoryW(szDir, nullptr);
 	PathAppend(szDir, L"matepath.exe");
-
-	const HRSRC hRes = FindResource(nullptr, MAKEINTRESOURCE(IDR_MATEPATH_EXE), RT_RCDATA);
-	if (hRes == nullptr) {
-		return false;
-	}
-	const DWORD cbRes = SizeofResource(nullptr, hRes);
-	if (cbRes == 0) {
-		return false;
-	}
-
-	WIN32_FILE_ATTRIBUTE_DATA fad;
-	if (GetFileAttributesEx(szDir, GetFileExInfoStandard, &fad)
-		&& fad.nFileSizeLow == cbRes && fad.nFileSizeHigh == 0) {
-		lstrcpyn(lpszPath, szDir, cchPath);
-		return true;
-	}
-
-	const HGLOBAL hMem = LoadResource(nullptr, hRes);
-	if (hMem == nullptr) {
-		return false;
-	}
-	const void *pvRes = LockResource(hMem);
-	if (pvRes == nullptr) {
-		return false;
-	}
-
-	// Clear the read-only bit left by an older copy, then overwrite.
-	SetFileAttributesW(szDir, FILE_ATTRIBUTE_NORMAL);
-	const HANDLE hFile = CreateFileW(szDir, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-		FILE_ATTRIBUTE_NORMAL, nullptr);
-	if (hFile == INVALID_HANDLE_VALUE) {
-		return false;
-	}
-	DWORD cbWritten = 0;
-	const bool bOK = WriteFile(hFile, pvRes, cbRes, &cbWritten, nullptr) && cbWritten == cbRes;
-	CloseHandle(hFile);
-	if (!bOK) {
+	if (!ExtractEmbeddedResource(IDR_MATEPATH_EXE, szDir)) {
 		return false;
 	}
 

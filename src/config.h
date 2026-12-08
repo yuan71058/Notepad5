@@ -18,13 +18,20 @@
 #define NP2_ENABLE_DOT_LOG_FEATURE				0
 
 //! Enable localization with satellite resource DLLs.
-// When disabled, the resources of one language are compiled into the exe itself,
-// so Notepad5.exe runs without the locale\...\Notepad5.dll next to it.
-#define NP2_ENABLE_APP_LOCALIZATION_DLL			0
+// The release build compiles English resources into the exe and carries the
+// Chinese resource DLL inside it (NP2_ENABLE_EMBED_LOCALE_DLL), so the UI
+// language can be switched at runtime without extra files on disk.
+#define NP2_ENABLE_APP_LOCALIZATION_DLL			1
 
 //! Embed matepath.exe into Notepad5.exe and unpack it on first use.
 // The bundled file browser then needs no matepath.exe next to Notepad5.exe.
 #define NP2_ENABLE_EMBED_MATEPATH				1
+
+//! Embed the localized resource DLLs (locale\zh-Hans\Notepad5.dll and matepath.dll)
+// into Notepad5.exe and unpack them on startup to %LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\.
+#define NP2_ENABLE_EMBED_LOCALE_DLL				1
+//! Folder name of the only embedded localization: Simplified Chinese.
+#define NP2_EMBEDDED_LOCALE_FOLDER				L"zh-Hans"
 //! Enable test localization dialog layout with default UI font for target locale.
 #define NP2_ENABLE_TEST_LOCALIZATION_LAYOUT		0
 

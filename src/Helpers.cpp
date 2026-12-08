@@ -1673,9 +1673,101 @@ HMODULE LoadLocalizedResourceDLL(UINT lang, LPCWSTR dllName) noexcept {
 
 	constexpr DWORD flags = LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE | LOAD_LIBRARY_AS_IMAGE_RESOURCE;
 	HMODULE hDLL = LoadLibraryEx(path, nullptr, flags);
+#if NP2_ENABLE_EMBED_LOCALE_DLL
+	// The embedded copies live under %LOCALAPPDATA%\Notepad5\<version>\locale\<lang>.
+	if (hDLL == nullptr) {
+		WCHAR appData[MAX_PATH];
+		if (GetEmbeddedRuntimeDir(appData, COUNTOF(appData))) {
+			PathAppend(appData, L"locale");
+			PathAppend(appData, folder);
+			PathAppend(appData, dllName);
+			hDLL = LoadLibraryEx(appData, nullptr, flags);
+		}
+	}
+#endif
 	return hDLL;
 }
 #endif // NP2_ENABLE_APP_LOCALIZATION_DLL
+
+#if NP2_ENABLE_EMBED_MATEPATH || NP2_ENABLE_EMBED_LOCALE_DLL
+bool GetEmbeddedRuntimeDir(LPWSTR lpszDir, int cchDir) noexcept {
+	WCHAR szDir[MAX_PATH];
+	if (GetEnvironmentVariableW(L"LOCALAPPDATA", szDir, COUNTOF(szDir)) == 0) {
+		if (GetTempPathW(COUNTOF(szDir), szDir) == 0) {
+			return false;
+		}
+	}
+
+	PathAppend(szDir, L"Notepad5");
+	CreateDirectoryW(szDir, nullptr);
+	PathAppend(szDir, VERSION_FILEVERSION);
+	if (!CreateDirectoryW(szDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
+		return false;
+	}
+
+	lstrcpyn(lpszDir, szDir, cchDir);
+	return true;
+}
+
+bool ExtractEmbeddedResource(UINT id, LPCWSTR lpszPath) noexcept {
+	const HRSRC hRes = FindResource(nullptr, MAKEINTRESOURCE(id), RT_RCDATA);
+	if (hRes == nullptr) {
+		return false;
+	}
+	const DWORD cbRes = SizeofResource(nullptr, hRes);
+	if (cbRes == 0) {
+		return false;
+	}
+
+	WIN32_FILE_ATTRIBUTE_DATA fad;
+	if (GetFileAttributesEx(lpszPath, GetFileExInfoStandard, &fad)
+		&& fad.nFileSizeLow == cbRes && fad.nFileSizeHigh == 0) {
+		return true;
+	}
+
+	const HGLOBAL hMem = LoadResource(nullptr, hRes);
+	if (hMem == nullptr) {
+		return false;
+	}
+	const void *pvRes = LockResource(hMem);
+	if (pvRes == nullptr) {
+		return false;
+	}
+
+	// Clear the read-only bit left by an older copy, then overwrite.
+	SetFileAttributesW(lpszPath, FILE_ATTRIBUTE_NORMAL);
+	const HANDLE hFile = CreateFileW(lpszPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return false;
+	}
+	DWORD cbWritten = 0;
+	const bool bOK = WriteFile(hFile, pvRes, cbRes, &cbWritten, nullptr) && cbWritten == cbRes;
+	CloseHandle(hFile);
+	return bOK;
+}
+#endif // NP2_ENABLE_EMBED_MATEPATH || NP2_ENABLE_EMBED_LOCALE_DLL
+
+#if NP2_ENABLE_EMBED_LOCALE_DLL
+void ExtractEmbeddedLocaleDLLs() noexcept {
+	WCHAR path[MAX_PATH];
+	if (!GetEmbeddedRuntimeDir(path, COUNTOF(path))) {
+		return;
+	}
+	PathAppend(path, L"locale");
+	PathAppend(path, NP2_EMBEDDED_LOCALE_FOLDER);
+	SHCreateDirectoryEx(nullptr, path, nullptr);
+
+	WCHAR file[MAX_PATH];
+	lstrcpy(file, path);
+	PathAppend(file, L"Notepad5.dll");
+	ExtractEmbeddedResource(IDR_LOCALE_NOTEPAD5, file);
+
+	lstrcpy(file, path);
+	PathAppend(file, L"matepath.dll");
+	ExtractEmbeddedResource(IDR_LOCALE_MATEPATH, file);
+}
+#endif // NP2_ENABLE_EMBED_LOCALE_DLL
 
 bool PathGetRealPath(HANDLE hFile, LPCWSTR lpszSrc, LPWSTR lpszDest) noexcept {
 	WCHAR path[8 + MAX_PATH] = L"";

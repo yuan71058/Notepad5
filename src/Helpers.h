@@ -21,6 +21,7 @@
 
 #include <cstdint>
 #include "compiler.h"
+#include "Version.h"
 
 template <typename T>
 constexpr T min(T x, T y) noexcept {
@@ -1129,6 +1130,19 @@ inline void SendWMCommandOrBeep(HWND hwnd, UINT id) noexcept {
 }
 
 HMODULE LoadLocalizedResourceDLL(UINT lang, LPCWSTR dllName) noexcept;
+
+#if NP2_ENABLE_EMBED_MATEPATH || NP2_ENABLE_EMBED_LOCALE_DLL
+// %LOCALAPPDATA%\Notepad5\<version>, created on demand.
+bool GetEmbeddedRuntimeDir(LPWSTR lpszDir, int cchDir) noexcept;
+// Write one embedded resource to disk when missing or when its size differs.
+bool ExtractEmbeddedResource(UINT id, LPCWSTR lpszPath) noexcept;
+#endif
+
+#if NP2_ENABLE_EMBED_LOCALE_DLL
+// Unpack locale\<lang>\Notepad5.dll and matepath.dll into the runtime folder.
+void ExtractEmbeddedLocaleDLLs() noexcept;
+#endif
+
 constexpr bool IsChineseTraditionalSubLang(UINT subLang) noexcept {
 	return subLang == SUBLANG_CHINESE_TRADITIONAL
 		|| subLang == SUBLANG_CHINESE_HONGKONG

@@ -2,39 +2,48 @@
 
 Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme and improved encoding detection.
 
-From this version on the release is **one file**: `Notepad5.exe` is the whole program. The UI language resources are compiled into the exe, so there is no `locale` folder, and there is no separate `matepath.exe`.
+This release is **one file, two languages**: `Notepad5.exe` is the whole program. English resources are compiled into the exe; the Chinese ones (its UI DLL and matepath's UI DLL) travel inside the same exe and are unpacked to the user profile on first start; `matepath.exe` is embedded too. There is no `locale` folder and no separate `matepath.exe`.
 
 ## Contents
 
 | File | Purpose |
 | --- | --- |
-| `Notepad5.exe` | main program, single file, UI language built in |
+| `Notepad5.exe` | main program, single file, Chinese + English UI inside |
 | `License.txt` | licence |
+| `说明.md` | Chinese readme |
 | `README.md` | this file |
 | `SHA256SUMS.txt` | checksums of every file in this package |
-
-The Chinese and English packages differ only in UI language; switching languages means using the other package - the program no longer has a language switcher.
 
 ## Usage
 
 1. Put `Notepad5.exe` anywhere, e.g. `C:\Program Files\Notepad5`, and run it. No installation.
-2. Settings live in `Notepad5.ini` next to the exe (written on exit once something changed); delete it to start over.
-3. File type associations: Settings > File Type Associations - per-user, written under `HKCU\Software\Classes`, no administrator rights needed.
-4. Replace Windows Notepad: Settings > Advanced Settings > System Integration - writes HKLM when elevated, HKCU otherwise; both route `notepad.exe` to this program.
-5. Theme: Settings > Style Theme offers Follow system / Light / Dark. The palette is built into the exe.
+2. Settings live in `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (written on exit once something changed); delete it to start over. For a portable setup, put a `Notepad5.ini` next to the exe - that one wins.
+3. UI language: Settings > Language offers System Language / English / 中文(简体). Switching asks whether to restart now and is stored as `UILanguage` in the ini.
+4. File type associations: Settings > File Type Associations - per-user, written under `HKCU\Software\Classes`, no administrator rights needed.
+5. Replace Windows Notepad: Settings > Advanced Settings > System Integration - writes HKLM when elevated, HKCU otherwise; both route `notepad.exe` to this program.
+6. Theme: Settings > Style Theme offers Follow system / Light / Dark. The palette is built into the exe.
 
-## matepath (file browser)
+## Files written at run time
 
-`matepath.exe` is embedded in `Notepad5.exe` as a resource. The first time you use File > Browse (Ctrl+M) or Tools > Use matepath to Open Folder, it is unpacked to
+The first start unpacks the embedded Chinese resources to
+
+```
+%LOCALAPPDATA%\Notepad5\{VER}\locale\zh-Hans\Notepad5.dll
+%LOCALAPPDATA%\Notepad5\{VER}\locale\zh-Hans\matepath.dll
+```
+
+The first *File > Browse* (Ctrl+M) or *Tools > Use matepath to Open Folder* also unpacks the embedded browser into the same version folder:
 
 ```
 %LOCALAPPDATA%\Notepad5\{VER}\matepath.exe
 ```
 
-and started from there; later calls reuse that copy. A new build unpacks into a folder named after the new version, so a stale copy is never picked up. To use your own browser instead, set `filebrowser.exe=<path>` in the `[Settings2]` section of `Notepad5.ini`; it takes precedence over the embedded matepath.
+matepath's own `matepath.ini` lands there as well. The folder is named after the version, so a new build unpacks a new copy and never picks up a stale one; an existing file of the same size is reused. Deleting `%LOCALAPPDATA%\Notepad5\{VER}` is harmless - it is recreated on the next start. To use your own browser instead, set `filebrowser.exe=<path>` in the `[Settings2]` section of `Notepad5.ini`; it takes precedence over the embedded matepath.
 
 ## Changes over upstream
-- Single-file release: UI language resources are compiled into the exe (satellite resource DLLs disabled) and `matepath.exe` is embedded as a resource, unpacked to `%LOCALAPPDATA%` on first use; each package holds a single exe.
+- Single-file release: English resources are compiled into the exe, the Chinese ones (`Notepad5.dll`, `matepath.dll`) are embedded as RCDATA and unpacked at startup, and `matepath.exe` is embedded as well; each package holds a single exe.
+- Two languages in one package: Settings > Language switches between System Language / English / 中文(简体); the change applies after a restart.
+- Settings go to `%LOCALAPPDATA%\Notepad5\Notepad5.ini` by default; a `Notepad5.ini` next to the exe switches to portable mode.
 - Fixed line breaks being lost in small files with short lines (under 64 bytes): the whole text collapsed onto one line because the Scintilla byte-scan missed CR/LF.
 - Fixed Close All leaving one tab open plus an extra empty tab.
 - Each tab has a close button on its right; tabs grow up to 240 px (DPI-scaled) and share the width down to 64 px as more open; the tab context menu offers Close Tab / Close Other Tabs / Close All Tabs.
@@ -54,7 +63,7 @@ and started from there; later calls reuse that copy. A new build unpacks into a 
 - New "File Type Associations" dialog (24 common extensions, per-user).
 - "Replace Windows Notepad" works without administrator rights.
 
-## Known limitation
+## Known limitations
 
-- The single-file build carries one UI language: Chinese and English are separate packages, and there is no in-app language switcher.
+- Only Chinese and English are shipped; de / fr / it / ja / ko / pl / pt-BR / ru / sl / zh-Hant are not built for this version and are not listed in the switcher.
 - Big5 and GBK share a large byte space, so very short Big5 texts may still be detected as GBK; longer texts get a confident verdict.

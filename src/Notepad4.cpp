@@ -582,6 +582,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 	FindIniFile();
 	LoadFlags();
 
+	// Unpack the embedded Chinese resources before the loader looks for them.
+#if NP2_ENABLE_EMBED_LOCALE_DLL
+	ExtractEmbeddedLocaleDLLs();
+#endif
+
 	// set AppUserModelID
 	PrivateSetCurrentProcessExplicitAppUserModelID(g_wchAppUserModelID);
 
@@ -7286,27 +7291,32 @@ void FindIniFile() noexcept {
 	const size_t nameIndex = PathFindFileName(tchModule) - tchModule;
 	WCHAR appData[MAX_PATH];
 	LPWSTR lpszIniFile = szIniFile;
-	bool portable = true;
-	if (WcsStartsWith(tchModule, L"C:\\Program Files") || StrStr(tchModule, L"WinGet") != nullptr || StrStr(tchModule, L"hocolatey") != nullptr) {
-		// %LOCALAPPDATA%\Microsoft\WinGet\Packages
-		// %ProgramData%\chocolatey\lib
+	// A Notepad5.ini next to the exe means portable mode; otherwise the settings
+	// live in %LOCALAPPDATA%\Notepad5 together with the unpacked resources, so the
+	// program folder itself can stay read-only.
+	WCHAR exeIni[MAX_PATH];
+	memcpy(exeIni, tchModule, nameIndex*sizeof(WCHAR));
+	lstrcpy(&exeIni[nameIndex], L"Notepad5.ini");
+	const bool portable = PathIsFile(exeIni);
+	if (portable) {
+		lstrcpy(lpszIniFile, exeIni);
+		memcpy(appData, tchModule, nameIndex*sizeof(WCHAR));
+		appData[nameIndex] = L'\0';
+	} else {
 		LPWSTR pszPath = nullptr;
 		// %LOCALAPPDATA%
 		// C:\Users\<username>\AppData\Local
 		// C:\Documents and Settings\<username>\Local Settings\Application Data
 		if (S_OK == SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &pszPath)) {
-			// always use %LOCALAPPDATA%\Notepad5 for non-portable installation
-			portable = false;
 			PathCombine(appData, pszPath, WC_Notepad5);
 			lstrcpy(lpszIniFile, appData);
 			PathAppend(lpszIniFile, L"Notepad5.ini");
 			CoTaskMemFree(pszPath);
+		} else {
+			lstrcpy(lpszIniFile, exeIni);
+			memcpy(appData, tchModule, nameIndex*sizeof(WCHAR));
+			appData[nameIndex] = L'\0';
 		}
-	}
-
-	if (portable) {
-		memcpy(lpszIniFile, tchModule, nameIndex*sizeof(WCHAR));
-		lstrcpy(&lpszIniFile[nameIndex], L"Notepad5.ini");
 	}
 	WIN32_FILE_ATTRIBUTE_DATA data;
 	BOOL success = GetFileAttributesEx(lpszIniFile, GetFileExInfoStandard, &data);
@@ -7319,10 +7329,6 @@ void FindIniFile() noexcept {
 		lstrcpy(&source[nameIndex], L"Notepad5.ini-default");
 		CopyFile(source, lpszIniFile, TRUE);
 
-		if (portable) {
-			memcpy(appData, source, nameIndex*sizeof(WCHAR));
-			appData[nameIndex] = L'\0';
-		}
 		lstrcpy(&source[nameIndex], L"Notepad5 DarkTheme.ini-default");
 		PathAppend(appData, L"Notepad5 DarkTheme.ini");
 		CopyFile(source, appData, TRUE);

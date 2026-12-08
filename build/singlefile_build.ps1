@@ -1,16 +1,17 @@
-# Build the single-file Notepad5.exe for one architecture and both languages.
+# Build the single-file Notepad5.exe for one architecture, Chinese + English in one exe.
 #
 #   .\singlefile_build.ps1 x64
 #   .\singlefile_build.ps1 win32
 #
 # Products in build\bin\SingleFile_<arch>\ :
-#   Notepad5_zh-Hans.exe   Chinese UI, matepath.exe embedded
-#   Notepad5_en.exe        English UI, matepath.exe embedded
-#   matepath_zh-Hans.exe   the unpacked copies (embedded into the exe above)
-#   matepath_en.exe
+#   Notepad5.exe        both UI languages, matepath.exe embedded
+#   Notepad5.dll        the Chinese resource DLL that gets embedded (locale\zh-Hans)
+#   matepath.dll        matepath's Chinese resource DLL that gets embedded
+#   matepath.exe        the English-base file browser that gets embedded
 #
-# The C/C++ objects do not depend on the UI language, so they are compiled once
-# per architecture and linked twice with a different .res file.
+# English lives in the exe's own resources; Chinese is a satellite DLL carried as
+# RCDATA (202 Notepad5.dll, 203 matepath.dll) and unpacked at startup to
+# %LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\ .
 
 param(
     [Parameter(Mandatory = $true)]
@@ -61,6 +62,7 @@ $objDir = "$outDir\obj"
 $rspDir = "$outDir\rsp"
 Remove-Item $outDir -Recurse -Force -ErrorAction SilentlyContinue
 foreach ($d in $outDir, $objDir, $rspDir) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+$outAbs = (Resolve-Path $outDir).Path
 
 function Quote([string]$s) { '"' + $s + '"' }
 
@@ -101,54 +103,54 @@ function Compile-Rc([string]$rc, [string[]]$extra, [string]$tag, [string]$out) {
     "${tag}: " + (Get-Item $out).Length + " bytes"
 }
 
-# ---- matepath: one object set, two languages ----
-$matepathSrc = @(Get-ChildItem 'matepath\src\*.cpp' | ForEach-Object { $_.FullName })
-Compile-All $matepathSrc ($defs + $cxxf) 'matepath'
-
-$mpObj = @(Get-ChildItem "$objDir\matepath-*.obj" | ForEach-Object { $_.FullName })
-Compile-Rc 'matepath\src\matepath.rc' @() 'matepath-rc-en' ((Resolve-Path $outDir).Path + '\matepath_en.res')
-Compile-Rc 'locale\zh-Hans\matepath.rc' @('-I', 'locale\zh-Hans') 'matepath-rc-zh' ((Resolve-Path $outDir).Path + '\matepath_zh.res')
-
-foreach ($lang in @(@('en', 'matepath_en.res'), @('zh-Hans', 'matepath_zh-Hans.res'))) {
-    $tag = $lang[0]
-    $resName = if ($tag -eq 'en') { 'matepath_en.res' } else { 'matepath_zh.res' }
-    $exe = Join-Path (Resolve-Path $outDir) "matepath_$tag.exe"
-    $linkArgs = @($mpObj) + @((Join-Path (Resolve-Path $outDir) $resName)) + $ldf + $libs + @('-o', $exe)
-    $log = & $gxx @linkArgs 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "link matepath_$tag failed`n$log" }
-    "matepath_{0}.exe: {1:N0} bytes" -f $tag, (Get-Item $exe).Length
+# Resource-only satellite DLL, same shape as build\mingw\build_locale.bat.
+function New-LocaleDll([string]$res, [string]$dll, [string]$tag) {
+    $log = & $gxx '-shared' '-nostdlib' '-Wl,--no-insert-timestamp' '-o' $dll $res 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "link $tag failed`n$log" }
+    "{0}: {1:N0} bytes" -f $tag, (Get-Item $dll).Length
 }
 
-# ---- Notepad5: one object set, two languages, matepath embedded per language ----
+# ---- Chinese satellite resources: Notepad5.dll + matepath.dll ----
+Compile-Rc 'locale\zh-Hans\Notepad4.rc' @('-I', 'locale\zh-Hans') 'locale-rc-notepad' "$outAbs\locale_notepad_zh.res"
+Compile-Rc 'locale\zh-Hans\matepath.rc' @('-I', 'locale\zh-Hans') 'locale-rc-matepath' "$outAbs\locale_matepath_zh.res"
+New-LocaleDll "$outAbs\locale_notepad_zh.res" "$outAbs\Notepad5.dll" 'Notepad5.dll'
+New-LocaleDll "$outAbs\locale_matepath_zh.res" "$outAbs\matepath.dll" 'matepath.dll'
+
+# ---- matepath: English-base exe (loads locale\zh-Hans\matepath.dll when present) ----
+$matepathSrc = @(Get-ChildItem 'matepath\src\*.cpp' | ForEach-Object { $_.FullName })
+Compile-All $matepathSrc ($defs + $cxxf) 'matepath'
+$mpObj = @(Get-ChildItem "$objDir\matepath-*.obj" | ForEach-Object { $_.FullName })
+Compile-Rc 'matepath\src\matepath.rc' @() 'matepath-rc' "$outAbs\matepath_en.res"
+$mpExe = "$outAbs\matepath.exe"
+$log = & $gxx (@($mpObj) + @("$outAbs\matepath_en.res") + $ldf + $libs + @('-o', $mpExe)) 2>&1
+if ($LASTEXITCODE -ne 0) { throw "link matepath.exe failed`n$log" }
+"matepath.exe: {0:N0} bytes" -f (Get-Item $mpExe).Length
+
+# ---- Notepad5: one object set, English resources in the exe, Chinese DLL inside ----
 $npSrc = @(Get-ChildItem 'src\*.cpp' | ForEach-Object { $_.FullName }) +
          @(Get-ChildItem 'src\EditLexers\*.cpp' | ForEach-Object { $_.FullName })
 $npInc = @('-Isrc', '-Isrc\EditLexers', '-Iscintilla\include')
 Compile-All $npSrc ($defs + $cxxf + $npInc) 'notepad'
-
 $npObj = @(Get-ChildItem "$objDir\notepad-*.obj" | ForEach-Object { $_.FullName })
-$outAbs = (Resolve-Path $outDir).Path
-Compile-Rc 'src\Notepad4.rc' @('-I', 'src') 'notepad-rc-en' "$outAbs\notepad_en.res"
-Compile-Rc 'locale\zh-Hans\Notepad4.rc' @('-I', 'locale\zh-Hans') 'notepad-rc-zh' "$outAbs\notepad_zh.res"
+Compile-Rc 'src\Notepad4.rc' @('-I', 'src') 'notepad-rc' "$outAbs\notepad_en.res"
 
-foreach ($tag in @('en', 'zh-Hans')) {
-    $resName = if ($tag -eq 'en') { 'notepad_en.res' } else { 'notepad_zh.res' }
-    $mpExe = Join-Path $outAbs ("matepath_" + ($(if ($tag -eq 'en') { 'en' } else { 'zh-Hans' })) + '.exe')
-    $embedRc = Join-Path $outAbs "embed_$tag.rc"
-    $embedRes = Join-Path $outAbs "embed_$tag.res"
-    # forward slashes: backslash is an escape sequence inside a resource string
-    $mpExeSlash = $mpExe.Replace('\', '/')
-    $lines = @('#include <winresrc.h>', ('201 RCDATA "' + $mpExeSlash + '"'))
-    [IO.File]::WriteAllLines($embedRc, $lines, (New-Object System.Text.UTF8Encoding($false)))
-    & $windres -c 65001 -O coff -I $outAbs $embedRc -o $embedRes 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "windres failed on $embedRc" }
+$embedRc = "$outAbs\embed.rc"
+$embedRes = "$outAbs\embed.res"
+# forward slashes: backslash is an escape sequence inside a resource string
+$lines = @('#include <winresrc.h>',
+           ('201 RCDATA "' + $mpExe.Replace('\', '/') + '"'),
+           ('202 RCDATA "' + "$outAbs\Notepad5.dll".Replace('\', '/') + '"'),
+           ('203 RCDATA "' + "$outAbs\matepath.dll".Replace('\', '/') + '"'))
+[IO.File]::WriteAllLines($embedRc, $lines, (New-Object System.Text.UTF8Encoding($false)))
+& $windres -c 65001 -O coff -I $outAbs $embedRc -o $embedRes 2>&1 | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "windres failed on $embedRc" }
 
-    $exe = Join-Path $outAbs "Notepad5_$tag.exe"
-    $linkArgs = @($npObj) + @((Join-Path $outAbs $resName), $embedRes) +
-                @('-L', (Split-Path -Parent (Resolve-Path $scintillaLib))) +
-                @('-lscintilla') + $libs + $ldf + @('-o', $exe)
-    $log = & $gxx @linkArgs 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "link Notepad5_$tag failed`n$log" }
-    "Notepad5_{0}.exe: {1:N0} bytes" -f $tag, (Get-Item $exe).Length
-}
+$exe = "$outAbs\Notepad5.exe"
+$linkArgs = @($npObj) + @("$outAbs\notepad_en.res", $embedRes) +
+            @('-L', (Split-Path -Parent (Resolve-Path $scintillaLib))) +
+            @('-lscintilla') + $libs + $ldf + @('-o', $exe)
+$log = & $gxx @linkArgs 2>&1
+if ($LASTEXITCODE -ne 0) { throw "link Notepad5.exe failed`n$log" }
+"Notepad5.exe: {0:N0} bytes" -f (Get-Item $exe).Length
 
 "done: $outDir"

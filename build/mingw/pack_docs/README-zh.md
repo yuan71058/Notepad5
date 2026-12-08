@@ -2,39 +2,48 @@
 
 Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带暗色主题与编码探测增强）。
 
-本版起是**单文件**发布：一个 `Notepad5.exe` 就是全部程序，界面语言资源编在 exe 内，不需要 `locale` 目录，也没有单独的 `matepath.exe`。
+本版是**单文件、双语言**发布：一个 `Notepad5.exe` 就是全部程序。英文资源直接编在 exe 里，中文资源（界面 DLL 与 matepath 的界面 DLL）也编在同一个 exe 里、首次启动时释放到用户目录；`matepath.exe` 同样内嵌。不需要 `locale` 目录，也没有单独的 `matepath.exe`。
 
 ## 本包内容
 
 | 文件 | 说明 |
 | --- | --- |
-| `Notepad5.exe` | 主程序，单文件，界面语言已内置 |
+| `Notepad5.exe` | 主程序，单文件，中英文界面都在里面 |
 | `License.txt` | 许可证 |
-| `说明.md` | 本文件 |
+| `说明.md` | 中文说明（本文件） |
+| `README.md` | 英文说明 |
 | `SHA256SUMS.txt` | 本包所有文件的校验值 |
-
-中文包与英文包内容一致，只有界面语言不同；想换语言就换对应的包，程序内不再提供语言切换。
 
 ## 使用
 
 1. 把 `Notepad5.exe` 放到任意目录（例如 `C:\Program Files\Notepad5`），双击即可运行，不需要安装。
-2. 配置存在同目录的 `Notepad5.ini`（改过设置后退出时才写入），删掉即恢复默认。
-3. 文件类型关联：设置 → 文件类型关联，勾选需要的扩展名（写入 `HKCU\Software\Classes`，无需管理员权限）。
-4. 替换 Windows 记事本：设置 → 高级设置 → 系统集成，勾选「通过注册表替换 Windows 记事本」（有管理员权限时写 HKLM，否则写 HKCU，两种都能让 `notepad.exe` 与本程序关联）。
-5. 主题：设置 → 主题风格，可选「跟随系统 / 亮色 / 暗色」。配色方案已内置在 exe 里。
+2. 配置存放在 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（改过设置后退出时才写入），删掉即恢复默认。想做绿色便携版，就在 exe 同目录放一个 `Notepad5.ini`，程序会优先用这一个。
+3. 界面语言：设置 → 语言，可选「系统语言 / English / 中文(简体)」。切换后会询问是否立即重启，重启即生效；选择记在 ini 的 `UILanguage`。
+4. 文件类型关联：设置 → 文件类型关联，勾选需要的扩展名（写入 `HKCU\Software\Classes`，无需管理员权限）。
+5. 替换 Windows 记事本：设置 → 高级设置 → 系统集成，勾选「通过注册表替换 Windows 记事本」（有管理员权限时写 HKLM，否则写 HKCU，两种都能让 `notepad.exe` 与本程序关联）。
+6. 主题：设置 → 主题风格，可选「跟随系统 / 亮色 / 暗色」。配色方案已内置在 exe 里。
 
-## matepath（文件浏览器）
+## 运行时释放的文件
 
-`matepath.exe` 在编译时静态嵌入 `Notepad5.exe`。第一次用「文件 → 浏览」（Ctrl+M）或「工具 → 使用 matepath 打开文件夹」时，会把它释放到：
+首次启动会把内嵌的中文资源写到：
+
+```
+%LOCALAPPDATA%\Notepad5\{VER}\locale\zh-Hans\Notepad5.dll
+%LOCALAPPDATA%\Notepad5\{VER}\locale\zh-Hans\matepath.dll
+```
+
+第一次用「文件 → 浏览」（Ctrl+M）或「工具 → 使用 matepath 打开文件夹」时，再把内嵌的浏览器释放到同一个版本目录：
 
 ```
 %LOCALAPPDATA%\Notepad5\{VER}\matepath.exe
 ```
 
-然后直接启动，之后复用这份文件。升级到新版本会释放到以新版本号命名的目录，不会用到旧副本。想换成自己的浏览器，可在 `Notepad5.ini` 的 `[Settings2]` 里写 `filebrowser.exe=<路径>`，优先级高于内置的 matepath。
+matepath 自己的 `matepath.ini` 也在这个目录。目录名带版本号，升级后写到新目录，不会捡到旧副本；已有同尺寸文件则直接复用。删掉整个 `%LOCALAPPDATA%\Notepad5\{VER}` 目录没有副作用，下次启动会重新释放。想换成自己的浏览器，可在 `Notepad5.ini` 的 `[Settings2]` 里写 `filebrowser.exe=<路径>`，优先级高于内置的 matepath。
 
 ## 相对上游的改动
-- 单文件发布：界面语言资源直接编进 exe（关闭卫星资源 DLL），`matepath.exe` 以资源形式内嵌、首次使用时释放到 `%LOCALAPPDATA%`；发布包只剩一个 exe。
+- 单文件发布：英文资源编进 exe，中文资源（`Notepad5.dll`、`matepath.dll`）以 RCDATA 内嵌并在启动时释放，`matepath.exe` 同样内嵌；发布包只剩一个 exe。
+- 双语言单包：设置 → 语言 可在系统语言 / English / 中文(简体) 之间切换，切换后重启生效。
+- 配置默认写到 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`；exe 同级存在 `Notepad5.ini` 时按便携模式优先使用。
 - 修复短行小文件（64 字节以内）打开后换行丢失、整段挤成一行的问题（Scintilla 逐字节行尾扫描失效）。
 - 修复标签右键「全部关闭」只关掉一个标签并残留空标签的问题。
 - 每个标签右侧带 × 关闭按钮；标签最宽 240 px（按 DPI 缩放），多个标签平分缩窄、最小 64 px；右键菜单为「关闭标签 / 关闭其他标签 / 全部关闭」。
@@ -42,7 +51,6 @@ Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带
 - 标签栏文字改用系统界面字体（与菜单同族，字号 110%，按 DPI 缩放），关闭按钮改为矢量叉 + 悬停圆形底。
 - 「高级设置」默认值：字体质量＝默认、渲染技术＝传统（GDI），不再默认走 Direct2D + ClearType。
 - 「主题风格」子菜单由「语法高亮」移到「设置」下（紧跟外观），上游 12 套菜单资源（英文 + 11 种语言）同步调整。
-- 主题切换路径：菜单「设置 → 主题风格」（`Settings → Style Theme`），可选「跟随系统 / 亮色 / 暗色」。
 - 修正切换标签后换行状态被重置的问题。
 - 支持多标签：拖入或打开多个文件各占一个标签，可点击切换，用标签上的 × 或右键菜单关闭，切换时保留各自的编码、撤销历史与滚动位置。
 - 工具栏图标整套换成 Lucide 线性图标（主程序 27 个按钮位），暗色主题下不再发灰发糊。
@@ -56,5 +64,5 @@ Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带
 
 ## 已知限制
 
-- 单文件版是单语种构建：一个 exe 只有一种界面语言，中英文各一个包，程序内没有语言切换菜单。
+- 只提供中文、英文两种界面语言；de / fr / it / ja / ko / pl / pt-BR / ru / sl / zh-Hant 这一版不出，切换菜单里也不列出。
 - Big5 与 GBK 存在大量字节重合，很短的 Big5 文本仍可能被判为 GBK；长文本会获得足够置信度并正确识别。

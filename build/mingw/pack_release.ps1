@@ -3,13 +3,14 @@
     Build the single-file Notepad5 release packages in build\release.
 
 .DESCRIPTION
-    v26.15 onwards every package holds one self-contained Notepad5.exe:
-    the UI language resources are compiled into the exe (no locale\...\Notepad5.dll)
-    and matepath.exe is embedded as a resource, unpacked on first use.
+    v26.16 onwards every package holds one self-contained Notepad5.exe that carries
+    both Chinese and English: English resources are compiled into the exe, the
+    Chinese satellite DLLs (Notepad5.dll, matepath.dll) and matepath.exe are
+    embedded as RCDATA and unpacked on first use.
 
-    Produces, per architecture, two zips:
-      Notepad5-<ver>-<arch>-zh-Hans   Chinese UI
-      Notepad5-<ver>-<arch>-en        English UI
+    Produces one zip per architecture:
+      Notepad5-<ver>-win64
+      Notepad5-<ver>-win32
 
     -Arch win64 (default) packs build\bin\SingleFile_x64, win32 packs
     build\bin\SingleFile_win32, all packs both. Run build\singlefile_build.ps1
@@ -25,7 +26,7 @@
     .\pack_release.ps1 -NoZip
 #>
 param(
-    [string]$Version = 'v26.15.6392',
+    [string]$Version = 'v26.16.6392',
     [ValidateSet('win64', 'win32', 'all')]
     [string]$Arch = 'win64',
     [switch]$NoZip
@@ -43,17 +44,19 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $docZhName = ([string][char]0x8BF4 + [string][char]0x660E + '.md')
 
 function New-Package {
-    param([string]$Name, [string]$Exe, [string]$DocSource, [string]$DocName)
+    param([string]$Name, [string]$Exe)
 
     $dir = Join-Path $out $Name
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    # One exe, no companion files: the language resources and matepath.exe are inside it.
+    # One exe, both languages, matepath inside: no companion files at all.
     Copy-Item $Exe (Join-Path $dir 'Notepad5.exe') -Force
     Copy-Item (Join-Path $repo 'License.txt') $dir -Force
 
-    $text = [System.IO.File]::ReadAllText((Join-Path $docs $DocSource), $utf8).Replace('{VER}', $Version)
-    [System.IO.File]::WriteAllText((Join-Path $dir $DocName), $text, $utf8)
+    foreach ($doc in @(@('README-zh.md', $docZhName), @('README-en.md', 'README.md'))) {
+        $text = [System.IO.File]::ReadAllText((Join-Path $docs $doc[0]), $utf8).Replace('{VER}', $Version)
+        [System.IO.File]::WriteAllText((Join-Path $dir $doc[1]), $text, $utf8)
+    }
 
     # A copy of the exe run from this folder writes Notepad5.ini here; it must never ship.
     Get-ChildItem $dir -Filter 'Notepad5.ini' -File -ErrorAction SilentlyContinue | Remove-Item -Force
@@ -82,16 +85,13 @@ function New-Package {
 function Pack-Arch {
     param([string]$ArchName, [string]$BinFolder)
 
-    $bin = Join-Path $repo "build\bin\$BinFolder"
-    $zh = Join-Path $bin 'Notepad5_zh-Hans.exe'
-    $en = Join-Path $bin 'Notepad5_en.exe'
-    foreach ($p in $zh, $en, (Join-Path $repo 'License.txt'),
+    $exe = Join-Path $repo "build\bin\$BinFolder\Notepad5.exe"
+    foreach ($p in $exe, (Join-Path $repo 'License.txt'),
                     (Join-Path $docs 'README-en.md'), (Join-Path $docs 'README-zh.md')) {
         if (-not (Test-Path $p)) { throw "missing pack input: $p" }
     }
 
-    New-Package "Notepad5-$Version-$ArchName-zh-Hans" $zh 'README-zh.md' $docZhName
-    New-Package "Notepad5-$Version-$ArchName-en"      $en 'README-en.md' 'README.md'
+    New-Package "Notepad5-$Version-$ArchName" $exe
 }
 
 New-Item -ItemType Directory -Path $out -Force | Out-Null
