@@ -498,12 +498,6 @@ BEGIN
 		MENUITEM "&Thème favoris...",			IDM_VIEW_SCHEME_FAVORITE
 		MENUITEM SEPARATOR
 		MENUITEM "Utiliser le stye de thème de code par défaut\tShift+F12",	IDM_VIEW_USEDEFAULT_CODESTYLE
-		POPUP "Thème de style"
-		BEGIN
-			MENUITEM "Follow &System",				IDM_VIEW_STYLE_THEME_SYSTEM
-			MENUITEM "Light",					IDM_VIEW_STYLE_THEME_LIGHT
-			MENUITEM "Sombre",						IDM_VIEW_STYLE_THEME_DARK
-		END
 		MENUITEM SEPARATOR
 		POPUP "Fichier de texte"
 		BEGIN
@@ -597,6 +591,12 @@ BEGIN
 			END
 		END
 		MENUITEM SEPARATOR
+		POPUP "Thème de style"
+		BEGIN
+			MENUITEM "Follow &System",				IDM_VIEW_STYLE_THEME_SYSTEM
+			MENUITEM "Light",					IDM_VIEW_STYLE_THEME_LIGHT
+			MENUITEM "Sombre",						IDM_VIEW_STYLE_THEME_DARK
+		END
 		POPUP "Appa&rence"
 		BEGIN
 			MENUITEM "Afficher le menu\tAlt+F11",			IDM_VIEW_MENU

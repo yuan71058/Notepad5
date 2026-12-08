@@ -33,7 +33,8 @@ Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme and improv
 - Tab headers now have a close button, stretch to fill the window when few tabs are open and shrink as more open; right-click a tab for Close / Close Others / Close All.
 - Owner-drawn tab strip that follows the dark/light theme, with an accent bar on the active tab.
 - Tab labels use the system UI font (same family as the menus, 110%, scaled with DPI); the close button is a vector cross with a round hover backdrop.
-- Switch themes from *Scheme → Style Theme*: **Follow system / Light / Dark**.
+- The `Style Theme` submenu moved from the Scheme menu to Settings (just above Appearance) in all 12 locales.
+- Switch themes from *Settings → Style Theme*: **Follow system / Light / Dark**.
 - Fixed word wrap being reset when switching tabs.
 - Multi-tab editing: files opened or dropped each get their own tab; click to switch, File > Close Tab to close, and each tab keeps its own encoding, undo history and scroll position.
 

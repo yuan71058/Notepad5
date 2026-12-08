@@ -498,12 +498,6 @@ BEGIN
 		MENUITEM "&Ulubione schematy...",			IDM_VIEW_SCHEME_FAVORITE
 		MENUITEM SEPARATOR
 		MENUITEM "Użyj d&omyślnego stylu kodu\tShift+F12",IDM_VIEW_USEDEFAULT_CODESTYLE
-		POPUP "Motyw st&ylu"
-		BEGIN
-			MENUITEM "Dostosuj do &systemu",		IDM_VIEW_STYLE_THEME_SYSTEM
-			MENUITEM "&Jasny",						IDM_VIEW_STYLE_THEME_LIGHT
-			MENUITEM "&Ciemny",						IDM_VIEW_STYLE_THEME_DARK
-		END
 		MENUITEM SEPARATOR
 		POPUP "Plik &tekstowy"
 		BEGIN
@@ -597,6 +591,12 @@ BEGIN
 			END
 		END
 		MENUITEM SEPARATOR
+		POPUP "Motyw st&ylu"
+		BEGIN
+			MENUITEM "Dostosuj do &systemu",		IDM_VIEW_STYLE_THEME_SYSTEM
+			MENUITEM "&Jasny",						IDM_VIEW_STYLE_THEME_LIGHT
+			MENUITEM "&Ciemny",						IDM_VIEW_STYLE_THEME_DARK
+		END
 		POPUP "&Wygląd"
 		BEGIN
 			MENUITEM "Pokaż &menu\tAlt+F11",		IDM_VIEW_MENU

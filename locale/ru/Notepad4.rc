@@ -499,12 +499,6 @@ BEGIN
 		MENUITEM "&Избранные схемы...",									IDM_VIEW_SCHEME_FAVORITE
 		MENUITEM SEPARATOR
 		MENUITEM "&Применять стиль кода по умолчанию\tShift+F12",					IDM_VIEW_USEDEFAULT_CODESTYLE
-		POPUP "&Тема"
-		BEGIN
-			MENUITEM "Follow &System",				IDM_VIEW_STYLE_THEME_SYSTEM
-			MENUITEM "&Light",								IDM_VIEW_STYLE_THEME_LIGHT
-			MENUITEM "&Тёмная",									IDM_VIEW_STYLE_THEME_DARK
-		END
 		MENUITEM SEPARATOR
 		POPUP "&Текстовый файл"
 		BEGIN
@@ -598,6 +592,12 @@ BEGIN
 			END
 		END
 		MENUITEM SEPARATOR
+		POPUP "&Тема"
+		BEGIN
+			MENUITEM "Follow &System",				IDM_VIEW_STYLE_THEME_SYSTEM
+			MENUITEM "&Light",								IDM_VIEW_STYLE_THEME_LIGHT
+			MENUITEM "&Тёмная",									IDM_VIEW_STYLE_THEME_DARK
+		END
 		POPUP "О&формление"
 		BEGIN
 			MENUITEM "Показывать &меню\tAlt+F11",							IDM_VIEW_MENU
