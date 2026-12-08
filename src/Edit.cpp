@@ -34,6 +34,7 @@
 #include <cinttypes>
 #include "SciCall.h"
 #include "VectorISA.h"
+#include "config.h"
 #include "Helpers.h"
 #include "DarkMode.h"
 #include "Notepad4.h"
@@ -41,6 +42,7 @@
 #include "Styles.h"
 #include "Dialogs.h"
 #include "resource.h"
+#include "Version.h"
 
 extern HWND hwndMain;
 extern HWND hwndEdit;
@@ -6751,6 +6753,67 @@ void EditSelectionAction(int action) noexcept {
 	NP2HeapFree(lpszCommand);
 }
 
+#if NP2_ENABLE_EMBED_MATEPATH
+// Unpack the embedded matepath.exe next to the user profile, then report its path.
+// Version stamped folder: a new build extracts a new copy instead of reusing an old one.
+static bool ExtractEmbeddedMatepath(LPWSTR lpszPath, int cchPath) noexcept {
+	WCHAR szDir[MAX_PATH];
+	if (GetEnvironmentVariableW(L"LOCALAPPDATA", szDir, COUNTOF(szDir)) == 0) {
+		if (GetTempPathW(COUNTOF(szDir), szDir) == 0) {
+			return false;
+		}
+	}
+
+	PathAppend(szDir, L"Notepad5");
+	CreateDirectoryW(szDir, nullptr);
+	PathAppend(szDir, VERSION_FILEVERSION);
+	CreateDirectoryW(szDir, nullptr);
+	PathAppend(szDir, L"matepath.exe");
+
+	const HRSRC hRes = FindResource(nullptr, MAKEINTRESOURCE(IDR_MATEPATH_EXE), RT_RCDATA);
+	if (hRes == nullptr) {
+		return false;
+	}
+	const DWORD cbRes = SizeofResource(nullptr, hRes);
+	if (cbRes == 0) {
+		return false;
+	}
+
+	WIN32_FILE_ATTRIBUTE_DATA fad;
+	if (GetFileAttributesEx(szDir, GetFileExInfoStandard, &fad)
+		&& fad.nFileSizeLow == cbRes && fad.nFileSizeHigh == 0) {
+		lstrcpyn(lpszPath, szDir, cchPath);
+		return true;
+	}
+
+	const HGLOBAL hMem = LoadResource(nullptr, hRes);
+	if (hMem == nullptr) {
+		return false;
+	}
+	const void *pvRes = LockResource(hMem);
+	if (pvRes == nullptr) {
+		return false;
+	}
+
+	// Clear the read-only bit left by an older copy, then overwrite.
+	SetFileAttributesW(szDir, FILE_ATTRIBUTE_NORMAL);
+	const HANDLE hFile = CreateFileW(szDir, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return false;
+	}
+	DWORD cbWritten = 0;
+	const bool bOK = WriteFile(hFile, pvRes, cbRes, &cbWritten, nullptr) && cbWritten == cbRes;
+	CloseHandle(hFile);
+	if (!bOK) {
+		return false;
+	}
+
+	lstrcpyn(lpszPath, szDir, cchPath);
+	return true;
+}
+#endif // NP2_ENABLE_EMBED_MATEPATH
+
 void TryBrowseFile(HWND hwnd, LPCWSTR pszFile, bool bWarn) noexcept {
 	WCHAR tchParam[MAX_PATH + 4];
 	WCHAR tchExeFile[MAX_PATH + 4];
@@ -6761,7 +6824,8 @@ void TryBrowseFile(HWND hwnd, LPCWSTR pszFile, bool bWarn) noexcept {
 	if (IniGetString(INI_SECTION_NAME_FLAGS, L"filebrowser.exe", L"", tchTemp, COUNTOF(tchTemp))) {
 		ExtractFirstArgument(tchTemp, tchExeFile, tchParam);
 	}
-	if (StrIsEmpty(tchExeFile)) {
+	const bool bDefaultExe = StrIsEmpty(tchExeFile);
+	if (bDefaultExe) {
 		lstrcpy(tchExeFile, L"matepath.exe");
 	}
 	if (PathIsRelative(tchExeFile)) {
@@ -6772,6 +6836,12 @@ void TryBrowseFile(HWND hwnd, LPCWSTR pszFile, bool bWarn) noexcept {
 			lstrcpy(tchExeFile, tchTemp);
 		}
 	}
+#if NP2_ENABLE_EMBED_MATEPATH
+	// Single-file build: matepath.exe lives inside this exe, not on disk yet.
+	if (bDefaultExe && !PathIsFile(tchExeFile)) {
+		ExtractEmbeddedMatepath(tchExeFile, COUNTOF(tchExeFile));
+	}
+#endif
 
 	if (StrNotEmpty(tchParam) && StrNotEmpty(pszFile)) {
 		StrCatBuff(tchParam, L" ", COUNTOF(tchParam));

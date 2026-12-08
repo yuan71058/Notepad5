@@ -95,7 +95,7 @@ IDB_ENCODING48          BITMAP                  "..\\..\\res\\Encoding48.bmp"
 // Embedded dark theme
 //
 
-IDR_DARKTHEME_INI       RCDATA                  "..\\doc\\Notepad5 DarkTheme.ini"
+IDR_DARKTHEME_INI       RCDATA                  "..\\..\\doc\\Notepad5 DarkTheme.ini"
 
 
 /////////////////////////////////////////////////////////////////////////////

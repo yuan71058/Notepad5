@@ -4,6 +4,7 @@
 //
 #define IDR_RT_MANIFEST					1
 #define IDR_DARKTHEME_INI				200
+#define IDR_MATEPATH_EXE				201
 // Icon, Accelerator, Menu
 #define IDR_MAINWND						100
 #define IDR_POPUPMENU					101

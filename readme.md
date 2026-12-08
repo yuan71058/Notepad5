@@ -24,7 +24,8 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 | 暗色主题 | 局部着色 | 窗口、菜单、工具栏、**标签栏**、编辑区统一暗色，可跟随系统 |
 | 中文编码 | GBK / UTF-8 | 补上 **GB18030 四字节区**、韩文 UHC 等，误判明显减少 |
 | 系统集成 | 需要管理员 | 文件关联、替换记事本都支持**按当前用户**生效（HKCU） |
-| 构建 | 仅 64 位 | **win64 + win32** 双架构，11 种界面语言 |
+| 发布形态 | 一个 exe | **单文件**：界面语言编进 exe，matepath 内嵌、首次使用自动释放 |
+| 构建 | 仅 64 位 | **win64 + win32** 双架构 |
 
 ---
 
@@ -48,32 +49,28 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.13.6392-win64-zh-Hans.zip` | x64 | 自带简体中文界面资源，**推荐** |
-| `Notepad5-v26.13.6392-win64-en.zip` | x64 | 纯英文，体积最小 |
-| `Notepad5-v26.13.6392-win64-i18n.zip` | x64 | 11 种界面语言：de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
-| `Notepad5-v26.13.6392-win32-zh-Hans.zip` | x86 | 32 位系统用，自带简体中文 |
-| `Notepad5-v26.13.6392-win32-en.zip` | x86 | 32 位，纯英文 |
-| `Notepad5-v26.13.6392-win32-i18n.zip` | x86 | 32 位，11 种界面语言 |
+| `Notepad5-v26.15.6392-win64-zh-Hans.zip` | x64 | 简体中文界面，**推荐** |
+| `Notepad5-v26.15.6392-win64-en.zip` | x64 | 英文界面 |
+| `Notepad5-v26.15.6392-win32-zh-Hans.zip` | x86 | 32 位系统用，简体中文 |
+| `Notepad5-v26.15.6392-win32-en.zip` | x86 | 32 位，英文 |
 
-解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
+解压到任意目录直接运行 `Notepad5.exe` 即可——单文件、绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。
 
-> 64 位与 32 位的 `locale\` 资源 DLL 不通用，请配套使用；32 位包在两个架构的 Windows 上都能跑。
+> 包只有一个 exe：界面语言资源编在 exe 内，matepath 也内嵌在其中，首次用「文件 → 浏览」时自动释放到 `%LOCALAPPDATA%\Notepad5\<版本>\matepath.exe`。32 位包在两个架构的 Windows 上都能跑。
 
 ### 界面语言
 
-`zh-Hans` 包根目录自带 `Notepad5.ini`（仅含下面一段），因此在英文 Windows 上打开也是中文；删掉它即跟随系统语言。
-
-```ini
-[Settings2]
-UILanguage=2052
-```
-
-也可以在「设置 → 高级设置 → 界面语言」里切换。
+本版是**单语种构建**，一个 exe 只有一种界面语言，程序内没有语言切换菜单：要中文就下 `zh-Hans` 包，要英文就下 `en` 包。之前的多语言包（`locale\` 资源 DLL）与 `i18n` 包在本版不再提供。
 
 ---
 
 ## 主要特性
+
+### 单文件发布
+- 发布包只有一个 `Notepad5.exe`：界面语言的菜单、对话框、字符串表都编在 exe 的资源里，不再需要 `locale\<语言>\Notepad5.dll`。
+- `matepath.exe` 作为 RCDATA 资源内嵌在同一个 exe 里，第一次用「文件 → 浏览」时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\matepath.exe` 再启动；升级后释放到新版本目录，不会用到旧副本。
+- 仍然只依赖系统 DLL（`kernel32/user32/gdi32/comctl32/comdlg32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`），不附带 MinGW 运行库。
 
 ### 多标签编辑
 - 拖入或打开多个文件各占一个标签，标签栏在两个以上标签时自动出现。
@@ -83,8 +80,7 @@ UILanguage=2052
 - 关闭窗口或退出时逐个标签提示保存，不会漏存。
 
 ### 外观
-- 暗色主题覆盖窗口、菜单、工具栏、标签栏与编辑区，主题内嵌进 exe，单文件夹即可用。
-- 「设置 → 主题风格」可选 **跟随系统 / 亮色 / 暗色**；跟随系统时随 Windows 深浅色实时切换。
+- 暗色主题覆盖窗口、菜单、工具栏、标签栏与编辑区，主题内嵌进 exe，单文件夹即可用。- 「设置 → 主题风格」可选 **跟随系统 / 亮色 / 暗色**；跟随系统时随 Windows 深浅色实时切换。
 - 工具栏图标整套换成 [Lucide](https://lucide.dev) 线性图标，暗色主题下线条均匀不发糊；随包的 matepath 文件浏览器用同一套线稿重画了它自己的 15 个按钮。
 - 标签栏沿用菜单同款界面字体（按 DPI 缩放），页签为直角色块、活动页签顶部一条蓝色指示条；关闭按钮是矢量细线叉，悬停时出现圆形浅底。
 
@@ -99,7 +95,7 @@ UILanguage=2052
 - **替换 Windows 记事本**：有权限时写 HKLM（全局），否则自动退回 HKCU（仅当前用户），两边都可用。
 
 ### 语言与语法
-- 11 种界面语言（de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant）。
+- 中文、英文各一个单文件包；11 种语言的其他语种在单文件方案里暂不提供。
 - 继承上游全部语法高亮方案、代码折叠、自动完成与 API 列表。
 
 ---
@@ -119,6 +115,8 @@ UILanguage=2052
 | 随包的 matepath 工具栏仍是旧的彩色位图 | matepath 的 rc 指向自己的 `matepath\res\Toolbar*.bmp`（15 个图标位），与 Notepad5 用的 `res\Toolbar*.bmp` 同名不同文件，换主程序图标时它不会跟着变；用同一套 Lucide 线稿重新渲染 16/24/32/40/48 五个尺寸 |
 | 右键菜单文字仍是「使用 Notepad5 编辑(&4)」 | 资源串 `Edit with Notepad&4` 里的 4 既是程序名又是助记符，改名 Notepad5 后名字变了、助记符没变；12 个语言一并改成 `Notepad&5` / `(&5)` |
 | 中文包在英文 Windows 上打开是英文 | 单语言构建残留的 `.obj` 让多语言 exe 把 locale 加载器编译掉了；构建脚本改为结束即清理，中文包附带 `UILanguage=2052` |
+| 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 改为单文件：`NP2_ENABLE_APP_LOCALIZATION_DLL=0` 把某一语言的资源直接编进 exe（`locale\<语言>\*.rc` 就地参与编译），`matepath.exe` 以 RCDATA（ID 201）内嵌；`NP2_ENABLE_EMBED_MATEPATH` 打开时在 `TryBrowseFile()` 里释放到 `%LOCALAPPDATA%\Notepad5\<版本>\` 再 ShellExecute，发布包只剩一个 exe |
+| `locale\zh-Hans\Notepad4.rc` 引用 `..\doc\Notepad5 DarkTheme.ini` 少一层目录 | 编译时报 `can't open file`；补成 `..\..\doc\`，与同一文件里的 `..\..\res\` 前缀一致 |
 
 ---
 
@@ -134,22 +132,17 @@ UILanguage=2052
 
 需要 MinGW-w64（GCC 15 及以上）与 MSYS2 环境。
 
-```bat
-cd build\mingw
+```powershell
+# 单文件构建：每个架构出一个中文、一个英文 exe
+# 产物在 build\bin\SingleFile_x64 / SingleFile_win32
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32
 
-:: 64 位
-mingw32-make TRIPLET=x86_64-w64-mingw32 LTO=1 -r -j8
-
-:: 32 位
-mingw32-make TRIPLET=i686-w64-mingw32 LTO=1 -r -j8
-
-:: 界面语言资源 DLL（x64 / Win32）
-build_locale.bat Release x64
-build_locale.bat Release Win32
-
-:: 打包（win64 / win32 / all）
-powershell -ExecutionPolicy Bypass -File pack_release.ps1 -Arch all
+# 打包（win64 / win32 / all），产物在 build\release
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.15.6392 -Arch all
 ```
+
+脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：C++ 目标文件与界面语言无关，每个架构只编一次，再用不同的 `.res` 链接两次；`build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份）要先存在，Scintilla 不随本仓库改动重编。
 
 <details>
 <summary>构建陷阱（踩过）</summary>
@@ -158,6 +151,9 @@ powershell -ExecutionPolicy Bypass -File pack_release.ps1 -Arch all
 - `notepad4.mk` **没有**把 `obj\libscintilla.a` 列为 exe 的依赖，改动 `scintilla\src\*.cxx` 后必须删掉 exe 或 `touch` 一个 .cpp，否则不会重新链接。
 - 32 位不能链接 `-lmlang`：MLang 只经 `CoCreateInstance` 与虚表调用，而 i686 版 mingw-w64 未附带 `libmlang.a`。
 - `build_singlelang.ps1` 会把 `lto-wrapper` 的提示写到 stderr，PowerShell 会当成错误记录并让 `$LASTEXITCODE` 为 1，实际构建成功——以 exe 大小/时间戳为准。
+- 用 GCC 的 `@响应文件` 批量编译时，**选项和它的值必须写在同一行**（`-Isrc`，不能 `-I` 换行再写 `src`），行内路径要用正斜杠：反斜杠在响应文件里是转义符，`src\EditLexers` 会被吃成 `srcEditLexers`。
+- MSYS2 的 i686 g++ 需要 `E:\path\msys64\mingw32\bin` 在 `PATH` 里（它自己的 libisl/libmpc 等 DLL 在那儿），否则直接调用会一声不响地以退出码 1 结束，连 stderr 都没有。
+- 同理，资源脚本里的文件路径（`RCDATA "…"`）也要用正斜杠，否则 `\S`、`\n` 这类会被当转义序列，报 `unrecognized escape sequence`。
 
 </details>
 

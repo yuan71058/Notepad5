@@ -1,20 +1,23 @@
 <#
 .SYNOPSIS
-    Build the Notepad5 release packages in build\release from build\bin\Release_x64.
+    Build the single-file Notepad5 release packages in build\release.
 
 .DESCRIPTION
-    Produces, per architecture, three folders + zips:
-      Notepad5-<ver>-<arch>-en        English only, no locale DLLs
-      Notepad5-<ver>-<arch>-zh-Hans   single UI language (locale\zh-Hans)
-      Notepad5-<ver>-<arch>-i18n      all 11 locale DLL sets
+    v26.15 onwards every package holds one self-contained Notepad5.exe:
+    the UI language resources are compiled into the exe (no locale\...\Notepad5.dll)
+    and matepath.exe is embedded as a resource, unpacked on first use.
 
-    -Arch win64 (default) packs build\bin\Release_x64, win32 packs
-    build\bin\Release_Win32, all packs both.
+    Produces, per architecture, two zips:
+      Notepad5-<ver>-<arch>-zh-Hans   Chinese UI
+      Notepad5-<ver>-<arch>-en        English UI
+
+    -Arch win64 (default) packs build\bin\SingleFile_x64, win32 packs
+    build\bin\SingleFile_win32, all packs both. Run build\singlefile_build.ps1
+    for each architecture first.
 
     Doc texts live in build\mingw\pack_docs\README-en.md and README-zh.md as UTF-8,
     because Windows PowerShell 5.1 parses .ps1 files as ANSI and would mangle
-    non-ASCII literals. For the same reason the Chinese doc file name is built
-    from code points instead of a literal.
+    non-ASCII literals.
 
 .EXAMPLE
     .\pack_release.ps1
@@ -22,7 +25,7 @@
     .\pack_release.ps1 -NoZip
 #>
 param(
-    [string]$Version = 'v26.13.6392',
+    [string]$Version = 'v26.15.6392',
     [ValidateSet('win64', 'win32', 'all')]
     [string]$Arch = 'win64',
     [switch]$NoZip
@@ -40,32 +43,14 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $docZhName = ([string][char]0x8BF4 + [string][char]0x660E + '.md')
 
 function New-Package {
-    param([string]$Name, [string]$Bin, [string[]]$Locales, [string]$DocSource, [string]$DocName, [int]$UiLanguage = 0)
+    param([string]$Name, [string]$Exe, [string]$DocSource, [string]$DocName)
 
     $dir = Join-Path $out $Name
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    Copy-Item (Join-Path $Bin 'Notepad5.exe') $dir -Force
-    Copy-Item (Join-Path $Bin 'matepath.exe') $dir -Force
+    # One exe, no companion files: the language resources and matepath.exe are inside it.
+    Copy-Item $Exe (Join-Path $dir 'Notepad5.exe') -Force
     Copy-Item (Join-Path $repo 'License.txt') $dir -Force
-
-    # A single-language package must show that language on any Windows UI language:
-    # the UI language otherwise defaults to the system one (GetUserDefaultUILanguage),
-    # so a Chinese package opened on an English Windows came up in English.
-    if ($UiLanguage -ne 0) {
-        $ini = "[Settings2]`r`nUILanguage=$UiLanguage`r`n"
-        [System.IO.File]::WriteAllText((Join-Path $dir 'Notepad5.ini'), $ini, (New-Object System.Text.UnicodeEncoding($false, $true)))
-    }
-
-    New-Item -ItemType Directory -Path (Join-Path $dir 'optional') -Force | Out-Null
-    Copy-Item (Join-Path $repo 'doc\Notepad5.ini') (Join-Path $dir 'optional\Notepad5.ini') -Force
-    Copy-Item (Join-Path $repo 'doc\Notepad5 DarkTheme.ini') (Join-Path $dir 'optional\Notepad5 DarkTheme.ini') -Force
-
-    foreach ($lang in $Locales) {
-        $dst = Join-Path $dir "locale\$lang"
-        New-Item -ItemType Directory -Path $dst -Force | Out-Null
-        Get-ChildItem (Join-Path $Bin "locale\$lang") -Filter '*.dll' | ForEach-Object { Copy-Item $_.FullName $dst -Force }
-    }
 
     $text = [System.IO.File]::ReadAllText((Join-Path $docs $DocSource), $utf8).Replace('{VER}', $Version)
     [System.IO.File]::WriteAllText((Join-Path $dir $DocName), $text, $utf8)
@@ -92,23 +77,20 @@ function Pack-Arch {
     param([string]$ArchName, [string]$BinFolder)
 
     $bin = Join-Path $repo "build\bin\$BinFolder"
-    foreach ($p in (Join-Path $bin 'Notepad5.exe'), (Join-Path $bin 'matepath.exe'), (Join-Path $repo 'License.txt'),
+    $zh = Join-Path $bin 'Notepad5_zh-Hans.exe'
+    $en = Join-Path $bin 'Notepad5_en.exe'
+    foreach ($p in $zh, $en, (Join-Path $repo 'License.txt'),
                     (Join-Path $docs 'README-en.md'), (Join-Path $docs 'README-zh.md')) {
         if (-not (Test-Path $p)) { throw "missing pack input: $p" }
     }
-    if (-not (Test-Path (Join-Path $bin 'locale\zh-Hans\Notepad5.dll'))) {
-        throw "missing locale DLLs in $bin - run build_locale.bat Release $ArchName first"
-    }
 
-    $all = Get-ChildItem (Join-Path $bin 'locale') -Directory | Select-Object -ExpandProperty Name
-    New-Package "Notepad5-$Version-$ArchName-en"      $bin @()          'README-en.md' 'README.md'
-    New-Package "Notepad5-$Version-$ArchName-zh-Hans" $bin @('zh-Hans') 'README-zh.md' $docZhName 2052
-    New-Package "Notepad5-$Version-$ArchName-i18n"    $bin $all         'README-zh.md' $docZhName
+    New-Package "Notepad5-$Version-$ArchName-zh-Hans" $zh 'README-zh.md' $docZhName
+    New-Package "Notepad5-$Version-$ArchName-en"      $en 'README-en.md' 'README.md'
 }
 
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 switch ($Arch) {
-    'win32' { Pack-Arch 'win32' 'Release_Win32' }
-    'all'   { Pack-Arch 'win64' 'Release_x64'; Pack-Arch 'win32' 'Release_Win32' }
-    default { Pack-Arch 'win64' 'Release_x64' }
+    'win32' { Pack-Arch 'win32' 'SingleFile_win32' }
+    'all'   { Pack-Arch 'win64' 'SingleFile_x64'; Pack-Arch 'win32' 'SingleFile_win32' }
+    default { Pack-Arch 'win64' 'SingleFile_x64' }
 }

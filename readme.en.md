@@ -24,7 +24,8 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 | Dark theme | partial | window, menus, toolbar, **tab strip** and editor all dark, optionally following the system |
 | Chinese encodings | GBK / UTF-8 | **GB18030** four-byte range, Korean UHC and more, with far fewer misdetections |
 | Shell integration | requires administrator | file associations and notepad replacement work **per user** (HKCU) |
-| Builds | 64-bit only | **win64 + win32**, 11 UI languages |
+| Release shape | one exe | **one file**: the UI language is compiled in, matepath is embedded and unpacked on first use |
+| Builds | 64-bit only | **win64 + win32** |
 
 ---
 
@@ -48,32 +49,28 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.13.6392-win64-zh-Hans.zip` | x64 | bundles the Simplified Chinese UI, **recommended** |
-| `Notepad5-v26.13.6392-win64-en.zip` | x64 | English only, smallest |
-| `Notepad5-v26.13.6392-win64-i18n.zip` | x64 | 11 UI languages: de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant |
-| `Notepad5-v26.13.6392-win32-zh-Hans.zip` | x86 | for 32-bit Windows, bundles Simplified Chinese |
-| `Notepad5-v26.13.6392-win32-en.zip` | x86 | 32-bit, English only |
-| `Notepad5-v26.13.6392-win32-i18n.zip` | x86 | 32-bit, 11 UI languages |
+| `Notepad5-v26.15.6392-win64-zh-Hans.zip` | x64 | Simplified Chinese UI, **recommended** |
+| `Notepad5-v26.15.6392-win64-en.zip` | x64 | English UI |
+| `Notepad5-v26.15.6392-win32-zh-Hans.zip` | x86 | for 32-bit Windows, Simplified Chinese |
+| `Notepad5-v26.15.6392-win32-en.zip` | x86 | 32-bit, English |
 
-Unzip anywhere and run `Notepad5.exe` — portable, no registry writes, no installer.
+Unzip anywhere and run `Notepad5.exe` — one file, portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
 
-> The 64-bit and 32-bit `locale\` resource DLLs are not interchangeable — keep the architecture matched. The 32-bit package also runs on 64-bit Windows.
+> A package holds nothing but the exe: the UI language is compiled into it, and matepath is embedded as a resource — the first *File → Browse* unpacks it to `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe`. The 32-bit build also runs on 64-bit Windows.
 
 ### UI language
 
-The `zh-Hans` package carries a root `Notepad5.ini` containing only the snippet below, so it opens in Chinese even on an English Windows. Delete it to follow the system language.
-
-```ini
-[Settings2]
-UILanguage=2052
-```
-
-You can also switch it from *Settings → Advanced Settings → UI Language*.
+This build is **single-language**: one exe carries one UI language, and there is no in-app language switcher. Pick `zh-Hans` for Chinese, `en` for English. The former multi-language and `i18n` packages (with `locale\` resource DLLs) are gone.
 
 ---
 
 ## Features
+
+### One-file release
+- A package contains a single `Notepad5.exe`: the menus, dialogs and string tables of one UI language live in its resources, so no `locale\<language>\Notepad5.dll` is needed.
+- `matepath.exe` is embedded in the same exe as an RCDATA resource. The first *File → Browse* unpacks it to `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe` and starts it; a new build unpacks into a new version folder, so a stale copy is never reused.
+- It still imports system DLLs only (`kernel32/user32/gdi32/comctl32/comdlg32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`) — no MinGW runtime DLLs.
 
 ### Multi-tab editing
 - Drop or open several files; each one gets its own tab, and the strip appears from the second tab on.
@@ -99,7 +96,7 @@ You can also switch it from *Settings → Advanced Settings → UI Language*.
 - **Replace Windows Notepad** writes HKLM when elevated and falls back to HKCU otherwise, so it works either way.
 
 ### Languages and syntax
-- 11 UI languages (de fr it ja ko pl pt-BR ru sl zh-Hans zh-Hant).
+- Chinese and English, each as its own single-file package; the other 9 UI languages are not part of the single-file scheme yet.
 - All upstream lexers, code folding, auto-completion and API lists come along.
 
 ---
@@ -118,6 +115,8 @@ You can also switch it from *Settings → Advanced Settings → UI Language*.
 | The bundled matepath toolbar still used the old colour bitmaps | matepath's resource script points at its own `matepath\res\Toolbar*.bmp` (15 slots) rather than the same-named files under `res\`, so swapping the editor icons never touched it; all five sizes (16/24/32/40/48) were re-rendered from the same Lucide line art |
 | The context-menu entry still read `Edit with Notepad&4` | In the resource string the digit 4 doubled as the program name and as the mnemonic; after the rename to Notepad5 the name moved on but the mnemonic did not, so all 12 locales now use `Notepad&5` |
 | The Chinese package opened in English | A previous single-language build left objects behind, so the "multi-language" exe was linked with the locale loader compiled out; the build script now cleans up, and the Chinese package ships `UILanguage=2052` |
+| Packages needed a `locale\` tree plus `matepath.exe` | Single-file instead: with `NP2_ENABLE_APP_LOCALIZATION_DLL=0` one language's resources are compiled into the exe (`locale\<lang>\*.rc` is compiled in place), and `matepath.exe` is embedded as RCDATA (id 201); `NP2_ENABLE_EMBED_MATEPATH` makes `TryBrowseFile()` unpack it to `%LOCALAPPDATA%\Notepad5\<version>\` and run it — the package holds one exe |
+| `locale\zh-Hans\Notepad4.rc` pointed at `..\doc\Notepad5 DarkTheme.ini`, one level too shallow | The build failed with `can't open file`; fixed to `..\..\doc\`, matching the `..\..\res\` prefix used elsewhere in the same file |
 
 ---
 
@@ -133,22 +132,17 @@ You can also switch it from *Settings → Advanced Settings → UI Language*.
 
 Requires MinGW-w64 (GCC 15 or newer) inside an MSYS2 environment.
 
-```bat
-cd build\mingw
+```powershell
+# single-file build: one Chinese and one English exe per architecture
+# output in build\bin\SingleFile_x64 / SingleFile_win32
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32
 
-:: 64-bit
-mingw32-make TRIPLET=x86_64-w64-mingw32 LTO=1 -r -j8
-
-:: 32-bit
-mingw32-make TRIPLET=i686-w64-mingw32 LTO=1 -r -j8
-
-:: resource DLLs (x64 / Win32)
-build_locale.bat Release x64
-build_locale.bat Release Win32
-
-:: packages (win64 / win32 / all)
-powershell -ExecutionPolicy Bypass -File pack_release.ps1 -Arch all
+# packages (win64 / win32 / all), output in build\release
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.15.6392 -Arch all
 ```
+
+The script drives g++ / windres with the same switches as `build\mingw\Makefile`: the C++ objects do not depend on the UI language, so each architecture compiles them once and links twice with a different `.res`. `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) must already exist — Scintilla is not rebuilt by this repository.
 
 <details>
 <summary>Build traps worth knowing</summary>
@@ -157,6 +151,9 @@ powershell -ExecutionPolicy Bypass -File pack_release.ps1 -Arch all
 - `notepad4.mk` does **not** list `obj\libscintilla.a` as a prerequisite of the exe; after editing anything under `scintilla\src\*.cxx` delete the exe or `touch` a `.cpp`, or it will not relink.
 - 32-bit builds must not link `-lmlang`: MLang is used only through `CoCreateInstance` and vtable calls, and the i686 mingw-w64 toolchain ships no `libmlang.a`.
 - `build_singlelang.ps1` writes `lto-wrapper` notes to stderr, which PowerShell turns into an error record and `$LASTEXITCODE` 1 even though the build succeeded — trust the exe size and timestamp.
+- With a GCC `@response-file`, an option and its value must sit on **the same line** (`-Isrc`, never `-I` newline `src`), and paths must use forward slashes: backslash is an escape character there, so `src\EditLexers` collapses into `srcEditLexers`.
+- The MSYS2 i686 g++ needs `E:\path\msys64\mingw32\bin` on `PATH` (its own libisl/libmpc DLLs live there); called directly without it, the compiler exits with status 1 and prints nothing at all.
+- Resource scripts have the same rule: a `RCDATA "…"` path must use forward slashes, otherwise `\S` / `\n` are read as escape sequences and windres reports `unrecognized escape sequence`.
 
 </details>
 

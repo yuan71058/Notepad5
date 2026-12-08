@@ -2,32 +2,39 @@
 
 Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带暗色主题与编码探测增强）。
 
+本版起是**单文件**发布：一个 `Notepad5.exe` 就是全部程序，界面语言资源编在 exe 内，不需要 `locale` 目录，也没有单独的 `matepath.exe`。
+
 ## 本包内容
 
 | 文件 | 说明 |
 | --- | --- |
-| `Notepad5.exe` | 主程序（英文界面 + 多语言 DLL 支持） |
-| `matepath.exe` | 文件路径工具（可选） |
-| `locale\…` | 界面语言资源（本包按需附带） |
-| `optional\Notepad5.ini` | 示例配置，复制到程序目录即生效 |
-| `optional\Notepad5 DarkTheme.ini` | 暗色主题配色，复制到程序目录即生效 |
+| `Notepad5.exe` | 主程序，单文件，界面语言已内置 |
+| `License.txt` | 许可证 |
+| `说明.md` | 本文件 |
 | `SHA256SUMS.txt` | 本包所有文件的校验值 |
+
+中文包与英文包内容一致，只有界面语言不同；想换语言就换对应的包，程序内不再提供语言切换。
 
 ## 使用
 
-1. 解压到固定目录（例如 `C:\Program Files\Notepad5`）。
-2. 运行 `Notepad5.exe`。
-3. 中文界面：设置 → 高级设置 → 界面语言 → 简体中文；或在程序目录的 `Notepad5.ini` 写入：
+1. 把 `Notepad5.exe` 放到任意目录（例如 `C:\Program Files\Notepad5`），双击即可运行，不需要安装。
+2. 首次运行会在同目录生成 `Notepad5.ini`，这是配置存档，删掉即恢复默认。
+3. 文件类型关联：设置 → 文件类型关联，勾选需要的扩展名（写入 `HKCU\Software\Classes`，无需管理员权限）。
+4. 替换 Windows 记事本：设置 → 系统集成 → 勾选「通过注册表替换 Windows 记事本」（有管理员权限时写 HKLM，否则写 HKCU，两种都能让 `notepad.exe` 与本程序关联）。
+5. 暗色主题：设置 → 主题风格 → 暗色（跟随系统 / 亮色 / 暗色）。配色方案已内置在 exe 里。
 
-   ```ini
-   [Settings2]
-   UILanguage=2052
-   ```
+## matepath（文件浏览器）
 
-4. 文件类型关联：设置 → 文件类型关联，勾选需要的扩展名（写入 `HKCU\Software\Classes`，无需管理员权限）。
-5. 替换 Windows 记事本：设置 → 系统集成 → 勾选「通过注册表替换 Windows 记事本」（有管理员权限时写 HKLM，否则写 HKCU，两种都能让 `notepad.exe` 与本程序关联）。
+`matepath.exe` 在编译时静态嵌入 `Notepad5.exe`。第一次用「文件 → 浏览」（Ctrl+M）或「用 matepath 打开文件夹」时，会把它释放到：
+
+```
+%LOCALAPPDATA%\Notepad5\26.15.6392\matepath.exe
+```
+
+然后直接启动，之后复用这份文件。升级到新版本会释放到以新版本号命名的目录，不会用到旧副本。想换成自己的浏览器，可在 `Notepad5.ini` 的 `[Flags]` 里写 `filebrowser.exe=<路径>`，优先级高于内置的 matepath。
 
 ## 相对上游的改动
+- 单文件发布：界面语言资源直接编进 exe（关闭卫星资源 DLL），`matepath.exe` 以资源形式内嵌、首次使用时释放到 `%LOCALAPPDATA%`；发布包只剩一个 exe。
 - 修复短行小文件（64 字节以内）打开后换行丢失、整段挤成一行的问题（Scintilla 逐字节行尾扫描失效）。
 - 修复标签右键「全部关闭」只关掉一个标签并残留空标签的问题。
 - 标签标题栏右上角新增 × 关闭按钮；标签数量少时按窗口宽度自适应加宽，多了自动缩窄；标签右键菜单支持「关闭 / 关闭其他 / 全部关闭」。
@@ -49,4 +56,5 @@ Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带
 
 ## 已知限制
 
+- 单文件版是单语种构建：一个 exe 只有一种界面语言，中英文各一个包，程序内没有语言切换菜单。
 - Big5 与 GBK 存在大量字节重合，很短的 Big5 文本仍可能被判为 GBK；长文本会获得足够置信度并正确识别。

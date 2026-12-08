@@ -18,7 +18,13 @@
 #define NP2_ENABLE_DOT_LOG_FEATURE				0
 
 //! Enable localization with satellite resource DLLs.
-#define NP2_ENABLE_APP_LOCALIZATION_DLL			1
+// When disabled, the resources of one language are compiled into the exe itself,
+// so Notepad5.exe runs without the locale\...\Notepad5.dll next to it.
+#define NP2_ENABLE_APP_LOCALIZATION_DLL			0
+
+//! Embed matepath.exe into Notepad5.exe and unpack it on first use.
+// The bundled file browser then needs no matepath.exe next to Notepad5.exe.
+#define NP2_ENABLE_EMBED_MATEPATH				1
 //! Enable test localization dialog layout with default UI font for target locale.
 #define NP2_ENABLE_TEST_LOCALIZATION_LAYOUT		0
 

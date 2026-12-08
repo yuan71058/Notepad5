@@ -12,6 +12,6 @@
 #define NP2_ENABLE_HIDPI_IMAGE_RESOURCE			1
 
 //! Enable localization with satellite resource DLLs.
-#define NP2_ENABLE_APP_LOCALIZATION_DLL			1
+#define NP2_ENABLE_APP_LOCALIZATION_DLL			0
 //! Enable test localization dialog layout with default UI font for target locale.
 #define NP2_ENABLE_TEST_LOCALIZATION_LAYOUT		0
