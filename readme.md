@@ -123,6 +123,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 | 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 改为单文件：英文资源编进 exe，中文资源做成 `Notepad5.dll` / `matepath.dll` 以 RCDATA（202 / 203）内嵌，启动时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`，加载器在原路径找不到时回落到该目录；`matepath.exe`（201）在 `TryBrowseFile()` 里按需释放，发布包只剩一个 exe |
 | 配置只能写在 exe 同级，装到 Program Files 就得提权 | `FindIniFile()` 改为默认 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，只有 exe 同级已存在 `Notepad5.ini` 时才走便携模式 |
 | 界面语言固定死在包里，换语言要换包 | 语言菜单恢复为「系统语言 / English / 中文(简体)」并移到「设置 → 语言」；未出包的 10 种语言从菜单里去掉 |
+| 帮助菜单里「项目主页 / 最新发布版本 / 问题反馈 / 功能请求 / 在线 Wiki」全指向上游 zufuliu/notepad4 | 改为本项目：主页与 Releases/Issues 走 `github.com/yuan71058/Notepad5`，在线文档指向仓库里的 `CODE_WIKI.md`；关于对话框补 `gitee.com/yuan71058/notepad5` 镜像链接；matepath 的关于页同步 |
 | `locale\zh-Hans\Notepad4.rc` 引用 `..\doc\Notepad5 DarkTheme.ini` 少一层目录 | 编译时报 `can't open file`；补成 `..\..\doc\`，与同一文件里的 `..\..\res\` 前缀一致 |
 
 ---
