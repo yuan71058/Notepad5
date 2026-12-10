@@ -92,7 +92,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 - 两种包都只依赖系统 DLL（`kernel32/user32/gdi32/comctl32/comdlg32/advapi32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`），不附带 MinGW 运行库。
 
 ### 界面语言
-- 一个 exe 带中英文两套界面：设置 → 语言 可选「系统语言 / English / 中文(简体)」，切换后询问是否重启，重启生效。
+- 一个 exe 带中英文两套界面：设置 → 语言 可选「系统语言 / English / 中文(简体)」，切换后询问是否重启，重启生效。没有随包的语种不会出现在菜单里——英文目录版不铺 `locale\zh-Hans\`，所以它的语言菜单只剩「System Language / English」。
 - 默认跟随系统语言；选择记在 ini 的 `UILanguage`（1033 = 英文，2052 = 简体中文，1024 = 跟随系统）。中文包/英文目录版把这个默认值编进了 exe，所以 ini 里没有这个键时也按包名走。
 - 中文资源来自 `locale\zh-Hans\Notepad5.dll`（集成版是内嵌后释放到用户目录的那份，目录版就是包内那份），英文用 exe 自带资源。
 
@@ -120,7 +120,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 - **替换 Windows 记事本**：有权限时写 HKLM（全局），否则自动退回 HKCU（仅当前用户），两边都可用。
 
 ### 语言与语法
-- 中文、英文都在同一个包里；上游其余 10 种界面语言（de fr it ja ko pl pt-BR ru sl zh-Hant）这一版不出，语言菜单里也不列出。
+- 中文、英文都在同一个包里；上游其余 10 种界面语言（de fr it ja ko pl pt-BR ru sl zh-Hant）这一版不出，语言菜单里也不列出。语言菜单按实际存在的资源生成：缺 DLL 的语种启动时直接从菜单里删掉，不会出现「点了没用、重启还是原语言」的项。
 - 继承上游全部语法高亮方案、代码折叠、自动完成与 API 列表。
 
 ---
@@ -143,7 +143,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 中文包在英文 Windows 上打开是英文 | 单语言构建残留的 `.obj` 让多语言 exe 把 locale 加载器编译掉了；构建脚本改为结束即清理，当时的中文包还附带 `UILanguage=2052`（本版起由「设置 → 语言」决定界面语言，不再靠包区分） |
 | 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 默认改为集成版：英文资源编进 exe，中文资源做成 `Notepad5.dll` / `matepath.dll` 以 RCDATA（202 / 203）内嵌，启动时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`，加载器在原路径找不到时回落到该目录；`matepath.exe`（201）在 `TryBrowseFile()` 里按需释放，发布包只剩一个 exe。同时保留目录版（`-Layout folder`，编译期把两个内嵌开关关掉），两版并行发布 |
 | 配置只能写在 exe 同级，装到 Program Files 就得提权 | `FindIniFile()` 改为默认 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，只有 exe 同级已存在 `Notepad5.ini` 时才走便携模式 |
-| 界面语言固定死在包里，换语言要换包 | 语言菜单恢复为「系统语言 / English / 中文(简体)」并移到「设置 → 语言」；未出包的 10 种语言从菜单里去掉 |
+| 界面语言固定死在包里，换语言要换包 | 语言菜单恢复为「系统语言 / English / 中文(简体)」并移到「设置 → 语言」；未出包的 10 种语言从菜单里去掉；缺资源 DLL 的语种（如英文目录版里的中文）启动时自动从菜单移除 |
 | 帮助菜单里「项目主页 / 最新发布版本 / 问题反馈 / 功能请求 / 在线 Wiki」全指向上游 zufuliu/notepad4 | 改为本项目：主页与 Releases/Issues 走 `github.com/yuan71058/Notepad5`；「在线 Wiki」按界面语言分流，中文界面打开 `CODE_WIKI.md`，英文界面打开 `CODE_WIKI.en.md`；关于对话框补 `gitee.com/yuan71058/notepad5` 镜像链接；matepath 的关于页同步 |
 | `locale\zh-Hans\Notepad4.rc` 引用 `..\doc\Notepad5 DarkTheme.ini` 少一层目录 | 编译时报 `can't open file`；补成 `..\..\doc\`，与同一文件里的 `..\..\res\` 前缀一致 |
 

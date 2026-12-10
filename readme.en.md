@@ -93,7 +93,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 - Both shapes import system DLLs only (`kernel32/user32/gdi32/comctl32/comdlg32/advapi32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`) — no MinGW runtime DLLs.
 
 ### UI language
-- One exe carries both languages: Settings → Language offers System Language / English / 中文(简体), and the change asks whether to restart now.
+- One exe carries both languages: Settings → Language offers System Language / English / 中文(简体), and the change asks whether to restart now. A language whose resources are not shipped never shows up there - the English folder build has no `locale\zh-Hans\`, so its menu lists only System Language and English.
 - The default follows the Windows UI language; the choice is stored as `UILanguage` in the ini (1033 = English, 2052 = Simplified Chinese, 1024 = follow the system). The Chinese and English packages compile that default in, so a missing key still means the package language.
 - Chinese comes from `locale\zh-Hans\Notepad5.dll` (embedded then unpacked in the embedded package, shipped in the folder package), English from the exe's own resources.
 
@@ -121,7 +121,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 - **Replace Windows Notepad** writes HKLM when elevated and falls back to HKCU otherwise, so it works either way.
 
 ### Languages and syntax
-- Chinese and English ship in the same package; the other 10 upstream locales (de fr it ja ko pl pt-BR ru sl zh-Hant) are not built for this version and are not listed in the switcher.
+- Chinese and English ship in the same package; the other 10 upstream locales (de fr it ja ko pl pt-BR ru sl zh-Hant) are not built for this version and are not listed in the switcher. The list is built from what actually exists: languages without a resource DLL are deleted from the menu at startup, so there is never an entry that silently does nothing.
 - All upstream lexers, code folding, auto-completion and API lists come along.
 
 ---
@@ -144,7 +144,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 | The Chinese package opened in English | A previous single-language build left objects behind, so the "multi-language" exe was linked with the locale loader compiled out; the build script now cleans up, and that Chinese package shipped `UILanguage=2052` (the language is now picked in Settings → Language instead of by package) |
 | Packages needed a `locale\` tree plus `matepath.exe` | The default is now the embedded package: English resources are compiled into the exe, the Chinese ones become `Notepad5.dll` / `matepath.dll`, embedded as RCDATA (202 / 203) and unpacked at startup by `ExtractEmbeddedLocaleDLLs()` to `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; the loader falls back to that folder, and `matepath.exe` (201) is unpacked on demand by `TryBrowseFile()` — the package holds one exe. The folder package is kept as well (`-Layout folder`, both embed switches compiled out), and both shapes ship side by side |
 | Settings could only live next to the exe, so installing under Program Files needed rights | `FindIniFile()` defaults to `%LOCALAPPDATA%\Notepad5\Notepad5.ini` and only uses portable mode when a `Notepad5.ini` already sits next to the exe |
-| The UI language was fixed at build time | The Language menu is back with System Language / English / 中文(简体) and sits under Settings → Language; the 10 locales that are not built are dropped from the menu |
+| The UI language was fixed at build time | The Language menu is back with System Language / English / 中文(简体) and sits under Settings → Language; the 10 locales that are not built are dropped from the menu, and any language without a resource DLL (Chinese in the English folder build, say) is removed from the menu at startup |
 | `locale\zh-Hans\Notepad4.rc` pointed at `..\doc\Notepad5 DarkTheme.ini`, one level too shallow | The build failed with `can't open file`; fixed to `..\..\doc\`, matching the `..\..\res\` prefix used elsewhere in the same file |
 
 ---

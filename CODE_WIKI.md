@@ -124,7 +124,7 @@ flowchart TB
 - **打开文件**：菜单 / 拖放 / 命令行 → `FileLoad`（7744）→ `EditLoadFile`（`src/Edit.cpp:970`）→ 编码探测 + EOL 检测 → 写入 Scintilla → `Style_SetLexer` 选词法器。
 - **编辑命令**：`MainWndProc`（1123）→ `MsgCommand`（3624）→ `Edit*` 函数 → `SciCall_*` → Scintilla 改文档 → `SCN_*` 回 `MsgNotify`（5603）刷新标题 / 状态栏。
 - **保存**：`FileSave`（8023）→ `EditSaveFile`（`src/Edit.cpp:1145`）→ 按目标编码回写（必要时加 BOM）→ 清 savepoint。
-- **切换语言**：`SetUILanguage`（3185）写 `[Settings2] UILanguage` 并提示重启；重启后 `LoadFlags`（7208）读回，`ValidateUILangauge`（3141）决定菜单勾选项。
+- **切换语言**：`SetUILanguage`（3185）写 `[Settings2] UILanguage` 并提示重启；重启后 `LoadFlags`（7208）读回，`ValidateUILangauge`（3141）决定菜单勾选项。菜单项来自 `LangIdFromMenu()`，是否可用由 `IsLanguageMenuAvailable()` 实探 `locale\<lang>\Notepad5.dll`，`PruneUnavailableLanguages()` 在 `MsgCreate` 里把缺资源的语种 `DeleteMenu` 掉（英文目录版因此只剩「System Language / English」）。
 
 ## 5. 核心模块
 
@@ -220,7 +220,7 @@ flowchart TB
 
 - 配置文件：`%LOCALAPPDATA%\Notepad5\Notepad5.ini`（便携模式为 exe 同级 `Notepad5.ini`）。
 - 常用节：`[Notepad5]`、`[Settings]`、`[Settings2]`（`INI_SECTION_NAME_FLAGS`，注意不是 `[Flags]`）、`[Window Position]`、`[Styles]`、`[Toolbar Labels]`、`[Suppressed Messages]`（`src/Notepad4.h:165-170`）。
-- 界面语言：`[Settings2]` 的 `UILanguage`——没有该键或 `1024` 跟随系统，`1033` 英文，`2052` 简体中文。默认跟随系统。
+- 界面语言：`[Settings2]` 的 `UILanguage`——没有该键时用编进 exe 的默认值（`NP2_DEFAULT_UILANGUAGE`），`1024` 跟随系统，`1033` 英文，`2052` 简体中文。语言菜单只列实际随包的语种：缺资源 DLL 的项在窗口创建时从菜单里删掉。
 - 高级设置默认值：字体质量 `SC_EFF_QUALITY_DEFAULT`、渲染技术 `SC_TECHNOLOGY_DEFAULT`（`src/Notepad4.cpp:6275-6283`），只对没写过这两个键的 ini 生效。
 - 帮助链接：「在线 Wiki」由 `OpenHelpLink()`（`src/Dialogs.cpp:174`）里的 `GetOnlineWikiLink()`（`src/Dialogs.cpp:161`）按当前界面语言选目标——中文界面打开 `CODE_WIKI.md`，其他打开 `CODE_WIKI.en.md`；判断前会先把 `LANG_USER_DEFAULT` 解析成 `GetUserDefaultUILanguage()`。
 - 主题：主程序 `[Styles]` 的 `StyleTheme`（`-1` 跟随系统 / `0` 浅色 / `1` 深色，`src/Styles.cpp:991`）。matepath 的同一键在它自己的 `matepath.ini`，默认跟随系统；被主程序拉起时会额外收到 `-T light|dark`，只作用于这一次运行，不改写它自己的 ini（见 5.7）。

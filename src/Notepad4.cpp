@@ -1739,6 +1739,9 @@ void UpdateToolbar() noexcept;
 void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept;
 static void TabUpdateLabels() noexcept;
 static void TabUpdateVisibility(HWND hwnd) noexcept;
+#if NP2_ENABLE_APP_LOCALIZATION_DLL
+void PruneUnavailableLanguages(HMENU hmenu) noexcept;
+#endif
 
 static inline HANDLE TabGetDocPointer() noexcept {
 	return AsPointer<HANDLE>(SciCall(SCI_GETDOCPOINTER, 0, 0));
@@ -2782,6 +2785,10 @@ LRESULT MsgCreate(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 			AppendMenu(hmenuSettings, MF_STRING, IDM_FILE_ASSOCIATIONS, szText);
 		}
 	}
+#if NP2_ENABLE_APP_LOCALIZATION_DLL
+	// drop language entries whose resource DLL is not shipped
+	PruneUnavailableLanguages(hmenuMain);
+#endif
 	hCurrentMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
 	if (DarkMode_IsActive()) {
 		DarkMode_SetDarkTitleBar(hwnd, TRUE);
@@ -3192,8 +3199,7 @@ void ValidateUILangauge() noexcept {
 	}
 }
 
-void SetUILanguage(int menu) noexcept {
-	LANGID lang = uiLanguage;
+static bool LangIdFromMenu(int menu, LANGID &lang) noexcept {
 	switch (menu) {
 	case IDM_LANG_USER_DEFAULT:
 		lang = LANG_USER_DEFAULT;
@@ -3234,6 +3240,16 @@ void SetUILanguage(int menu) noexcept {
 	case IDM_LANG_SLOVENIAN:
 		lang = MAKELANGID(LANG_SLOVENIAN, SUBLANG_DEFAULT);
 		break;
+	default:
+		return false;
+	}
+	return true;
+}
+
+void SetUILanguage(int menu) noexcept {
+	LANGID lang;
+	if (!LangIdFromMenu(menu, lang)) {
+		lang = uiLanguage;
 	}
 
 	if (uiLanguage == lang) {
@@ -3248,6 +3264,63 @@ void SetUILanguage(int menu) noexcept {
 		if (result == IDYES) {
 			PostWMCommand(hwndMain, IDM_FILE_RESTART);
 		}
+	}
+}
+
+// Locate the "Language" submenu, wherever the menu resource puts it.
+static HMENU FindLanguagePopup(HMENU hmenu) noexcept {
+	const int count = GetMenuItemCount(hmenu);
+	for (int i = 0; i < count; i++) {
+		HMENU hsub = GetSubMenu(hmenu, i);
+		if (hsub == nullptr) {
+			continue;
+		}
+		if (GetMenuState(hsub, IDM_LANG_USER_DEFAULT, MF_BYCOMMAND) != static_cast<UINT>(-1)) {
+			return hsub;
+		}
+		if (HMENU hdeeper = FindLanguagePopup(hsub)) {
+			return hdeeper;
+		}
+	}
+	return nullptr;
+}
+
+static bool IsLanguageMenuAvailable(int menu) noexcept {
+	if (menu == IDM_LANG_USER_DEFAULT || menu == IDM_LANG_ENGLISH_US) {
+		return true; // built-in resources, always usable
+	}
+	LANGID lang;
+	if (!LangIdFromMenu(menu, lang)) {
+		return false;
+	}
+	const HMODULE h = LoadLocalizedResourceDLL(lang, WC_Notepad5 L".dll");
+	if (h == nullptr) {
+		return false;
+	}
+	FreeLibrary(h);
+	return true;
+}
+
+// Remove language entries whose resource DLL is not shipped. The English folder
+// build has no locale\zh-Hans\, so "中文(简体)" used to sit in the menu and
+// silently fall back to English after a restart.
+void PruneUnavailableLanguages(HMENU hmenu) noexcept {
+	static bool bPruned = false;
+	if (bPruned) {
+		return;
+	}
+	HMENU hlang = FindLanguagePopup(hmenu);
+	if (hlang == nullptr) {
+		return;
+	}
+	bPruned = true;
+	for (int id = IDM_LANG_USER_DEFAULT; id <= IDM_LANG_LAST_LANGUAGE; id++) {
+		if (!IsLanguageMenuAvailable(id)) {
+			DeleteMenu(hlang, static_cast<UINT>(id), MF_BYCOMMAND);
+		}
+	}
+	if (!IsLanguageMenuAvailable(languageMenu)) {
+		languageMenu = IDM_LANG_ENGLISH_US;
 	}
 }
 #endif
@@ -3537,6 +3610,7 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 #endif
 	CheckCmd(hmenu, IDM_VIEW_STATUSBAR, bShowStatusbar);
 #if NP2_ENABLE_APP_LOCALIZATION_DLL
+	PruneUnavailableLanguages(hmenu);
 	CheckMenuRadioItem(hmenu, IDM_LANG_USER_DEFAULT, IDM_LANG_LAST_LANGUAGE, languageMenu, MF_BYCOMMAND);
 #endif
 	CheckCmd(hmenu, IDM_VIEW_FULLSCREEN_ON_START, iFullScreenMode & FullScreenMode_OnStartup);

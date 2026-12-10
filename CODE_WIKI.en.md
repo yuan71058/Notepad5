@@ -124,7 +124,7 @@ flowchart TB
 - **Open**: menu / drag-drop / command line → `FileLoad` (7744) → `EditLoadFile` (`src/Edit.cpp:970`) → encoding and EOL detection → write into Scintilla → `Style_SetLexer`.
 - **Editing**: `MainWndProc` (1123) → `MsgCommand` (3624) → `Edit*` → `SciCall_*` → Scintilla → `SCN_*` back into `MsgNotify` (5603) to refresh title and status bar.
 - **Save**: `FileSave` (8023) → `EditSaveFile` (`src/Edit.cpp:1145`) → re-encode as needed (BOM included) → write → clear savepoint.
-- **Language switch**: `SetUILanguage` (3185) stores `[Settings2] UILanguage` and offers a restart; after the restart `LoadFlags` (7208) reads it and `ValidateUILangauge` (3141) picks the radio item.
+- **Language switch**: `SetUILanguage` (3185) stores `[Settings2] UILanguage` and offers a restart; after the restart `LoadFlags` (7208) reads it and `ValidateUILangauge` (3141) picks the radio item. Menu ids come from `LangIdFromMenu()`; `IsLanguageMenuAvailable()` probes `locale\<lang>\Notepad5.dll`, and `PruneUnavailableLanguages()` deletes the entries with no resources from `MsgCreate` (which is why the English folder build shows only System Language and English).
 
 ## 5. Modules
 
@@ -220,7 +220,7 @@ So three things hold at once: the browser matches the editor when launched from 
 
 - INI: `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, or `Notepad5.ini` beside the exe in portable mode.
 - Sections: `[Notepad5]`, `[Settings]`, `[Settings2]` (`INI_SECTION_NAME_FLAGS`, not `[Flags]`), `[Window Position]`, `[Styles]`, `[Toolbar Labels]`, `[Suppressed Messages]` (`src/Notepad4.h:165-170`).
-- UI language: `[Settings2] UILanguage` — absent or `1024` follows the system, `1033` English, `2052` Simplified Chinese. Follow-system is the default.
+- UI language: `[Settings2] UILanguage` — when the key is absent the compiled-in `NP2_DEFAULT_UILANGUAGE` applies; `1024` follows the system, `1033` English, `2052` Simplified Chinese. The menu lists only shipped languages: entries without a resource DLL are deleted while the window is created.
 - Advanced defaults: font quality `SC_EFF_QUALITY_DEFAULT`, rendering technology `SC_TECHNOLOGY_DEFAULT` (`src/Notepad4.cpp:6275-6283`); they only apply when the ini has no key for them.
 - Help links: the Online Wiki entry is resolved by `GetOnlineWikiLink()` (`src/Dialogs.cpp:161`) inside `OpenHelpLink()` (`src/Dialogs.cpp:174`): a Chinese UI opens `CODE_WIKI.md`, anything else opens `CODE_WIKI.en.md`. `LANG_USER_DEFAULT` is resolved through `GetUserDefaultUILanguage()` before the comparison.
 - Theme: the editor stores `StyleTheme` under `[Styles]` (`-1` follow system, `0` light, `1` dark; `src/Styles.cpp:991`). matepath keeps the same key in its own `matepath.ini`, defaulting to follow-system; when the editor launches it, it also passes `-T light|dark`, which applies to that run only and never rewrites matepath's ini (see 5.7).
