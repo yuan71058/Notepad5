@@ -47,19 +47,19 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ## Download
 
-Each version ships in **two shapes** with identical features — pick either:
+Each version ships in **two shapes** with identical features — pick either. **No suffix means the single-file build (recommended)**, whose only executable is `Notepad5.exe`; a `-folder` suffix means the folder build:
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.17.6392-win64.zip` | x64 | **embedded (recommended)**, Chinese + English in one exe, resources unpacked into the user profile on first run |
-| `Notepad5-v26.17.6392-win32.zip` | x86 | for 32-bit Windows, same |
+| `Notepad5-v26.17.6392-win64.zip` | x64 | **single-file build (recommended)**, Chinese + English in one exe, resources unpacked into the user profile on first run |
+| `Notepad5-v26.17.6392-win32.zip` | x86 | **single-file build** for 32-bit Windows |
 | `Notepad5-v26.17.6392-win64-folder.zip` | x64 | **folder**, `locale\zh-Hans\` and `matepath.exe` sit beside the exe, nothing written to the user profile |
-| `Notepad5-v26.17.6392-win32-folder.zip` | x86 | for 32-bit Windows, same |
+| `Notepad5-v26.17.6392-win32-folder.zip` | x86 | **folder build** for 32-bit Windows |
 
 Unzip anywhere and run `Notepad5.exe` — portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
 
-**Embedded**: the package holds nothing but the exe. English lives in the exe resources, the Chinese `Notepad5.dll` / `matepath.dll` ride along as RCDATA and are unpacked on first start into `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; matepath is embedded too, and the first *File → Browse* or the toolbar Browse button (Ctrl+M) unpacks it into `%LOCALAPPDATA%\Notepad5\<version>\`.
+**Single-file build** (embedded): apart from the readme files the package holds nothing but the exe. English lives in the exe resources, the Chinese `Notepad5.dll` / `matepath.dll` ride along as RCDATA and are unpacked on first start into `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; matepath is embedded too, and the first *File → Browse* or the toolbar Browse button (Ctrl+M) unpacks it into `%LOCALAPPDATA%\Notepad5\<version>\`.
 
 **Folder**: the package also carries `locale\zh-Hans\Notepad5.dll`, `locale\zh-Hans\matepath.dll` and `matepath.exe`, all read from the program folder; nothing is ever written to `%LOCALAPPDATA%\Notepad5\<version>\`. The catch: you cannot copy the exe alone, move the whole folder.
 
@@ -73,9 +73,9 @@ Switch inside the program: **Settings → Language** offers System Language / En
 
 ## Features
 
-### Release shapes: embedded / folder
+### Release shapes: single-file (embedded) / folder
 - Both packages come from the same sources and the same compiler flags; the only difference is two switches — `NP2_ENABLE_EMBED_LOCALE_DLL` (Chinese resource DLLs inside the exe) and `NP2_ENABLE_EMBED_MATEPATH` (`matepath.exe` inside the exe).
-- **Embedded**: a package contains a single `Notepad5.exe`. The English menus, dialogs and string tables are compiled in, the Chinese set travels as an embedded DLL (resource id 202), so no `locale\<language>\Notepad5.dll` has to sit next to it.
+- **Single-file build** (embedded): a package contains a single `Notepad5.exe`. The English menus, dialogs and string tables are compiled in, the Chinese set travels as an embedded DLL (resource id 202), so no `locale\<language>\Notepad5.dll` has to sit next to it.
 - On startup the Chinese DLLs are unpacked to `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\` (`Notepad5.dll` and matepath's `matepath.dll`) and loaded according to the language setting; `matepath.exe` is an embedded RCDATA resource that the first *File → Browse* or the toolbar Browse button (Ctrl+M) unpacks into the same version folder and starts. A new build unpacks into a new version folder, so a stale copy is never reused.
 - **Folder**: `locale\zh-Hans\Notepad5.dll`, `locale\zh-Hans\matepath.dll` and `matepath.exe` are shipped beside the exe and read from there; nothing is unpacked to `%LOCALAPPDATA%` at all, which suits read-only media or setups where you want to know exactly what files the program consists of.
 - Settings default to `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, so the program folder may be read-only; a `Notepad5.ini` next to the exe switches to portable mode.

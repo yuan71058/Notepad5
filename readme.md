@@ -47,19 +47,19 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ## 下载
 
-同一版本出**两种形态**，按习惯挑一个即可，功能完全一致：
+同一版本出**两种形态**，按习惯挑一个即可，功能完全一致。**文件名不带后缀的是单文件版（推荐）**，可执行文件只有一个 `Notepad5.exe`；文件名带 `-folder` 的是目录版：
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.17.6392-win64.zip` | x64 | **集成版（推荐）**，中英文都编进一个 exe，资源首次运行释放到用户目录 |
-| `Notepad5-v26.17.6392-win32.zip` | x86 | 32 位系统用，同上 |
+| `Notepad5-v26.17.6392-win64.zip` | x64 | **单文件版（推荐）**，中英文都编进一个 exe，资源首次运行释放到用户目录 |
+| `Notepad5-v26.17.6392-win32.zip` | x86 | **单文件版**，32 位系统用 |
 | `Notepad5-v26.17.6392-win64-folder.zip` | x64 | **目录版**，`locale\zh-Hans\` 与 `matepath.exe` 就在 exe 旁边，不写用户目录 |
-| `Notepad5-v26.17.6392-win32-folder.zip` | x86 | 32 位系统用，同上 |
+| `Notepad5-v26.17.6392-win32-folder.zip` | x86 | **目录版**，32 位系统用 |
 
 解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。
 
-**集成版**包内只有一个 exe：英文资源直接编在 exe 里，中文的 `Notepad5.dll` / `matepath.dll` 内嵌、首次启动释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`；matepath 也内嵌，首次用「文件 → 浏览」或工具栏的「浏览」按钮（Ctrl+M）时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\`。
+**单文件版**（集成版）包内除说明文件外只有一个 `Notepad5.exe`：英文资源直接编在 exe 里，中文的 `Notepad5.dll` / `matepath.dll` 内嵌、首次启动释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`；matepath 也内嵌，首次用「文件 → 浏览」或工具栏的「浏览」按钮（Ctrl+M）时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\`。
 
 **目录版**包内除 exe 外还有 `locale\zh-Hans\Notepad5.dll`、`locale\zh-Hans\matepath.dll` 与 `matepath.exe`，程序直接从自身目录读取，**完全不写** `%LOCALAPPDATA%\Notepad5\<版本>\`。代价是不能只拷贝 exe，搬家要整个文件夹一起搬。
 
@@ -73,9 +73,9 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ## 主要特性
 
-### 发布形态：集成版 / 目录版
+### 发布形态：单文件版（集成版）/ 目录版
 - 两种包由同一份源码、同一组编译选项构建，差别只在三个开关：是否把中文资源 DLL 内嵌（`NP2_ENABLE_EMBED_LOCALE_DLL`）、是否把 `matepath.exe` 内嵌（`NP2_ENABLE_EMBED_MATEPATH`）。
-- **集成版**：包内只有一个 `Notepad5.exe`。英文的菜单、对话框、字符串表直接编在 exe 资源里，中文的同名资源以 DLL 形式内嵌（资源 ID 202），启动时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`（`Notepad5.dll` 与 matepath 的 `matepath.dll`），之后按语言设置加载；`matepath.exe` 作为 RCDATA（201）内嵌，第一次用「文件 → 浏览」或工具栏的「浏览」按钮（Ctrl+M）时释放到同一版本目录再启动；升级后写到新版本目录，不会用到旧副本。
+- **单文件版**（集成版）：包内只有一个 `Notepad5.exe`。英文的菜单、对话框、字符串表直接编在 exe 资源里，中文的同名资源以 DLL 形式内嵌（资源 ID 202），启动时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`（`Notepad5.dll` 与 matepath 的 `matepath.dll`），之后按语言设置加载；`matepath.exe` 作为 RCDATA（201）内嵌，第一次用「文件 → 浏览」或工具栏的「浏览」按钮（Ctrl+M）时释放到同一版本目录再启动；升级后写到新版本目录，不会用到旧副本。
 - **目录版**：中文 DLL 与 `matepath.exe` 随包发布、就地读取，运行期不向 `%LOCALAPPDATA%` 释放任何东西，适合要塞进只读介质或想完全掌握文件构成的场景；代价是移动时必须整目录搬。
 - 配置默认写到 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，程序目录可以是只读的；exe 同级存在 `Notepad5.ini` 时按便携模式优先使用它。
 - 两种包都只依赖系统 DLL（`kernel32/user32/gdi32/comctl32/comdlg32/advapi32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`），不附带 MinGW 运行库。
