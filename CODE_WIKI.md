@@ -1,6 +1,6 @@
 # Notepad5 代码文档（Code Wiki）
 
-本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.16.6392`（上游 `r6392`，`VERSION_HASH 7b269f54`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
+本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.17.6392`（上游 `r6392`，`VERSION_HASH 7b269f54`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
 
 Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态改成一个 exe 同时带中英文界面，并把 matepath 文件浏览器一起编进去。工程文件、源码文件名仍是上游的 `Notepad4.*`，只有可执行文件名与资源里的产品标识换成了 Notepad5。
 
@@ -16,7 +16,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | 语言 | C++20；Scintilla 为 C/C++；辅助脚本 Python / PowerShell |
 | 主工程 | `build/VisualStudio/Notepad4.vcxproj`（VS）；`build/singlefile_build.ps1`（MinGW） |
 | 发布形态 | 每架构两种包：集成版（1 个 exe，包内 5 个文件）与目录版（exe + `locale\zh-Hans\` + `matepath.exe`，包内 8 个文件），共 4 个 zip |
-| 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 16 / REV 6392 |
+| 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 17 / REV 6392 |
 | 支持系统 | Windows Vista ~ 11、Server 2008 ~ 2025；Win32 / x64（本分支只出这两者） |
 
 与上游的差异集中在五处：两种发布形态（集成 / 目录）、界面语言切换、配置与资源落 `%LOCALAPPDATA%`、帮助链接指向本仓库、matepath 跟随主程序主题。
@@ -259,7 +259,7 @@ build\singlefile_build.ps1 win32 -Layout folder   # 目录版：产物 build\bin
 ### 7.3 打包
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.16.6392 -Arch all -Layout both
+build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout both
 ```
 
 `-Layout` 取 `embedded` / `folder` / `both`，决定打哪几种包：集成版沿用 `Notepad5-<ver>-<arch>.zip`，目录版加 `-folder` 后缀（`Notepad5-<ver>-win64-folder.zip`）。

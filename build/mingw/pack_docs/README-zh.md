@@ -33,7 +33,7 @@ Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带
 %LOCALAPPDATA%\Notepad5\{VER}\locale\zh-Hans\matepath.dll
 ```
 
-第一次用「文件 → 浏览」（Ctrl+M）或「工具 → 使用 matepath 打开文件夹」时，再把内嵌的浏览器释放到同一个版本目录：
+第一次用「文件 → 浏览」或工具栏的「浏览」按钮（Ctrl+M）时，再把内嵌的浏览器释放到同一个版本目录：
 
 ```
 %LOCALAPPDATA%\Notepad5\{VER}\matepath.exe
@@ -41,7 +41,7 @@ Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带
 
 matepath 自己的 `matepath.ini` 也在这个目录。目录名带版本号，升级后写到新目录，不会捡到旧副本；已有同尺寸文件则直接复用。删掉整个 `%LOCALAPPDATA%\Notepad5\{VER}` 目录没有副作用，下次启动会重新释放。
 
-**目录版没有这一节**：中文 DLL 与 `matepath.exe` 就在 exe 旁边，程序直接读取，`%LOCALAPPDATA%\Notepad5\{VER}` 不会被创建；但 exe 与这些文件必须放在同一个文件夹里，只拷 exe 会变成英文界面、也找不到 matepath。
+**目录版没有这一步**：中文 DLL 与 `matepath.exe` 就在 exe 旁边，程序直接读取，`%LOCALAPPDATA%\Notepad5\{VER}` 不会被创建；但 exe 与这些文件必须放在同一个文件夹里，只拷 exe 会变成英文界面、也找不到 matepath。
 
 想换成自己的浏览器，可在 `Notepad5.ini` 的 `[Settings2]` 里写 `filebrowser.exe=<路径>`，优先级高于内置的 matepath。
 

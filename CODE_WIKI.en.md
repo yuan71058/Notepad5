@@ -1,6 +1,6 @@
 # Notepad5 Code Wiki
 
-This document describes the working tree at `E:\SRC\notepad4-main`, version `26.16.6392` (upstream `r6392`, `VERSION_HASH 7b269f54`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
+This document describes the working tree at `E:\SRC\notepad4-main`, version `26.17.6392` (upstream `r6392`, `VERSION_HASH 7b269f54`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
 
 Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the release is a single exe carrying both Chinese and English UI, and the matepath file browser is compiled into that exe. Project files and source file names are still upstream's `Notepad4.*`; only the executable name and the product identifiers inside resources say Notepad5.
 
@@ -16,7 +16,7 @@ Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the rele
 | Language | C++20; Scintilla is C/C++; helper scripts in Python / PowerShell |
 | Main project | `build/VisualStudio/Notepad4.vcxproj` (MSVC); `build/singlefile_build.ps1` (MinGW) |
 | Release shape | two packages per architecture: *embedded* (one exe, five files) and *folder* (exe + `locale\zh-Hans\` + `matepath.exe`, eight files) — four zips in total |
-| Version | `src/VersionRev.h`: MINOR 26 / BUILD 16 / REV 6392 |
+| Version | `src/VersionRev.h`: MINOR 26 / BUILD 17 / REV 6392 |
 | Platforms | Windows Vista to 11, Server 2008 to 2025; Win32 and x64 only in this fork |
 
 Five things differ from upstream: the two release shapes (embedded / folder), the in-app UI language switch, settings and resources living under `%LOCALAPPDATA%`, help links pointing at this repository, and matepath following the editor's theme.
@@ -259,7 +259,7 @@ The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mi
 ### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.16.6392 -Arch all -Layout both
+build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout both
 ```
 
 `-Layout` takes `embedded`, `folder` or `both`: the embedded package keeps `Notepad5-<ver>-<arch>.zip`, the folder one adds a `-folder` suffix (`Notepad5-<ver>-win64-folder.zip`).

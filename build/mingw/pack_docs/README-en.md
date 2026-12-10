@@ -33,7 +33,7 @@ In the **embedded** package the first start unpacks the embedded Chinese resourc
 %LOCALAPPDATA%\Notepad5\{VER}\locale\zh-Hans\matepath.dll
 ```
 
-The first *File > Browse* (Ctrl+M) or *Tools > Use matepath to Open Folder* also unpacks the embedded browser into the same version folder:
+The first *File > Browse* or the toolbar Browse button (Ctrl+M) also unpacks the embedded browser into the same version folder:
 
 ```
 %LOCALAPPDATA%\Notepad5\{VER}\matepath.exe
