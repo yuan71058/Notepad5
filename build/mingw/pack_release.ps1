@@ -132,6 +132,19 @@ function Pack-Arch {
         if (-not (Test-Path $p)) { throw "missing pack input: $p" }
     }
 
+    # A package must never carry a binary older than the sources it claims to be
+    # built from: that is how the 12-10 release shipped an exe without the tab
+    # style-table fix, because only the folder layout had been recompiled.
+    $newestSrc = Get-ChildItem (Join-Path $repo 'src'), (Join-Path $repo 'matepath\src'), (Join-Path $repo 'locale') -Recurse -File -Include '*.cpp', '*.h', '*.rc' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $exeTime = (Get-Item $exe).LastWriteTime
+    if ($newestSrc -and $exeTime -lt $newestSrc.LastWriteTime) {
+        $scriptArch = $ArchName -replace 'win64','x64' -replace 'win32','win32'
+        $hint = if ($LayoutName -eq 'folder') { "build\singlefile_build.ps1 $scriptArch -Layout folder" } else { "build\singlefile_build.ps1 $scriptArch" }
+        throw ("$exe is older ({0:yyyy-MM-dd HH:mm}) than {1} ({2:yyyy-MM-dd HH:mm}) - rebuild it: $hint" -f `
+            $exeTime, $newestSrc.Name, $newestSrc.LastWriteTime)
+    }
+
     $suffix = if ($LayoutName -eq 'folder') { '-folder' } else { '' }
     New-Package "Notepad5-$Version-$ArchName$suffix" $exe -FolderLayout:($LayoutName -eq 'folder')
 }
