@@ -2,18 +2,18 @@
 
 Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带暗色主题与编码探测增强）。
 
-本版有**两种发布形态，功能完全一致**：集成版是一个 `Notepad5.exe`（英文资源直接编在里面，中文资源与 `matepath.exe` 内嵌，首次运行释放到用户目录）；目录版把中文 DLL 与 `matepath.exe` 放在 exe 旁边、直接从程序目录读取，运行期不写用户目录。
+本版有**两种发布形态，功能完全一致**：单文件版（集成版）是一个 `Notepad5.exe`，英文资源直接编在里面，中文资源与 `matepath.exe` 内嵌、首次运行释放到用户目录；目录版把中文 DLL 与 `matepath.exe` 放在 exe 旁边、直接从程序目录读取，运行期不写用户目录。目录版又按语言分成双语、中文、英文三种包，本包属于哪一种见下方提示。
 
 ## 本包内容
 
 | 文件 | 说明 |
 | --- | --- |
-| `Notepad5.exe` | 主程序，中英文界面都在里面 |
+| `Notepad5.exe` | 主程序，中英文界面都在里面（英文目录版不含中文资源） |
 | `License.txt` | 许可证 |
 | `说明.md` | 中文说明（本文件） |
 | `README.md` | 英文说明 |
 | `SHA256SUMS.txt` | 本包所有文件的校验值 |
-| `matepath.exe`、`locale\zh-Hans\*.dll` | 仅目录版有；集成版把这三者编在 exe 里 |
+| `matepath.exe`、`locale\zh-Hans\*.dll` | 仅目录版有；单文件版把这三者编在 exe 里，英文目录版只有 `matepath.exe` |
 
 ## 使用
 

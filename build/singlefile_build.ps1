@@ -31,7 +31,14 @@ param(
     # folder:   the classic layout; locale\zh-Hans\*.dll and matepath.exe sit next
     #           to Notepad5.exe and are loaded from there, nothing is unpacked.
     [ValidateSet('embedded', 'folder')]
-    [string]$Layout = 'embedded'
+    [string]$Layout = 'embedded',
+
+    # default: follow the Windows UI language (a package that carries both).
+    # zh / en: folder layout only; the exe defaults to that language so the
+    #          package opens in the labelled language on any Windows. zh keeps
+    #          locale\zh-Hans\, en leaves the folder out entirely.
+    [ValidateSet('default', 'zh', 'en')]
+    [string]$UILanguage = 'default'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -65,6 +72,13 @@ if ($Layout -eq 'folder') {
     # Resources and the file browser stay on disk next to the exe.
     $defs += @('-DNP2_ENABLE_EMBED_MATEPATH=0', '-DNP2_ENABLE_EMBED_LOCALE_DLL=0')
 }
+if ($Layout -ne 'folder' -and $UILanguage -ne 'default') {
+    throw "-UILanguage $UILanguage only applies to -Layout folder; the embedded exe carries both languages"
+}
+switch ($UILanguage) {
+    'zh' { $defs += '-DNP2_DEFAULT_UILANGUAGE=2052' }
+    'en' { $defs += '-DNP2_DEFAULT_UILANGUAGE=1033' }
+}
 $cxxf = @('-std=gnu++20', '-municode', '-Wall', '-Wextra', '-Wshadow', '-Wimplicit-fallthrough',
           '-Wformat=2', '-Wundef', '-O2', '-ffast-math', '-fno-rtti', '-fomit-frame-pointer', '-flto') + $archFlags
 $rcf  = @('-c', '65001', '-O', 'coff', '-DRC_INVOKED', '-DUNICODE', '-D_UNICODE', '-DNDEBUG') + $rcArchDefs
@@ -76,7 +90,9 @@ $libs = @('-lkernel32', '-luser32', '-lgdi32', '-lcomctl32', '-lcomdlg32', '-lad
 
 if (-not (Test-Path $scintillaLib)) { throw "missing $scintillaLib - build scintilla first" }
 
-$outDir = if ($Layout -eq 'folder') { "build\bin\Folder_$Arch" } else { "build\bin\SingleFile_$Arch" }
+$outDir = if ($Layout -eq 'folder') {
+    "build\bin\Folder_$Arch" + $(if ($UILanguage -eq 'default') { '' } else { "_$UILanguage" })
+} else { "build\bin\SingleFile_$Arch" }
 $objDir = "$outDir\obj"
 $rspDir = "$outDir\rsp"
 Remove-Item $outDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -178,12 +194,18 @@ if ($LASTEXITCODE -ne 0) { throw "link Notepad5.exe failed`n$log" }
 
 if ($Layout -eq 'folder') {
     # Lay the runtime files out the way the loader expects them: locale\<lang>\
-    # next to the exe, matepath.exe beside it.
-    $localeDir = Join-Path $outAbs 'locale\zh-Hans'
-    New-Item -ItemType Directory -Path $localeDir -Force | Out-Null
-    Copy-Item "$outAbs\Notepad5.dll" $localeDir -Force
-    Copy-Item "$outAbs\matepath.dll" $localeDir -Force
-    "folder layout: locale\zh-Hans\Notepad5.dll, locale\zh-Hans\matepath.dll, matepath.exe"
+    # next to the exe, matepath.exe beside it. The English-only package has no
+    # locale folder at all, so the UI stays on the resources built into the exe.
+    if ($UILanguage -ne 'en') {
+        $localeDir = Join-Path $outAbs 'locale\zh-Hans'
+        New-Item -ItemType Directory -Path $localeDir -Force | Out-Null
+        Copy-Item "$outAbs\Notepad5.dll" $localeDir -Force
+        Copy-Item "$outAbs\matepath.dll" $localeDir -Force
+        "folder layout: locale\zh-Hans\Notepad5.dll, locale\zh-Hans\matepath.dll, matepath.exe"
+    } else {
+        "folder layout (en): matepath.exe only, no locale folder"
+    }
+    "default UI language: $(switch ($UILanguage) { 'zh' { '2052 Chinese' } 'en' { '1033 English' } default { 'follow system (1024)' } })"
 }
 
 "done: $outDir"

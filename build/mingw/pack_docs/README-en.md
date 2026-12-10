@@ -2,18 +2,18 @@
 
 Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme and improved encoding detection.
 
-This version ships in **two shapes with identical features**: the *embedded* package is a single `Notepad5.exe` (English resources compiled in, Chinese resources and `matepath.exe` embedded and unpacked into the user profile on first run); the *folder* package keeps the Chinese DLLs and `matepath.exe` beside the exe, reading them from the program folder and writing nothing to the user profile.
+This version ships in **two shapes with identical features**: the *single-file* (embedded) package is one `Notepad5.exe` with English resources compiled in and the Chinese ones plus `matepath.exe` embedded, unpacked into the user profile on first run; the *folder* package keeps the Chinese DLLs and `matepath.exe` beside the exe, reading them from the program folder and writing nothing to the user profile. The folder shape comes in three flavours - bilingual, Chinese and English - see the note above for this one.
 
 ## Contents
 
 | File | Purpose |
 | --- | --- |
-| `Notepad5.exe` | main program, Chinese + English UI inside |
+| `Notepad5.exe` | main program, Chinese + English UI inside (the English folder package has no Chinese resources) |
 | `License.txt` | licence |
 | `说明.md` | Chinese readme |
 | `README.md` | this file |
 | `SHA256SUMS.txt` | checksums of every file in this package |
-| `matepath.exe`, `locale\zh-Hans\*.dll` | folder package only; the embedded package has these three inside the exe |
+| `matepath.exe`, `locale\zh-Hans\*.dll` | folder packages only; the single-file package has these three inside the exe, and the English folder package ships only `matepath.exe` |
 
 ## Usage
 

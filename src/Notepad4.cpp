@@ -7224,7 +7224,7 @@ void LoadFlags() noexcept {
 	section.Parse(pIniSectionBuf);
 
 #if NP2_ENABLE_APP_LOCALIZATION_DLL
-	uiLanguage = static_cast<LANGID>(section.GetInt(L"UILanguage", LANG_USER_DEFAULT));
+	uiLanguage = static_cast<LANGID>(section.GetInt(L"UILanguage", NP2_DEFAULT_UILANGUAGE));
 	ValidateUILangauge();
 #endif
 

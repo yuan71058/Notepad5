@@ -40,6 +40,14 @@
 #endif
 //! Folder name of the only embedded localization: Simplified Chinese.
 #define NP2_EMBEDDED_LOCALE_FOLDER				L"zh-Hans"
+
+//! UI language used when the ini has no [Settings2] UILanguage key.
+// 1024 = LANG_USER_DEFAULT, i.e. follow the Windows UI language (the default).
+// The per-language packages pass 1033 (English) or 2052 (Simplified Chinese) so
+// that a package labelled "Chinese" really opens in Chinese on any Windows.
+#ifndef NP2_DEFAULT_UILANGUAGE
+#define NP2_DEFAULT_UILANGUAGE					1024
+#endif
 //! Enable test localization dialog layout with default UI font for target locale.
 #define NP2_ENABLE_TEST_LOCALIZATION_LAYOUT		0
 

@@ -15,7 +15,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | UI | 原生 Win32 + Common Controls，自绘菜单与深色模式，高 DPI |
 | 语言 | C++20；Scintilla 为 C/C++；辅助脚本 Python / PowerShell |
 | 主工程 | `build/VisualStudio/Notepad4.vcxproj`（VS）；`build/singlefile_build.ps1`（MinGW） |
-| 发布形态 | 每架构两种包：集成版（1 个 exe，包内 5 个文件）与目录版（exe + `locale\zh-Hans\` + `matepath.exe`，包内 8 个文件），共 4 个 zip |
+| 发布形态 | 每架构四种包：单文件版（1 个 exe，包内 5 个文件）与目录版（exe + `locale\zh-Hans\` + `matepath.exe`）的双语 / 中文 / 英文三个变体（包内 8 / 8 / 6 个文件），共 8 个 zip |
 | 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 17 / REV 6392 |
 | 支持系统 | Windows Vista ~ 11、Server 2008 ~ 2025；Win32 / x64（本分支只出这两者） |
 
@@ -28,7 +28,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | `src/` | 主程序：窗口、编辑器封装、样式、编码、补全、对话框、辅助库 |
 | `src/EditLexers/` | 每种语言一个 `stl*.cpp`，定义 `EDITLEXER` 静态表 |
 | `scintilla/` | 内嵌 Scintilla：`src/` 内核、`lexers/` 词法、`lexlib/`、`win32/` 平台层 |
-| `matepath/` | 文件浏览器，独立 Win32 工程；集成版作为 RCDATA 内嵌，目录版随包同目录发布 |
+| `matepath/` | 文件浏览器，独立 Win32 工程；单文件版作为 RCDATA 内嵌，目录版随包同目录发布 |
 | `locale/` | 各语言资源工程；本分支只编 `zh-Hans` |
 | `res/` | 主程序图标、工具栏位图、manifest |
 | `build/` | 构建脚本：`singlefile_build.ps1`、`mingw/pack_release.ps1`、VS 工程、`BuildAll.py` |
@@ -69,16 +69,16 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 
 同一份源码还有第二种编法：把 `NP2_ENABLE_EMBED_LOCALE_DLL` 与 `NP2_ENABLE_EMBED_MATEPATH` 都编成 0（`build\singlefile_build.ps1 -Layout folder`）。
 
-| 差别 | 集成版 | 目录版 |
+| 差别 | 单文件版 | 目录版 |
 | --- | --- | --- |
 | 内嵌 RCDATA 201 / 202 / 203 | 有 | 无 |
 | `ExtractEmbeddedLocaleDLLs()` / `ExtractEmbeddedMatepath()` | 编译进去，启动即释放 | `#if` 括起来，完全不编译 |
 | 中文 DLL 来源 | 释放目录 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\` | exe 同级的 `locale\zh-Hans\`（`LoadLocalizedResourceDLL()` 的第一顺位路径本来就命中） |
 | matepath 来源 | 释放目录里的副本 | exe 同级的 `matepath.exe`（`ShellExecuteEx` 直接用同名目录） |
-| 包内文件 | 5 个 | 8 个（多 `matepath.exe` + 两个 DLL） |
+| 包内文件 | 5 个 | 8 个（多 `matepath.exe` + 两个 DLL）；英文变体 6 个 |
 | 用户目录写入 | 建版本目录、放三个文件 | 只写 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（配置） |
 
-目录版要求整个文件夹一起移动；把 exe 单独拎走会退回英文界面、且找不到 matepath。matepath 的 ini 在目录版里写在 exe 旁（它的 portable 规则：exe 不在 `C:\Program Files` 下就写同目录），打包脚本会递归清掉这类残留。
+目录版还按默认界面语言分三个变体（同一份源码再加 `-DNP2_DEFAULT_UILANGUAGE=1033` 或 `2052`，见 7.2）：双语 `Folder_<arch>` 跟随系统、中文 `Folder_<arch>_zh`、英文 `Folder_<arch>_en`（不带 `locale\` 目录）。编进 exe 的默认值只决定 ini 里没有 `UILanguage` 键时用哪种语言，用户仍可在「设置 → 语言」里改，改了照样写 ini。\n\n目录版要求整个文件夹一起移动；把 exe 单独拎走会退回英文界面、且找不到 matepath。matepath 的 ini 在目录版里写在 exe 旁（它的 portable 规则：exe 不在 `C:\Program Files` 下就写同目录），打包脚本会递归清掉这类残留。
 
 ## 4. 架构分层
 
@@ -231,40 +231,47 @@ flowchart TB
 
 打开 `build/VisualStudio/Notepad4.sln`，选 Debug / Release × Win32 / x64，编译即可；产物在 `build/VisualStudio/<Platform>/<Configuration>/`。
 
-### 7.2 MinGW 构建（本分支发布路线，两种形态）
+### 7.2 MinGW 构建（本分支发布路线，两种形态 × 三种语言）
 
 ```powershell
-build\singlefile_build.ps1 x64                    # 集成版：产物 build\bin\SingleFile_x64\
-build\singlefile_build.ps1 win32                  # 集成版：产物 build\bin\SingleFile_win32\
-build\singlefile_build.ps1 x64   -Layout folder   # 目录版：产物 build\bin\Folder_x64\
-build\singlefile_build.ps1 win32 -Layout folder   # 目录版：产物 build\bin\Folder_win32\
+build\singlefile_build.ps1 x64                              # 单文件版：产物 build\bin\SingleFile_x64\
+build\singlefile_build.ps1 win32                            # 单文件版：产物 build\bin\SingleFile_win32\
+build\singlefile_build.ps1 x64   -Layout folder              # 目录版（双语）：产物 build\bin\Folder_x64\
+build\singlefile_build.ps1 win32 -Layout folder              # 目录版（双语）：产物 build\bin\Folder_win32\
+build\singlefile_build.ps1 x64   -Layout folder -UILanguage zh   # 目录版（中文）：build\bin\Folder_x64_zh\
+build\singlefile_build.ps1 x64   -Layout folder -UILanguage en   # 目录版（英文）：build\bin\Folder_x64_en\
 ```
 
-两种形态共用同一份 C++ 目标文件，差别只在两个内嵌开关（`src/config.h`，都用 `#ifndef` 包着，可由命令行 `-D` 覆盖）：
+不同形态的差别在三个内嵌 / 默认值开关（`src/config.h`，都用 `#ifndef` 包着，可由命令行 `-D` 覆盖）：
 
 | 开关 | 默认 | 说明 |
 | --- | :---: | --- |
 | `NP2_ENABLE_EMBED_LOCALE_DLL` | 1 | 把 `Notepad5.dll` / `matepath.dll` 作为 RCDATA（202 / 203）编进 exe，运行时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`；为 0 时改从 exe 旁的 `locale\<语言>\` 读取 |
 | `NP2_ENABLE_EMBED_MATEPATH` | 1 | 把 `matepath.exe` 作为 RCDATA（201）编进 exe，`TryBrowseFile()` 按需释放；为 0 时直接用 exe 旁的 `matepath.exe` |
+| `NP2_DEFAULT_UILANGUAGE` | 1024 | `LoadFlags()` 里 `UILanguage` 的缺省值：1024 = 跟随系统（`LANG_USER_DEFAULT`），2052 = 简体中文，1033 = 英文。`-UILanguage zh` 传 2052、`en` 传 1033 |
 
-`-Layout folder` 时脚本给编译行追加 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0`、链接时不再带内嵌资源，并在输出目录铺好 `locale\zh-Hans\{Notepad5.dll, matepath.dll}` 与 `matepath.exe`。因为宏在 `config.h` 里用 `#ifndef` 包着，脚本不需要改任何源文件。
+`-Layout folder` 时脚本给编译行追加 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0`、链接时不再带内嵌资源，并在输出目录铺好 `locale\zh-Hans\{Notepad5.dll, matepath.dll}` 与 `matepath.exe`；再叠 `-UILanguage zh|en` 时多传一个 `-DNP2_DEFAULT_UILANGUAGE=<2052|1033>`，英文变体不铺 `locale\` 目录（只放 `matepath.exe`）。因为宏在 `config.h` 里用 `#ifndef` 包着，脚本不需要改任何源文件，各变体共用同一份源码。
 
-两种形态每个架构的产物：
+各形态每个架构的产物：
 
-- 集成版：`Notepad5.exe`（成品）、`Notepad5.dll`、`matepath.dll`（待内嵌的中文资源）、`matepath.exe`（待内嵌的浏览器）。
-- 目录版：`Notepad5.exe`（成品，体积少约 1.1 MB）、`matepath.exe`、`locale\zh-Hans\{Notepad5.dll, matepath.dll}`。
+- 单文件版：`Notepad5.exe`（成品）、`Notepad5.dll`、`matepath.dll`（待内嵌的中文资源）、`matepath.exe`（待内嵌的浏览器）。
+- 目录版：`Notepad5.exe`（成品，体积少约 1.1 MB）、`matepath.exe`、`locale\zh-Hans\{Notepad5.dll, matepath.dll}`；英文变体只有 exe 与 `matepath.exe`。
+
+编进 exe 的默认语言只影响「ini 里没有 `UILanguage` 键」时的取值，用户在「设置 → 语言」里的选择仍然优先，并按老规矩写进 ini。
 
 脚本内固定了工具链路径与 `_WIN32_WINNT=0x0600`，x86 需要把 MSYS2 的 `mingw32\bin` 放进 `PATH`，否则编译器静默退出。
 
 ### 7.3 打包
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout both
+build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout all
 ```
 
-`-Layout` 取 `embedded` / `folder` / `both`，决定打哪几种包：集成版沿用 `Notepad5-<ver>-<arch>.zip`，目录版加 `-folder` 后缀（`Notepad5-<ver>-win64-folder.zip`）。
+`-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all`，决定打哪几种包：单文件版沿用 `Notepad5-<ver>-<arch>.zip`，目录版加 `-folder`、`-folder-zh`、`-folder-en` 后缀（`Notepad5-<ver>-win64-folder.zip` 等）。`both` = 单文件版 + 双语目录版（4 个包），`all` = 八种（每架构 4 个）。
 
-集成版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，并在包内说明的标题下插入一段「本包是目录版」的提示（中文与英文各一份）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）时间戳钉死，并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致。
+单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；双语与中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）时间戳钉死，并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致。
+
+打包脚本还会检查输出目录里的 `Notepad5.exe` 是否比 `src\` / `matepath\src\` / `locale\` 里最新的源文件更旧，旧了就报错并打印重编命令——避免把旧二进制打进新包。
 
 文档文本放在 `build/mingw/pack_docs/README-zh.md`、`README-en.md`，打包时替换 `{VER}` 生成包内说明。
 

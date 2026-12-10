@@ -40,7 +40,7 @@ param(
     [string]$Arch = 'win64',
     # embedded: one exe, resources unpacked at run time (build\bin\SingleFile_<arch>).
     # folder:   exe plus locale\zh-Hans\*.dll and matepath.exe beside it (build\bin\Folder_<arch>).
-    [ValidateSet('embedded', 'folder', 'both')]
+    [ValidateSet('embedded', 'folder', 'folder-zh', 'folder-en', 'both', 'all')]
     [string]$Layout = 'embedded',
     [switch]$NoZip
 )
@@ -60,7 +60,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $docZhName = ([string][char]0x8BF4 + [string][char]0x660E + '.md')
 
 function New-Package {
-    param([string]$Name, [string]$Exe, [switch]$FolderLayout)
+    param([string]$Name, [string]$Exe, [switch]$FolderLayout, [ValidateSet('both', 'zh', 'en')][string]$Locale = 'both')
 
     $dir = Join-Path $out $Name
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
@@ -72,19 +72,29 @@ function New-Package {
         # Everything the loader reads from disk, laid out as it expects.
         $binDir = Split-Path -Parent $Exe
         Copy-Item (Join-Path $binDir 'matepath.exe') $dir -Force
-        $localeDir = Join-Path $dir 'locale\zh-Hans'
-        New-Item -ItemType Directory -Path $localeDir -Force | Out-Null
-        Copy-Item (Join-Path $binDir 'locale\zh-Hans\Notepad5.dll') $localeDir -Force
-        Copy-Item (Join-Path $binDir 'locale\zh-Hans\matepath.dll') $localeDir -Force
+        if ($Locale -ne 'en') {
+            $localeDir = Join-Path $dir 'locale\zh-Hans'
+            New-Item -ItemType Directory -Path $localeDir -Force | Out-Null
+            Copy-Item (Join-Path $binDir 'locale\zh-Hans\Notepad5.dll') $localeDir -Force
+            Copy-Item (Join-Path $binDir 'locale\zh-Hans\matepath.dll') $localeDir -Force
+        }
     }
 
     foreach ($doc in @(@('README-zh.md', $docZhName), @('README-en.md', 'README.md'))) {
         $text = [System.IO.File]::ReadAllText((Join-Path $docs $doc[0]), $utf8).Replace('{VER}', $Version)
         if ($FolderLayout) {
             $note = if ($doc[1] -eq 'README.md') {
-                "> This is the folder package: ``locale\zh-Hans\Notepad5.dll``, ``locale\zh-Hans\matepath.dll`` and ``matepath.exe`` sit next to ``Notepad5.exe`` and are read from there. Nothing is unpacked to ``%LOCALAPPDATA%``. Move the whole folder, not just the exe.`n"
+                switch ($Locale) {
+                    'zh' { "> This is the **Chinese folder package**: ``locale\zh-Hans\Notepad5.dll``, ``locale\zh-Hans\matepath.dll`` and ``matepath.exe`` sit next to ``Notepad5.exe`` and are read from there. The UI opens in Simplified Chinese on any Windows (Settings > Language can still switch to English). Nothing is unpacked to ``%LOCALAPPDATA%``. Move the whole folder, not just the exe.`n" }
+                    'en' { "> This is the **English folder package**: it carries no ``locale`` folder, so the UI opens in English on any Windows (Settings > Language still offers Chinese, which then needs the DLL that this package does not ship). ``matepath.exe`` sits next to ``Notepad5.exe`` and nothing is unpacked to ``%LOCALAPPDATA%``. Move the whole folder, not just the exe.`n" }
+                    default { "> This is the folder package: ``locale\zh-Hans\Notepad5.dll``, ``locale\zh-Hans\matepath.dll`` and ``matepath.exe`` sit next to ``Notepad5.exe`` and are read from there. Nothing is unpacked to ``%LOCALAPPDATA%``. Move the whole folder, not just the exe.`n" }
+                }
             } else {
-                "> 本包是目录版：界面 DLL（``locale\zh-Hans\Notepad5.dll``、``locale\zh-Hans\matepath.dll``）和 ``matepath.exe`` 直接放在 ``Notepad5.exe`` 旁边、从程序目录读取，不会再释放到 ``%LOCALAPPDATA%``。搬家时请整个文件夹一起搬，不要只拿 exe。`n"
+                switch ($Locale) {
+                    'zh' { "> 本包是**中文目录版**：界面 DLL（``locale\zh-Hans\Notepad5.dll``、``locale\zh-Hans\matepath.dll``）和 ``matepath.exe`` 直接放在 ``Notepad5.exe`` 旁边、从程序目录读取；在任何语言的 Windows 上打开都是简体中文（设置 → 语言里仍可切到 English）。不会再释放到 ``%LOCALAPPDATA%``。搬家时请整个文件夹一起搬，不要只拿 exe。`n" }
+                    'en' { "> 本包是**英文目录版**：不带 ``locale`` 目录，在任何语言的 Windows 上打开都是英文（设置 → 语言里仍列出中文，但本包没有中文 DLL，选了也只会回落到英文）。``matepath.exe`` 与 ``Notepad5.exe`` 同目录，不会再释放到 ``%LOCALAPPDATA%``。搬家时请整个文件夹一起搬，不要只拿 exe。`n" }
+                    default { "> 本包是目录版：界面 DLL（``locale\zh-Hans\Notepad5.dll``、``locale\zh-Hans\matepath.dll``）和 ``matepath.exe`` 直接放在 ``Notepad5.exe`` 旁边、从程序目录读取，不会再释放到 ``%LOCALAPPDATA%``。搬家时请整个文件夹一起搬，不要只拿 exe。`n" }
+                }
             }
             $head = ($text -split "`n", 2)[0]
             $tail = ($text -split "`n", 2)[1]
@@ -125,7 +135,13 @@ function New-Package {
 function Pack-Arch {
     param([string]$ArchName, [string]$LayoutName)
 
-    $binFolder = if ($LayoutName -eq 'folder') { "Folder_$($ArchName -replace 'win64','x64' -replace 'win32','win32')" } else { "SingleFile_$($ArchName -replace 'win64','x64' -replace 'win32','win32')" }
+    $scriptArch = $ArchName -replace 'win64','x64' -replace 'win32','win32'
+    $binFolder = switch ($LayoutName) {
+        'folder' { "Folder_$scriptArch" }
+        'folder-zh' { "Folder_${scriptArch}_zh" }
+        'folder-en' { "Folder_${scriptArch}_en" }
+        default { "SingleFile_$scriptArch" }
+    }
     $exe = Join-Path $repo "build\bin\$binFolder\Notepad5.exe"
     foreach ($p in $exe, (Join-Path $repo 'License.txt'),
                     (Join-Path $docs 'README-en.md'), (Join-Path $docs 'README-zh.md')) {
@@ -140,17 +156,34 @@ function Pack-Arch {
     $exeTime = (Get-Item $exe).LastWriteTime
     if ($newestSrc -and $exeTime -lt $newestSrc.LastWriteTime) {
         $scriptArch = $ArchName -replace 'win64','x64' -replace 'win32','win32'
-        $hint = if ($LayoutName -eq 'folder') { "build\singlefile_build.ps1 $scriptArch -Layout folder" } else { "build\singlefile_build.ps1 $scriptArch" }
+        $hint = switch ($LayoutName) {
+            'folder' { "build\singlefile_build.ps1 $scriptArch -Layout folder" }
+            'folder-zh' { "build\singlefile_build.ps1 $scriptArch -Layout folder -UILanguage zh" }
+            'folder-en' { "build\singlefile_build.ps1 $scriptArch -Layout folder -UILanguage en" }
+            default { "build\singlefile_build.ps1 $scriptArch" }
+        }
         throw ("$exe is older ({0:yyyy-MM-dd HH:mm}) than {1} ({2:yyyy-MM-dd HH:mm}) - rebuild it: $hint" -f `
             $exeTime, $newestSrc.Name, $newestSrc.LastWriteTime)
     }
 
-    $suffix = if ($LayoutName -eq 'folder') { '-folder' } else { '' }
-    New-Package "Notepad5-$Version-$ArchName$suffix" $exe -FolderLayout:($LayoutName -eq 'folder')
+    $dirSuffix = switch ($LayoutName) {
+        'folder' { @('', 'folder') }
+        'folder-zh' { @('_zh', 'folder-zh') }
+        'folder-en' { @('_en', 'folder-en') }
+        default { @('', '') }
+    }
+    $folder = $LayoutName -like 'folder*'
+    $locale = switch ($LayoutName) { 'folder-zh' { 'zh' } 'folder-en' { 'en' } default { 'both' } }
+    $nameSuffix = if ($dirSuffix[1]) { "-$($dirSuffix[1])" } else { '' }
+    New-Package "Notepad5-$Version-$ArchName$nameSuffix" $exe -FolderLayout:$folder -Locale $locale
 }
 
 New-Item -ItemType Directory -Path $out -Force | Out-Null
-$layouts = if ($Layout -eq 'both') { @('embedded', 'folder') } else { @($Layout) }
+$layouts = switch ($Layout) {
+    'both' { @('embedded', 'folder') }
+    'all' { @('embedded', 'folder', 'folder-zh', 'folder-en') }
+    default { @($Layout) }
+}
 $archs = switch ($Arch) { 'win32' { @('win32') } 'all' { @('win64', 'win32') } default { @('win64') } }
 foreach ($l in $layouts) {
     foreach ($a in $archs) {

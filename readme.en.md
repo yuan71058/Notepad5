@@ -47,23 +47,34 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ## Download
 
-Each version ships in **two shapes** with identical features — pick either. **No suffix means the single-file build (recommended)**, whose only executable is `Notepad5.exe`; a `-folder` suffix means the folder build:
+Every package carries the same features; pick whichever packaging you prefer.
+
+**Single-file build (recommended)** — the only executable is `Notepad5.exe` with both languages inside, resources unpacked into the user profile on first run:
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.17.6392-win64.zip` | x64 | **single-file build (recommended)**, Chinese + English in one exe, resources unpacked into the user profile on first run |
-| `Notepad5-v26.17.6392-win32.zip` | x86 | **single-file build** for 32-bit Windows |
-| `Notepad5-v26.17.6392-win64-folder.zip` | x64 | **folder**, `locale\zh-Hans\` and `matepath.exe` sit beside the exe, nothing written to the user profile |
-| `Notepad5-v26.17.6392-win32-folder.zip` | x86 | **folder build** for 32-bit Windows |
+| `Notepad5-v26.17.6392-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.17.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
+
+**Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; three language flavours:
+
+| Package | Arch | UI language |
+| --- | :---: | --- |
+| `Notepad5-v26.17.6392-win64-folder.zip` | x64 | bilingual, follows the system |
+| `Notepad5-v26.17.6392-win32-folder.zip` | x86 | bilingual, follows the system |
+| `Notepad5-v26.17.6392-win64-folder-zh.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.17.6392-win32-folder-zh.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.17.6392-win64-folder-en.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.17.6392-win32-folder-en.zip` | x86 | **English**, same |
 
 Unzip anywhere and run `Notepad5.exe` — portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
 
-**Single-file build** (embedded): apart from the readme files the package holds nothing but the exe. English lives in the exe resources, the Chinese `Notepad5.dll` / `matepath.dll` ride along as RCDATA and are unpacked on first start into `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; matepath is embedded too, and the first *File → Browse* or the toolbar Browse button (Ctrl+M) unpacks it into `%LOCALAPPDATA%\Notepad5\<version>\`.
+**Single-file build**: apart from the readme files the package holds nothing but the exe. English lives in the exe resources, the Chinese `Notepad5.dll` / `matepath.dll` ride along as RCDATA and are unpacked on first start into `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; matepath is embedded too, and the first *File → Browse* or the toolbar Browse button (Ctrl+M) unpacks it into `%LOCALAPPDATA%\Notepad5\<version>\`.
 
-**Folder**: the package also carries `locale\zh-Hans\Notepad5.dll`, `locale\zh-Hans\matepath.dll` and `matepath.exe`, all read from the program folder; nothing is ever written to `%LOCALAPPDATA%\Notepad5\<version>\`. The catch: you cannot copy the exe alone, move the whole folder.
+**Folder build**: the package also carries `matepath.exe`, and the bilingual and Chinese flavours add `locale\zh-Hans\Notepad5.dll` and `locale\zh-Hans\matepath.dll`, all read from the program folder; nothing is ever written to `%LOCALAPPDATA%\Notepad5\<version>\`. The catch: you cannot copy the exe alone, move the whole folder. The Chinese and English flavours compile their default UI language into the exe (2052 / 1033), so they open in the labelled language on any Windows regardless of the system locale.
 
-Both shapes keep settings in `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (put a `Notepad5.ini` next to the exe for portable mode). The 32-bit build also runs on 64-bit Windows.
+Every package keeps settings in `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (put a `Notepad5.ini` next to the exe for portable mode). The 32-bit build also runs on 64-bit Windows.
 
 ### UI language
 
@@ -74,16 +85,16 @@ Switch inside the program: **Settings → Language** offers System Language / En
 ## Features
 
 ### Release shapes: single-file (embedded) / folder
-- Both packages come from the same sources and the same compiler flags; the only difference is two switches — `NP2_ENABLE_EMBED_LOCALE_DLL` (Chinese resource DLLs inside the exe) and `NP2_ENABLE_EMBED_MATEPATH` (`matepath.exe` inside the exe).
+- Every package comes from the same sources; the differences are three compile-time macros — `NP2_ENABLE_EMBED_LOCALE_DLL` (Chinese DLLs inside the exe), `NP2_ENABLE_EMBED_MATEPATH` (`matepath.exe` inside the exe) and `NP2_DEFAULT_UILANGUAGE` (the UI language used when the ini has no `UILanguage` key: 1024 follows the system, 2052 Chinese, 1033 English).
 - **Single-file build** (embedded): a package contains a single `Notepad5.exe`. The English menus, dialogs and string tables are compiled in, the Chinese set travels as an embedded DLL (resource id 202), so no `locale\<language>\Notepad5.dll` has to sit next to it.
 - On startup the Chinese DLLs are unpacked to `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\` (`Notepad5.dll` and matepath's `matepath.dll`) and loaded according to the language setting; `matepath.exe` is an embedded RCDATA resource that the first *File → Browse* or the toolbar Browse button (Ctrl+M) unpacks into the same version folder and starts. A new build unpacks into a new version folder, so a stale copy is never reused.
-- **Folder**: `locale\zh-Hans\Notepad5.dll`, `locale\zh-Hans\matepath.dll` and `matepath.exe` are shipped beside the exe and read from there; nothing is unpacked to `%LOCALAPPDATA%` at all, which suits read-only media or setups where you want to know exactly what files the program consists of.
+- **Folder**: `locale\zh-Hans\Notepad5.dll`, `locale\zh-Hans\matepath.dll` and `matepath.exe` are shipped beside the exe and read from there; nothing is unpacked to `%LOCALAPPDATA%` at all, which suits read-only media or setups where you want to know exactly what files the program consists of. It comes in three flavours: bilingual (follows the system), Chinese (default 2052) and English (default 1033, no Chinese DLL), the last two opening in the labelled language on any Windows.
 - Settings default to `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, so the program folder may be read-only; a `Notepad5.ini` next to the exe switches to portable mode.
 - Both shapes import system DLLs only (`kernel32/user32/gdi32/comctl32/comdlg32/advapi32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`) — no MinGW runtime DLLs.
 
 ### UI language
 - One exe carries both languages: Settings → Language offers System Language / English / 中文(简体), and the change asks whether to restart now.
-- The default follows the Windows UI language; the choice is stored as `UILanguage` in the ini (1033 = English, 2052 = Simplified Chinese, 1024 or no key = follow the system).
+- The default follows the Windows UI language; the choice is stored as `UILanguage` in the ini (1033 = English, 2052 = Simplified Chinese, 1024 = follow the system). The Chinese and English packages compile that default in, so a missing key still means the package language.
 - Chinese comes from `locale\zh-Hans\Notepad5.dll` (embedded then unpacked in the embedded package, shipped in the folder package), English from the exe's own resources.
 
 ### Multi-tab editing
@@ -151,21 +162,26 @@ Switch inside the program: **Settings → Language** offers System Language / En
 Requires MinGW-w64 (GCC 15 or newer) inside an MSYS2 environment.
 
 ```powershell
-# embedded (default -Layout embedded): one dual-language exe per architecture
+# single-file build (default -Layout embedded): one dual-language exe per architecture
 # output in build\bin\SingleFile_x64 / SingleFile_win32
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32
 
-# folder: exe + locale\zh-Hans\*.dll + matepath.exe
+# folder build (bilingual): exe + locale\zh-Hans\*.dll + matepath.exe
 # output in build\bin\Folder_x64 / Folder_win32
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layout folder
 
-# packages: -Layout embedded|folder|both, output in build\release
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout both
+# folder build, Chinese / English: -UILanguage zh|en bakes the default UI language in
+# output in build\bin\Folder_x64_zh and Folder_x64_en (win32 likewise)
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage zh
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
+
+# packages: -Layout embedded|folder|folder-zh|folder-en|both|all, output in build\release
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout all
 ```
 
-The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout compiles its own set of C++ objects per architecture (the embed switches differ, so objects cannot be shared) and links once, the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`; the embedded layout then links them together with `matepath.exe` as RCDATA, so each architecture links exactly once, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0`. Both layouts need `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.
+The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.
 
 <details>
 <summary>Build traps worth knowing</summary>
