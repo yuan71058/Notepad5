@@ -1041,7 +1041,10 @@ static inline void NP2RestoreWind(HWND hwnd) noexcept {
 static bool TabsSaveAll() noexcept;
 
 static inline void ExitApplication(HWND hwnd) {
-	if (TabsSaveAll() && FileSave(FileSaveFlag_Ask)) {
+	// TabsSaveAll() already prompts to save every modified tab, including the
+	// active one. Calling FileSave(FileSaveFlag_Ask) again here makes the
+	// active document prompt twice (e.g. answering No leaves it modified).
+	if (TabsSaveAll()) {
 		DestroyWindow(hwnd);
 	}
 }
