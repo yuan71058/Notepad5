@@ -1764,6 +1764,8 @@ static void TabSaveState() noexcept {
 // make the active tab the live editor state
 static void TabLoadState() noexcept {
 	const EditorTabState &t = s_tab[s_iTabActive];
+	// scheme the view currently has its style table built for
+	const PEDITLEXER pLexShown = pLexCurrent;
 	fvCurFile = t.fv;
 	lstrcpy(szCurFile, t.szFile);
 	if (t.pLex != nullptr) {
@@ -1779,6 +1781,14 @@ static void TabLoadState() noexcept {
 	SetDlgItemText(hwndMain, IDC_FILENAME, szCurFile);
 	SciCall_SetEOLMode(iCurrentEOLMode);
 	SciCall_SetReadOnly(bReadOnlyMode);
+	// Every document keeps its own lexer, but the view only holds the style
+	// table of the lexer applied last.  A tab therefore has to rebuild that
+	// table when it was not the one on screen, otherwise switching back from a
+	// tab with a different scheme (a plain text tab clears every style) leaves
+	// the text unhighlighted.  Tabs sharing one scheme skip the rebuild.
+	if (pLexCurrent != nullptr && (pLexCurrent != pLexShown || SciCall_GetLexer() != pLexCurrent->iLexer)) {
+		Style_SetLexer(pLexCurrent, TRUE);
+	}
 	Style_LoadTabSettings(pLexCurrent);
 	fvCurFile.Apply();
 	// keep the global wrap flag in step with the tab, MsgSize() re-applies it

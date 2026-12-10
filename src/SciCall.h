@@ -1500,6 +1500,10 @@ inline void SciCall_SetLexer(int lexer) noexcept { //! removed in Scintilla 5
 	SciCall(SCI_SETLEXER, lexer, 0);
 }
 
+inline int SciCall_GetLexer() noexcept { //! removed in Scintilla 5
+	return static_cast<int>(SciCall(SCI_GETLEXER, 0, 0));
+}
+
 inline void SciCall_ColouriseAll() noexcept {
 	SciCall(SCI_COLOURISE, 0, -1);
 }
