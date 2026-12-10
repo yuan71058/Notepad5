@@ -1,20 +1,28 @@
 <#
 .SYNOPSIS
-    Build the single-file Notepad5 release packages in build\release.
+    Build the Notepad5 release packages in build\release.
 
 .DESCRIPTION
-    v26.16 onwards every package holds one self-contained Notepad5.exe that carries
-    both Chinese and English: English resources are compiled into the exe, the
-    Chinese satellite DLLs (Notepad5.dll, matepath.dll) and matepath.exe are
-    embedded as RCDATA and unpacked on first use.
+    v26.16 onwards every package holds both Chinese and English. Two layouts are
+    supported, and both can be produced in one run:
 
-    Produces one zip per architecture:
-      Notepad5-<ver>-win64
-      Notepad5-<ver>-win32
+      embedded - one self-contained Notepad5.exe; English resources compiled in,
+                 the Chinese satellite DLLs (Notepad5.dll, matepath.dll) and
+                 matepath.exe embedded as RCDATA and unpacked into
+                 %LOCALAPPDATA%\Notepad5\<version>\ on first use.
+      folder   - Notepad5.exe plus matepath.exe and locale\zh-Hans\{Notepad5.dll,
+                 matepath.dll} beside it, read from the program folder; nothing is
+                 unpacked at all.
+
+    Produces one zip per architecture and layout:
+      Notepad5-<ver>-win64             Notepad5-<ver>-win64-folder
+      Notepad5-<ver>-win32             Notepad5-<ver>-win32-folder
 
     -Arch win64 (default) packs build\bin\SingleFile_x64, win32 packs
-    build\bin\SingleFile_win32, all packs both. Run build\singlefile_build.ps1
-    for each architecture first.
+    build\bin\SingleFile_win32, all packs both. -Layout folder takes
+    build\bin\Folder_<arch> instead, both produces both layouts. Run
+    build\singlefile_build.ps1 (with the matching -Layout) for each architecture
+    first.
 
     Doc texts live in build\mingw\pack_docs\README-en.md and README-zh.md as UTF-8,
     because Windows PowerShell 5.1 parses .ps1 files as ANSI and would mangle
@@ -23,12 +31,17 @@
 .EXAMPLE
     .\pack_release.ps1
     .\pack_release.ps1 -Arch all
+    .\pack_release.ps1 -Arch all -Layout both
     .\pack_release.ps1 -NoZip
 #>
 param(
     [string]$Version = 'v26.16.6392',
     [ValidateSet('win64', 'win32', 'all')]
     [string]$Arch = 'win64',
+    # embedded: one exe, resources unpacked at run time (build\bin\SingleFile_<arch>).
+    # folder:   exe plus locale\zh-Hans\*.dll and matepath.exe beside it (build\bin\Folder_<arch>).
+    [ValidateSet('embedded', 'folder', 'both')]
+    [string]$Layout = 'embedded',
     [switch]$NoZip
 )
 
@@ -47,22 +60,42 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $docZhName = ([string][char]0x8BF4 + [string][char]0x660E + '.md')
 
 function New-Package {
-    param([string]$Name, [string]$Exe)
+    param([string]$Name, [string]$Exe, [switch]$FolderLayout)
 
     $dir = Join-Path $out $Name
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    # One exe, both languages, matepath inside: no companion files at all.
     Copy-Item $Exe (Join-Path $dir 'Notepad5.exe') -Force
     Copy-Item (Join-Path $repo 'License.txt') $dir -Force
 
+    if ($FolderLayout) {
+        # Everything the loader reads from disk, laid out as it expects.
+        $binDir = Split-Path -Parent $Exe
+        Copy-Item (Join-Path $binDir 'matepath.exe') $dir -Force
+        $localeDir = Join-Path $dir 'locale\zh-Hans'
+        New-Item -ItemType Directory -Path $localeDir -Force | Out-Null
+        Copy-Item (Join-Path $binDir 'locale\zh-Hans\Notepad5.dll') $localeDir -Force
+        Copy-Item (Join-Path $binDir 'locale\zh-Hans\matepath.dll') $localeDir -Force
+    }
+
     foreach ($doc in @(@('README-zh.md', $docZhName), @('README-en.md', 'README.md'))) {
         $text = [System.IO.File]::ReadAllText((Join-Path $docs $doc[0]), $utf8).Replace('{VER}', $Version)
+        if ($FolderLayout) {
+            $note = if ($doc[1] -eq 'README.md') {
+                "> This is the folder package: ``locale\zh-Hans\Notepad5.dll``, ``locale\zh-Hans\matepath.dll`` and ``matepath.exe`` sit next to ``Notepad5.exe`` and are read from there. Nothing is unpacked to ``%LOCALAPPDATA%``. Move the whole folder, not just the exe.`n"
+            } else {
+                "> 本包是目录版：界面 DLL（``locale\zh-Hans\Notepad5.dll``、``locale\zh-Hans\matepath.dll``）和 ``matepath.exe`` 直接放在 ``Notepad5.exe`` 旁边、从程序目录读取，不会再释放到 ``%LOCALAPPDATA%``。搬家时请整个文件夹一起搬，不要只拿 exe。`n"
+            }
+            $head = ($text -split "`n", 2)[0]
+            $tail = ($text -split "`n", 2)[1]
+            $text = $head + "`n`n" + $note + $tail
+        }
         [System.IO.File]::WriteAllText((Join-Path $dir $doc[1]), $text, $utf8)
     }
 
-    # A copy of the exe run from this folder writes Notepad5.ini here; it must never ship.
-    Get-ChildItem $dir -Filter 'Notepad5.ini' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    # A copy of the exe run from this folder writes Notepad5.ini / matepath.ini here;
+    # they must never ship.
+    Get-ChildItem $dir -Recurse -File -Include 'Notepad5.ini', 'matepath.ini' -ErrorAction SilentlyContinue | Remove-Item -Force
 
     # manifest over everything except itself
     $lines = Get-ChildItem $dir -Recurse -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object FullName | ForEach-Object {
@@ -75,34 +108,39 @@ function New-Package {
         if (-not (Test-Path $sevenZip)) { throw "7-Zip not found: $sevenZip" }
         $zip = Join-Path $out "$Name.zip"
         if (Test-Path $zip) { Remove-Item $zip -Force }
-        Get-ChildItem $dir -Filter 'Notepad5.ini' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+        Get-ChildItem $dir -Recurse -File -Include 'Notepad5.ini', 'matepath.ini' -ErrorAction SilentlyContinue | Remove-Item -Force
         # Zip stores each entry's mtime, so doc files rewritten on every run would
         # change the archive hash even when nothing else did. Pin them.
-        Get-ChildItem $dir -File | ForEach-Object { $_.LastWriteTime = $packStamp }
+        Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.LastWriteTime = $packStamp }
+        Get-ChildItem $dir -Recurse -Directory | ForEach-Object { $_.LastWriteTime = $packStamp }
         Push-Location $dir
         # -mcu=on keeps the Chinese doc name as UTF-8 inside the zip; a settings
         # file left behind by a test run must never be archived.
-        try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 -mcu=on -mtc=off -mta=off -x'!Notepad5.ini' $zip * | Out-Null } finally { Pop-Location }
+        try { & $sevenZip a -tzip -mx=9 -bso0 -bsp0 -mcu=on -mtc=off -mta=off -x'!Notepad5.ini' -x'!matepath.ini' $zip * | Out-Null } finally { Pop-Location }
     }
     $zipSize = if (Test-Path (Join-Path $out "$Name.zip")) { (Get-Item (Join-Path $out "$Name.zip")).Length } else { 0 }
     "  {0,-40} files={1,-4} zip={2}" -f $Name, (Get-ChildItem $dir -Recurse -File).Count, $zipSize
 }
 
 function Pack-Arch {
-    param([string]$ArchName, [string]$BinFolder)
+    param([string]$ArchName, [string]$LayoutName)
 
-    $exe = Join-Path $repo "build\bin\$BinFolder\Notepad5.exe"
+    $binFolder = if ($LayoutName -eq 'folder') { "Folder_$($ArchName -replace 'win64','x64' -replace 'win32','win32')" } else { "SingleFile_$($ArchName -replace 'win64','x64' -replace 'win32','win32')" }
+    $exe = Join-Path $repo "build\bin\$binFolder\Notepad5.exe"
     foreach ($p in $exe, (Join-Path $repo 'License.txt'),
                     (Join-Path $docs 'README-en.md'), (Join-Path $docs 'README-zh.md')) {
         if (-not (Test-Path $p)) { throw "missing pack input: $p" }
     }
 
-    New-Package "Notepad5-$Version-$ArchName" $exe
+    $suffix = if ($LayoutName -eq 'folder') { '-folder' } else { '' }
+    New-Package "Notepad5-$Version-$ArchName$suffix" $exe -FolderLayout:($LayoutName -eq 'folder')
 }
 
 New-Item -ItemType Directory -Path $out -Force | Out-Null
-switch ($Arch) {
-    'win32' { Pack-Arch 'win32' 'SingleFile_win32' }
-    'all'   { Pack-Arch 'win64' 'SingleFile_x64'; Pack-Arch 'win32' 'SingleFile_win32' }
-    default { Pack-Arch 'win64' 'SingleFile_x64' }
+$layouts = if ($Layout -eq 'both') { @('embedded', 'folder') } else { @($Layout) }
+$archs = switch ($Arch) { 'win32' { @('win32') } 'all' { @('win64', 'win32') } default { @('win64') } }
+foreach ($l in $layouts) {
+    foreach ($a in $archs) {
+        Pack-Arch $a $l
+    }
 }

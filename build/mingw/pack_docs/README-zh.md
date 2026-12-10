@@ -2,17 +2,18 @@
 
 Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带暗色主题与编码探测增强）。
 
-本版是**单文件、双语言**发布：一个 `Notepad5.exe` 就是全部程序。英文资源直接编在 exe 里，中文资源（界面 DLL 与 matepath 的界面 DLL）也编在同一个 exe 里、首次启动时释放到用户目录；`matepath.exe` 同样内嵌。不需要 `locale` 目录，也没有单独的 `matepath.exe`。
+本版有**两种发布形态，功能完全一致**：集成版是一个 `Notepad5.exe`（英文资源直接编在里面，中文资源与 `matepath.exe` 内嵌，首次运行释放到用户目录）；目录版把中文 DLL 与 `matepath.exe` 放在 exe 旁边、直接从程序目录读取，运行期不写用户目录。
 
 ## 本包内容
 
 | 文件 | 说明 |
 | --- | --- |
-| `Notepad5.exe` | 主程序，单文件，中英文界面都在里面 |
+| `Notepad5.exe` | 主程序，中英文界面都在里面 |
 | `License.txt` | 许可证 |
 | `说明.md` | 中文说明（本文件） |
 | `README.md` | 英文说明 |
 | `SHA256SUMS.txt` | 本包所有文件的校验值 |
+| `matepath.exe`、`locale\zh-Hans\*.dll` | 仅目录版有；集成版把这三者编在 exe 里 |
 
 ## 使用
 
@@ -25,7 +26,7 @@ Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带
 
 ## 运行时释放的文件
 
-首次启动会把内嵌的中文资源写到：
+集成版首次启动会把内嵌的中文资源写到：
 
 ```
 %LOCALAPPDATA%\Notepad5\{VER}\locale\zh-Hans\Notepad5.dll
@@ -38,10 +39,14 @@ Notepad5 是一个 Windows 文本编辑器（基于 zufuliu/notepad4 r6392，带
 %LOCALAPPDATA%\Notepad5\{VER}\matepath.exe
 ```
 
-matepath 自己的 `matepath.ini` 也在这个目录。目录名带版本号，升级后写到新目录，不会捡到旧副本；已有同尺寸文件则直接复用。删掉整个 `%LOCALAPPDATA%\Notepad5\{VER}` 目录没有副作用，下次启动会重新释放。想换成自己的浏览器，可在 `Notepad5.ini` 的 `[Settings2]` 里写 `filebrowser.exe=<路径>`，优先级高于内置的 matepath。
+matepath 自己的 `matepath.ini` 也在这个目录。目录名带版本号，升级后写到新目录，不会捡到旧副本；已有同尺寸文件则直接复用。删掉整个 `%LOCALAPPDATA%\Notepad5\{VER}` 目录没有副作用，下次启动会重新释放。
+
+**目录版没有这一节**：中文 DLL 与 `matepath.exe` 就在 exe 旁边，程序直接读取，`%LOCALAPPDATA%\Notepad5\{VER}` 不会被创建；但 exe 与这些文件必须放在同一个文件夹里，只拷 exe 会变成英文界面、也找不到 matepath。
+
+想换成自己的浏览器，可在 `Notepad5.ini` 的 `[Settings2]` 里写 `filebrowser.exe=<路径>`，优先级高于内置的 matepath。
 
 ## 相对上游的改动
-- 单文件发布：英文资源编进 exe，中文资源（`Notepad5.dll`、`matepath.dll`）以 RCDATA 内嵌并在启动时释放，`matepath.exe` 同样内嵌；发布包只剩一个 exe。
+- 两种发布形态：集成版把英文资源编进 exe、中文资源（`Notepad5.dll`、`matepath.dll`）与 `matepath.exe` 以 RCDATA 内嵌并在启动时释放，发布包只剩一个 exe；目录版把这三者放在 exe 旁边就地读取。
 - 双语言单包：设置 → 语言 可在系统语言 / English / 中文(简体) 之间切换，切换后重启生效。
 - 配置默认写到 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`；exe 同级存在 `Notepad5.ini` 时按便携模式优先使用。
 - 修复短行小文件（64 字节以内）打开后换行丢失、整段挤成一行的问题（Scintilla 逐字节行尾扫描失效）。

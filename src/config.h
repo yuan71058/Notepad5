@@ -25,11 +25,19 @@
 
 //! Embed matepath.exe into Notepad5.exe and unpack it on first use.
 // The bundled file browser then needs no matepath.exe next to Notepad5.exe.
+// Overridable from the build: the folder build passes 0 and ships matepath.exe
+// beside the exe instead.
+#ifndef NP2_ENABLE_EMBED_MATEPATH
 #define NP2_ENABLE_EMBED_MATEPATH				1
+#endif
 
 //! Embed the localized resource DLLs (locale\zh-Hans\Notepad5.dll and matepath.dll)
 // into Notepad5.exe and unpack them on startup to %LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\.
+// Overridable from the build: the folder build passes 0 and reads them from
+// locale\<lang>\ next to the exe.
+#ifndef NP2_ENABLE_EMBED_LOCALE_DLL
 #define NP2_ENABLE_EMBED_LOCALE_DLL				1
+#endif
 //! Folder name of the only embedded localization: Simplified Chinese.
 #define NP2_EMBEDDED_LOCALE_FOLDER				L"zh-Hans"
 //! Enable test localization dialog layout with default UI font for target locale.

@@ -2,17 +2,18 @@
 
 Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme and improved encoding detection.
 
-This release is **one file, two languages**: `Notepad5.exe` is the whole program. English resources are compiled into the exe; the Chinese ones (its UI DLL and matepath's UI DLL) travel inside the same exe and are unpacked to the user profile on first start; `matepath.exe` is embedded too. There is no `locale` folder and no separate `matepath.exe`.
+This version ships in **two shapes with identical features**: the *embedded* package is a single `Notepad5.exe` (English resources compiled in, Chinese resources and `matepath.exe` embedded and unpacked into the user profile on first run); the *folder* package keeps the Chinese DLLs and `matepath.exe` beside the exe, reading them from the program folder and writing nothing to the user profile.
 
 ## Contents
 
 | File | Purpose |
 | --- | --- |
-| `Notepad5.exe` | main program, single file, Chinese + English UI inside |
+| `Notepad5.exe` | main program, Chinese + English UI inside |
 | `License.txt` | licence |
 | `说明.md` | Chinese readme |
 | `README.md` | this file |
 | `SHA256SUMS.txt` | checksums of every file in this package |
+| `matepath.exe`, `locale\zh-Hans\*.dll` | folder package only; the embedded package has these three inside the exe |
 
 ## Usage
 
@@ -25,7 +26,7 @@ This release is **one file, two languages**: `Notepad5.exe` is the whole program
 
 ## Files written at run time
 
-The first start unpacks the embedded Chinese resources to
+In the **embedded** package the first start unpacks the embedded Chinese resources to
 
 ```
 %LOCALAPPDATA%\Notepad5\{VER}\locale\zh-Hans\Notepad5.dll
@@ -38,10 +39,14 @@ The first *File > Browse* (Ctrl+M) or *Tools > Use matepath to Open Folder* also
 %LOCALAPPDATA%\Notepad5\{VER}\matepath.exe
 ```
 
-matepath's own `matepath.ini` lands there as well. The folder is named after the version, so a new build unpacks a new copy and never picks up a stale one; an existing file of the same size is reused. Deleting `%LOCALAPPDATA%\Notepad5\{VER}` is harmless - it is recreated on the next start. To use your own browser instead, set `filebrowser.exe=<path>` in the `[Settings2]` section of `Notepad5.ini`; it takes precedence over the embedded matepath.
+matepath's own `matepath.ini` lands there as well. The folder is named after the version, so a new build unpacks a new copy and never picks up a stale one; an existing file of the same size is reused. Deleting `%LOCALAPPDATA%\Notepad5\{VER}` is harmless - it is recreated on the next start.
+
+The **folder** package has none of this: the Chinese DLLs and `matepath.exe` live beside the exe and are read from there, `%LOCALAPPDATA%\Notepad5\{VER}` is never created. Keep the exe together with those files - carrying the exe away alone falls back to the English UI and loses matepath.
+
+To use your own browser instead, set `filebrowser.exe=<path>` in the `[Settings2]` section of `Notepad5.ini`; it takes precedence over the bundled matepath.
 
 ## Changes over upstream
-- Single-file release: English resources are compiled into the exe, the Chinese ones (`Notepad5.dll`, `matepath.dll`) are embedded as RCDATA and unpacked at startup, and `matepath.exe` is embedded as well; each package holds a single exe.
+- Two release shapes: the embedded package compiles the English resources into the exe and embeds the Chinese ones (`Notepad5.dll`, `matepath.dll`) plus `matepath.exe` as RCDATA, unpacking them at startup, so the package holds a single exe; the folder package ships those three beside the exe and reads them in place.
 - Two languages in one package: Settings > Language switches between System Language / English / 中文(简体); the change applies after a restart.
 - Settings go to `%LOCALAPPDATA%\Notepad5\Notepad5.ini` by default; a `Notepad5.ini` next to the exe switches to portable mode.
 - Fixed line breaks being lost in small files with short lines (under 64 bytes): the whole text collapsed onto one line because the Scintilla byte-scan missed CR/LF.

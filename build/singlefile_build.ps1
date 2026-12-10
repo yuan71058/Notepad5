@@ -1,22 +1,37 @@
-# Build the single-file Notepad5.exe for one architecture, Chinese + English in one exe.
+# Build Notepad5.exe for one architecture, Chinese + English in one exe.
 #
-#   .\singlefile_build.ps1 x64
-#   .\singlefile_build.ps1 win32
+#   .\singlefile_build.ps1 x64                       # embedded in build\bin\SingleFile_x64\
+#   .\singlefile_build.ps1 win32                     # embedded in build\bin\SingleFile_win32\
+#   .\singlefile_build.ps1 x64   -Layout folder      # folder   in build\bin\Folder_x64\
+#   .\singlefile_build.ps1 win32 -Layout folder      # folder   in build\bin\Folder_win32\
 #
-# Products in build\bin\SingleFile_<arch>\ :
+# Products in build\bin\SingleFile_<arch>\ (embedded):
 #   Notepad5.exe        both UI languages, matepath.exe embedded
 #   Notepad5.dll        the Chinese resource DLL that gets embedded (locale\zh-Hans)
 #   matepath.dll        matepath's Chinese resource DLL that gets embedded
 #   matepath.exe        the English-base file browser that gets embedded
 #
-# English lives in the exe's own resources; Chinese is a satellite DLL carried as
-# RCDATA (202 Notepad5.dll, 203 matepath.dll) and unpacked at startup to
-# %LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\ .
+# Products in build\bin\Folder_<arch>\ (folder):
+#   Notepad5.exe        both UI languages, no embedded payload
+#   matepath.exe        the file browser, started from here
+#   locale\zh-Hans\{Notepad5.dll, matepath.dll}  Chinese resources, read from here
+#
+# English lives in the exe's own resources; Chinese is a satellite DLL. Embedded:
+# carried as RCDATA (202 Notepad5.dll, 203 matepath.dll) and unpacked at startup to
+# %LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\ . Folder: read from disk, with
+# NP2_ENABLE_EMBED_MATEPATH / NP2_ENABLE_EMBED_LOCALE_DLL compiled out.
 
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('x64', 'win32')]
-    [string]$Arch
+    [string]$Arch,
+
+    # embedded: one self-contained exe, Chinese resources and matepath unpacked
+    #           to %LOCALAPPDATA%\Notepad5\<version>\ on first use (default).
+    # folder:   the classic layout; locale\zh-Hans\*.dll and matepath.exe sit next
+    #           to Notepad5.exe and are loaded from there, nothing is unpacked.
+    [ValidateSet('embedded', 'folder')]
+    [string]$Layout = 'embedded'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,6 +61,10 @@ if ($isX64) {
 
 $defs = @('-D_WINDOWS', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-DSTRICT_TYPED_ITEMIDS',
           '-DUNICODE', '-D_UNICODE', '-DBOOST_REGEX_STANDALONE', '-DNO_CXX11_REGEX', '-DNDEBUG') + $archDefs
+if ($Layout -eq 'folder') {
+    # Resources and the file browser stay on disk next to the exe.
+    $defs += @('-DNP2_ENABLE_EMBED_MATEPATH=0', '-DNP2_ENABLE_EMBED_LOCALE_DLL=0')
+}
 $cxxf = @('-std=gnu++20', '-municode', '-Wall', '-Wextra', '-Wshadow', '-Wimplicit-fallthrough',
           '-Wformat=2', '-Wundef', '-O2', '-ffast-math', '-fno-rtti', '-fomit-frame-pointer', '-flto') + $archFlags
 $rcf  = @('-c', '65001', '-O', 'coff', '-DRC_INVOKED', '-DUNICODE', '-D_UNICODE', '-DNDEBUG') + $rcArchDefs
@@ -57,7 +76,7 @@ $libs = @('-lkernel32', '-luser32', '-lgdi32', '-lcomctl32', '-lcomdlg32', '-lad
 
 if (-not (Test-Path $scintillaLib)) { throw "missing $scintillaLib - build scintilla first" }
 
-$outDir = "build\bin\SingleFile_$Arch"
+$outDir = if ($Layout -eq 'folder') { "build\bin\Folder_$Arch" } else { "build\bin\SingleFile_$Arch" }
 $objDir = "$outDir\obj"
 $rspDir = "$outDir\rsp"
 Remove-Item $outDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -146,11 +165,25 @@ $lines = @('#include <winresrc.h>',
 if ($LASTEXITCODE -ne 0) { throw "windres failed on $embedRc" }
 
 $exe = "$outAbs\Notepad5.exe"
-$linkArgs = @($npObj) + @("$outAbs\notepad_en.res", $embedRes) +
+$linkInputs = @($npObj) + @("$outAbs\notepad_en.res")
+if ($Layout -eq 'embedded') {
+    $linkInputs += $embedRes
+}
+$linkArgs = $linkInputs +
             @('-L', (Split-Path -Parent (Resolve-Path $scintillaLib))) +
             @('-lscintilla') + $libs + $ldf + @('-o', $exe)
 $log = & $gxx @linkArgs 2>&1
 if ($LASTEXITCODE -ne 0) { throw "link Notepad5.exe failed`n$log" }
 "Notepad5.exe: {0:N0} bytes" -f (Get-Item $exe).Length
+
+if ($Layout -eq 'folder') {
+    # Lay the runtime files out the way the loader expects them: locale\<lang>\
+    # next to the exe, matepath.exe beside it.
+    $localeDir = Join-Path $outAbs 'locale\zh-Hans'
+    New-Item -ItemType Directory -Path $localeDir -Force | Out-Null
+    Copy-Item "$outAbs\Notepad5.dll" $localeDir -Force
+    Copy-Item "$outAbs\matepath.dll" $localeDir -Force
+    "folder layout: locale\zh-Hans\Notepad5.dll, locale\zh-Hans\matepath.dll, matepath.exe"
+}
 
 "done: $outDir"

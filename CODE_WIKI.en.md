@@ -10,16 +10,16 @@ Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the rele
 | --- | --- |
 | Product | Notepad5 (`Notepad5.exe`, window class `Notepad5`) |
 | Upstream | zufuliu/notepad4 r6392, BSD-3-Clause |
-| Role | Lightweight Windows text / code editor, portable, one-file distribution |
+| Role | Lightweight Windows text / code editor, portable |
 | Engine | Embedded Scintilla (editor, lexers, Direct2D / GDI back ends) |
 | UI | Raw Win32 + Common Controls, owner-drawn menus, dark mode, per-monitor DPI |
 | Language | C++20; Scintilla is C/C++; helper scripts in Python / PowerShell |
-| Main project | `build/VisualStudio/Notepad4.vcxproj` (MSVC); `build/singlefile_build.ps1` (MinGW single file) |
-| Release shape | one exe, two zips (win64 / win32), five files per package |
+| Main project | `build/VisualStudio/Notepad4.vcxproj` (MSVC); `build/singlefile_build.ps1` (MinGW) |
+| Release shape | two packages per architecture: *embedded* (one exe, five files) and *folder* (exe + `locale\zh-Hans\` + `matepath.exe`, eight files) — four zips in total |
 | Version | `src/VersionRev.h`: MINOR 26 / BUILD 16 / REV 6392 |
 | Platforms | Windows Vista to 11, Server 2008 to 2025; Win32 and x64 only in this fork |
 
-Four things differ from upstream: the single-file package, the in-app UI language switch, settings and resources living under `%LOCALAPPDATA%`, and help links pointing at this repository.
+Five things differ from upstream: the two release shapes (embedded / folder), the in-app UI language switch, settings and resources living under `%LOCALAPPDATA%`, help links pointing at this repository, and matepath following the editor's theme.
 
 ## 2. Directory map
 
@@ -28,7 +28,7 @@ Four things differ from upstream: the single-file package, the in-app UI languag
 | `src/` | Application: window, editor wrapper, styles, encoding, completion, dialogs, helpers |
 | `src/EditLexers/` | One `stl*.cpp` per language, each defining `EDITLEXER` tables |
 | `scintilla/` | Embedded Scintilla: `src/` core, `lexers/`, `lexlib/`, `win32/` platform layer |
-| `matepath/` | File browser, standalone Win32 project, embedded as RCDATA in this fork |
+| `matepath/` | File browser, standalone Win32 project; embedded as RCDATA in the embedded package, shipped beside the exe in the folder one |
 | `locale/` | Per-language resource projects; only `zh-Hans` is built here |
 | `res/` | Icons, toolbar bitmaps, manifests |
 | `build/` | `singlefile_build.ps1`, `mingw/pack_release.ps1`, VS projects, `BuildAll.py` |
@@ -64,6 +64,21 @@ The IDs are defined in `src/resource.h:7-9`.
 - matepath is not started with the editor: `TryBrowseFile()` (`src/Edit.cpp:6774`) calls `ExtractEmbeddedMatepath()` (`src/Edit.cpp:6759`) to unpack payload 201 into the version directory and then `ShellExecuteEx`. matepath keeps its own `matepath.ini` in that same directory.
 
 So the only files outside the exe are two Chinese DLLs plus an on-demand `matepath.exe`; deleting them simply makes the next run recreate them.
+
+### 3.3 The folder layout
+
+The same sources build a second shape: compile `NP2_ENABLE_EMBED_LOCALE_DLL` and `NP2_ENABLE_EMBED_MATEPATH` both to 0 (`build\singlefile_build.ps1 -Layout folder`).
+
+| | Embedded | Folder |
+| --- | --- | --- |
+| RCDATA payloads 201 / 202 / 203 | present | absent |
+| `ExtractEmbeddedLocaleDLLs()` / `ExtractEmbeddedMatepath()` | compiled in, run at startup | inside `#if`, not compiled at all |
+| Chinese DLLs come from | `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\` | `locale\zh-Hans\` next to the exe (the loader's first-choice path) |
+| matepath comes from | the unpacked copy in the version directory | `matepath.exe` next to the exe |
+| Files per package | 5 | 8 (`matepath.exe` plus the two DLLs) |
+| Writes to the user profile | creates the version directory, three files | only `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (settings) |
+
+The folder build has to be moved as a whole; carrying the exe away alone drops the UI back to English and loses matepath. In that layout matepath writes its ini beside its exe (its portable rule: any location outside `C:\Program Files` counts as portable), and the pack script strips such leftovers recursively.
 
 ## 4. Layers
 
@@ -216,22 +231,40 @@ So three things hold at once: the browser matches the editor when launched from 
 
 Open `build/VisualStudio/Notepad4.sln`, pick Debug or Release for Win32 / x64, build. Output lands in `build/VisualStudio/<Platform>/<Configuration>/`.
 
-### 7.2 MinGW single file (this fork's release route)
+### 7.2 MinGW builds (this fork's release route, two shapes)
 
 ```powershell
-build\singlefile_build.ps1 x64     # build\bin\SingleFile_x64\
-build\singlefile_build.ps1 win32   # build\bin\SingleFile_win32\
+build\singlefile_build.ps1 x64                    # embedded: build\bin\SingleFile_x64\
+build\singlefile_build.ps1 win32                  # embedded: build\bin\SingleFile_win32\
+build\singlefile_build.ps1 x64   -Layout folder   # folder:   build\bin\Folder_x64\
+build\singlefile_build.ps1 win32 -Layout folder   # folder:   build\bin\Folder_win32\
 ```
 
-Each run produces four artefacts: `Notepad5.exe` (the product), `Notepad5.dll` and `matepath.dll` (Chinese resources waiting to be embedded) and `matepath.exe` (the browser waiting to be embedded). The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mingw32\bin` must be on `PATH` or the compiler exits silently.
+Both shapes reuse the same C++ objects; the difference is two embed switches in `src/config.h`, each wrapped in `#ifndef` so the build can override them with `-D`:
+
+| Switch | Default | Meaning |
+| --- | :---: | --- |
+| `NP2_ENABLE_EMBED_LOCALE_DLL` | 1 | Embed `Notepad5.dll` / `matepath.dll` as RCDATA 202 / 203 and unpack them with `ExtractEmbeddedLocaleDLLs()` into `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; 0 reads `locale\<lang>\` next to the exe instead |
+| `NP2_ENABLE_EMBED_MATEPATH` | 1 | Embed `matepath.exe` as RCDATA 201, unpacked on demand by `TryBrowseFile()`; 0 uses the `matepath.exe` beside the exe |
+
+`-Layout folder` appends `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0`, links without the payload resources, and lays out `locale\zh-Hans\{Notepad5.dll, matepath.dll}` plus `matepath.exe` in the output folder.
+
+Artefacts per architecture:
+
+- Embedded: `Notepad5.exe` (the product), `Notepad5.dll` and `matepath.dll` (Chinese resources waiting to be embedded) and `matepath.exe` (the browser waiting to be embedded).
+- Folder: `Notepad5.exe` (about 1.1 MB smaller), `matepath.exe`, `locale\zh-Hans\{Notepad5.dll, matepath.dll}`.
+
+The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mingw32\bin` must be on `PATH` or the compiler exits silently.
 
 ### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.16.6392 -Arch all
+build\mingw\pack_release.ps1 -Version v26.16.6392 -Arch all -Layout both
 ```
 
-Five files per package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini'` (so a test run's ini never ships). Every entry gets a pinned timestamp and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash.
+`-Layout` takes `embedded`, `folder` or `both`: the embedded package keeps `Notepad5-<ver>-<arch>.zip`, the folder one adds a `-folder` suffix (`Notepad5-<ver>-win64-folder.zip`).
+
+Five files per embedded package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`, and inserts a "this is the folder package" note under the title of both package readmes. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layout sweeps them recursively). Every entry, subdirectories included, gets a pinned timestamp and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash.
 
 Package docs live in `build/mingw/pack_docs/README-zh.md` and `README-en.md`; `{VER}` is substituted at pack time.
 

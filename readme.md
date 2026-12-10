@@ -16,7 +16,7 @@
 
 ## 为什么用它
 
-Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，在此基础上补齐了日常编辑器最缺的几块：
+Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，在此基础上补齐了日常编辑器最缺的几块：
 
 | 能力 | Notepad4 上游 | Notepad5 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 | 暗色主题 | 编辑区与部分控件 | 窗口、菜单、工具栏、**标签栏**、编辑区统一暗色，可跟随系统 |
 | 中文编码 | GBK / UTF-8 | 补上 **GB18030 四字节区**、韩文 UHC 等，误判明显减少 |
 | 系统集成 | 需要管理员 | 文件关联、替换记事本都支持**按当前用户**生效（HKCU） |
-| 发布形态 | 主程序 + `matepath.exe` + 语言资源 DLL | **单文件**：中英文都编进 exe，matepath 内嵌，运行时释放到用户目录 |
+| 发布形态 | 主程序 + `matepath.exe` + 语言资源 DLL | 两种包：**集成版**（一个 exe，资源内嵌、首次运行释放到用户目录）与**目录版**（`locale\zh-Hans\` + `matepath.exe` 放在 exe 旁边） |
 | 构建 | x64 / Win32 / ARM64 | **win64 + win32**（未出 ARM64） |
 
 ---
@@ -47,15 +47,23 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 
 ## 下载
 
+同一版本出**两种形态**，按习惯挑一个即可，功能完全一致：
+
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.16.6392-win64.zip` | x64 | **推荐**，中英文都在一个 exe 里 |
-| `Notepad5-v26.16.6392-win32.zip` | x86 | 32 位系统用，同样中英文双语言 |
+| `Notepad5-v26.16.6392-win64.zip` | x64 | **集成版（推荐）**，中英文都编进一个 exe，资源首次运行释放到用户目录 |
+| `Notepad5-v26.16.6392-win32.zip` | x86 | 32 位系统用，同上 |
+| `Notepad5-v26.16.6392-win64-folder.zip` | x64 | **目录版**，`locale\zh-Hans\` 与 `matepath.exe` 就在 exe 旁边，不写用户目录 |
+| `Notepad5-v26.16.6392-win32-folder.zip` | x86 | 32 位系统用，同上 |
 
-解压到任意目录直接运行 `Notepad5.exe` 即可——单文件、绿色版，不写注册表、不需要安装。
+解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。
 
-> 包只有一个 exe：英文资源直接编在 exe 里，中文的 `Notepad5.dll` / `matepath.dll` 内嵌、首次启动释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`；matepath 也内嵌，首次用「文件 → 浏览」（Ctrl+M）或「工具 → 使用 matepath 打开文件夹」时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\`。配置存在 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（exe 同级放一个 `Notepad5.ini` 则按便携模式走）。32 位包在 32 位与 64 位 Windows 上都能运行。
+**集成版**包内只有一个 exe：英文资源直接编在 exe 里，中文的 `Notepad5.dll` / `matepath.dll` 内嵌、首次启动释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`；matepath 也内嵌，首次用「文件 → 浏览」（Ctrl+M）或「工具 → 使用 matepath 打开文件夹」时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\`。
+
+**目录版**包内除 exe 外还有 `locale\zh-Hans\Notepad5.dll`、`locale\zh-Hans\matepath.dll` 与 `matepath.exe`，程序直接从自身目录读取，**完全不写** `%LOCALAPPDATA%\Notepad5\<版本>\`。代价是不能只拷贝 exe，搬家要整个文件夹一起搬。
+
+两种包的配置都默认存在 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（exe 同级放一个 `Notepad5.ini` 则按便携模式走）。32 位包在 32 位与 64 位 Windows 上都能运行。
 
 ### 界面语言
 
@@ -65,16 +73,17 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 
 ## 主要特性
 
-### 单文件发布
-- 发布包只有一个 `Notepad5.exe`：英文的菜单、对话框、字符串表直接编在 exe 资源里，中文的同名资源以 DLL 形式内嵌（资源 ID 202），不再需要在旁边放 `locale\<语言>\Notepad5.dll`。
-- 中文资源 DLL 在启动时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`（`Notepad5.dll` 与 matepath 的 `matepath.dll`），之后按语言设置加载；`matepath.exe` 作为 RCDATA 内嵌，第一次用「文件 → 浏览」（Ctrl+M）或「工具 → 使用 matepath 打开文件夹」时释放到同一版本目录再启动；升级后写到新版本目录，不会用到旧副本。
+### 发布形态：集成版 / 目录版
+- 两种包由同一份源码、同一组编译选项构建，差别只在三个开关：是否把中文资源 DLL 内嵌（`NP2_ENABLE_EMBED_LOCALE_DLL`）、是否把 `matepath.exe` 内嵌（`NP2_ENABLE_EMBED_MATEPATH`）。
+- **集成版**：包内只有一个 `Notepad5.exe`。英文的菜单、对话框、字符串表直接编在 exe 资源里，中文的同名资源以 DLL 形式内嵌（资源 ID 202），启动时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`（`Notepad5.dll` 与 matepath 的 `matepath.dll`），之后按语言设置加载；`matepath.exe` 作为 RCDATA（201）内嵌，第一次用「文件 → 浏览」（Ctrl+M）或「工具 → 使用 matepath 打开文件夹」时释放到同一版本目录再启动；升级后写到新版本目录，不会用到旧副本。
+- **目录版**：中文 DLL 与 `matepath.exe` 随包发布、就地读取，运行期不向 `%LOCALAPPDATA%` 释放任何东西，适合要塞进只读介质或想完全掌握文件构成的场景；代价是移动时必须整目录搬。
 - 配置默认写到 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，程序目录可以是只读的；exe 同级存在 `Notepad5.ini` 时按便携模式优先使用它。
-- 仍然只依赖系统 DLL（`kernel32/user32/gdi32/comctl32/comdlg32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`），不附带 MinGW 运行库。
+- 两种包都只依赖系统 DLL（`kernel32/user32/gdi32/comctl32/comdlg32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`），不附带 MinGW 运行库。
 
 ### 界面语言
 - 一个 exe 带中英文两套界面：设置 → 语言 可选「系统语言 / English / 中文(简体)」，切换后询问是否重启，重启生效。
 - 默认跟随系统语言；选择记在 ini 的 `UILanguage`（1033 = 英文，2052 = 简体中文，1024 或没有这个键 = 跟随系统）。
-- 中文资源来自内嵌并释放的 `locale\zh-Hans\Notepad5.dll`，英文用 exe 自带资源，不装任何可见的附带文件。
+- 中文资源来自 `locale\zh-Hans\Notepad5.dll`（集成版是内嵌后释放到用户目录的那份，目录版就是包内那份），英文用 exe 自带资源。
 
 ### 多标签编辑
 - 拖入或打开多个文件各占一个标签，打开第二个文件后标签栏自动出现。
@@ -121,7 +130,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 | 右键菜单文字仍是「使用 Notepad5 编辑(&4)」 | 资源串 `Edit with Notepad&4` 里的 4 既是程序名又是助记符，改名 Notepad5 后名字变了、助记符没变；上游 12 套语言资源一并改成 `Notepad&5` / `(&5)` |
 | matepath 永远是深色，不跟主程序的明暗 | 两处：matepath 的 `StyleTheme` 缺省值写死成 Dark（改为跟随系统）；主程序拉起它时也没传当前主题。现在 `TryBrowseFile()` 追加 `-T light|dark`，matepath 只在本次运行内应用，不覆盖它自己 ini 里的选择 |
 | 中文包在英文 Windows 上打开是英文 | 单语言构建残留的 `.obj` 让多语言 exe 把 locale 加载器编译掉了；构建脚本改为结束即清理，当时的中文包还附带 `UILanguage=2052`（本版起由「设置 → 语言」决定界面语言，不再靠包区分） |
-| 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 改为单文件：英文资源编进 exe，中文资源做成 `Notepad5.dll` / `matepath.dll` 以 RCDATA（202 / 203）内嵌，启动时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`，加载器在原路径找不到时回落到该目录；`matepath.exe`（201）在 `TryBrowseFile()` 里按需释放，发布包只剩一个 exe |
+| 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 默认改为集成版：英文资源编进 exe，中文资源做成 `Notepad5.dll` / `matepath.dll` 以 RCDATA（202 / 203）内嵌，启动时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`，加载器在原路径找不到时回落到该目录；`matepath.exe`（201）在 `TryBrowseFile()` 里按需释放，发布包只剩一个 exe。同时保留目录版（`-Layout folder`，编译期把两个内嵌开关关掉），两版并行发布 |
 | 配置只能写在 exe 同级，装到 Program Files 就得提权 | `FindIniFile()` 改为默认 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，只有 exe 同级已存在 `Notepad5.ini` 时才走便携模式 |
 | 界面语言固定死在包里，换语言要换包 | 语言菜单恢复为「系统语言 / English / 中文(简体)」并移到「设置 → 语言」；未出包的 10 种语言从菜单里去掉 |
 | 帮助菜单里「项目主页 / 最新发布版本 / 问题反馈 / 功能请求 / 在线 Wiki」全指向上游 zufuliu/notepad4 | 改为本项目：主页与 Releases/Issues 走 `github.com/yuan71058/Notepad5`；「在线 Wiki」按界面语言分流，中文界面打开 `CODE_WIKI.md`，英文界面打开 `CODE_WIKI.en.md`；关于对话框补 `gitee.com/yuan71058/notepad5` 镜像链接；matepath 的关于页同步 |
@@ -142,16 +151,21 @@ Notepad5 保留 Notepad2 / Notepad4 的**单文件绿色、启动零延迟**，�
 需要 MinGW-w64（GCC 15 及以上）与 MSYS2 环境。
 
 ```powershell
-# 单文件构建：每个架构出一个中英文合一的 exe
+# 集成版：每个架构出一个中英文合一的 exe（默认 -Layout embedded）
 # 产物在 build\bin\SingleFile_x64 / SingleFile_win32
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32
 
-# 打包（win64 / win32 / all），产物在 build\release
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.15.6392 -Arch all
+# 目录版：exe + locale\zh-Hans\*.dll + matepath.exe
+# 产物在 build\bin\Folder_x64 / Folder_win32
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layout folder
+
+# 打包：-Layout embedded|folder|both，产物在 build\release
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.16.6392 -Arch all -Layout both
 ```
 
-脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：C++ 目标文件每个架构只编一次；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，再连同 `matepath.exe` 一起作为 RCDATA 编进 exe，所以一个架构只链接一次；`build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份）要先存在，Scintilla 不随本仓库改动重编。
+脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：C++ 目标文件每个架构只编一次；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，集成版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe，所以一个架构只链接一次；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL），靠编译期开关 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0` 走读取路径。两种形态都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。
 
 <details>
 <summary>构建陷阱（踩过）</summary>
@@ -169,7 +183,7 @@ powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v
 
 ## 文档
 
-- 代码结构、构建链路、单文件打包与排查索引：[CODE_WIKI.md](CODE_WIKI.md)
+- 代码结构、构建链路、打包与排查索引：[CODE_WIKI.md](CODE_WIKI.md)
 - 英文版：[CODE_WIKI.en.md](CODE_WIKI.en.md)
 
 ---
