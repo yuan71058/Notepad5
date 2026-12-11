@@ -1067,26 +1067,41 @@ void MsgDropFiles(HWND hwnd, UINT umsg, WPARAM wParam) {
 		}
 	}
 #endif
-	//if (DragQueryFile(hDrop, UINT_MAX, nullptr, 0) > 1) {
-	//	MsgBoxWarn(MB_OK, IDS_ERR_DROP);
-	//}
+	// every dropped file is loaded, each into its own tab: FileLoad() asks
+	// TabPrepareForLoad() for a fresh tab once the current one is taken
+	const UINT cFiles = DragQueryFile(hDrop, UINT_MAX, nullptr, 0);
+	if (cFiles == 0) {
+		DragFinish(hDrop);
+		return;
+	}
+	// Reset Change Notify
+	//bPendingChangeNotify = false;
+	if (IsIconic(hwnd)) {
+		ShowWindow(hwnd, SW_RESTORE);
+	}
+	//SetForegroundWindow(hwnd);
+
 	WCHAR szBuf[MAX_PATH + 40];
-	if (DragQueryFile(hDrop, 0, szBuf, COUNTOF(szBuf))) {
+	for (UINT i = 0; i < cFiles; i++) {
+		// refuse a path the editor cannot hold instead of truncating it
+		const UINT cchFile = DragQueryFile(hDrop, i, nullptr, 0);
+		if (cchFile == 0 || cchFile >= COUNTOF(szBuf)) {
+			continue;
+		}
+		if (DragQueryFile(hDrop, i, szBuf, COUNTOF(szBuf)) == 0) {
+			continue;
+		}
 		LPCWSTR path = szBuf;
 		// Visual Studio: {UUID}|Solution\Project.[xx]proj|path
 		LPCWSTR t = StrRChrW(path, nullptr, L'|');
 		if (t) {
 			path = t + 1;
 		}
-		// Reset Change Notify
-		//bPendingChangeNotify = false;
-		if (IsIconic(hwnd)) {
-			ShowWindow(hwnd, SW_RESTORE);
-		}
-		//SetForegroundWindow(hwnd);
 		if (PathIsDirectory(path)) {
+			// a folder cannot be opened as a document: ask for a file inside
+			// it, but only when it is the single item dropped
 			WCHAR tchFile[MAX_PATH];
-			if (OpenFileDlg(tchFile, COUNTOF(tchFile), path)) {
+			if (cFiles == 1 && OpenFileDlg(tchFile, COUNTOF(tchFile), path)) {
 				FileLoad(FileLoadFlag_Default, tchFile);
 			}
 		} else {
