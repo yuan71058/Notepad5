@@ -39,7 +39,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ![亮色主题](doc/images/light-theme.png)
 
-**关于对话框**：版本与构建信息（`26.18 r6392`、GCC 15.2.0 编译日期），下方是项目 GitHub 主页与本项目 Gitee 仓库链接。
+**关于对话框**：版本与构建信息（`26.19 r6392`、GCC 15.2.0 编译日期），下方是项目 GitHub 主页与本项目 Gitee 仓库链接。
 
 <p align="center"><img src="doc/images/about-gitee.png" alt="关于对话框" width="594"></p>
 
@@ -53,19 +53,19 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.18.6392-win64.zip` | x64 | 单文件版，推荐 |
-| `Notepad5-v26.18.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
+| `Notepad5-v26.19.6392-win64.zip` | x64 | 单文件版，推荐 |
+| `Notepad5-v26.19.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
 
 **目录版**——`matepath.exe`（及中文 DLL）就在 exe 旁边，运行期不写用户目录；按界面语言分三种：
 
 | 包 | 架构 | 界面语言 |
 | --- | :---: | --- |
-| `Notepad5-v26.18.6392-win64-folder.zip` | x64 | 双语，默认跟随系统 |
-| `Notepad5-v26.18.6392-win32-folder.zip` | x86 | 双语，默认跟随系统 |
-| `Notepad5-v26.18.6392-win64-folder-zh.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
-| `Notepad5-v26.18.6392-win32-folder-zh.zip` | x86 | **中文**，同上 |
-| `Notepad5-v26.18.6392-win64-folder-en.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
-| `Notepad5-v26.18.6392-win32-folder-en.zip` | x86 | **英文**，同上 |
+| `Notepad5-v26.19.6392-win64-folder.zip` | x64 | 双语，默认跟随系统 |
+| `Notepad5-v26.19.6392-win32-folder.zip` | x86 | 双语，默认跟随系统 |
+| `Notepad5-v26.19.6392-win64-folder-zh.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
+| `Notepad5-v26.19.6392-win32-folder-zh.zip` | x86 | **中文**，同上 |
+| `Notepad5-v26.19.6392-win64-folder-en.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
+| `Notepad5-v26.19.6392-win32-folder-en.zip` | x86 | **英文**，同上 |
 
 解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。
@@ -102,6 +102,8 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 - 每个标签右侧带 `×` 关闭按钮；标签少时最宽 240 px，多了按窗口宽度平分并自动缩窄（最小 64 px，均按 DPI 缩放）。
 - 标签右键菜单：**关闭标签 / 关闭其他标签 / 全部关闭**；「文件」菜单也新增 **关闭标签**。
 - 关闭窗口或退出时逐个标签提示保存，不会漏存。
+- **跨标签查找 / 替换**：查找与替换对话框底部勾「在所有标签中搜索」，查找下一个 / 上一个会顺着标签环绕着找，命中就切标签并选中；查找全部跨标签统计、着色标记，并弹出一张命中列表，双击或回车直接跳到那一处；替换全部逐个标签执行，每个文档各留一条撤销记录。
+- **视图设置按标签记忆**：缩放、空白符、行尾符、缩进参考线、长行标记各标签各一份，切过去恢复、切回来还原，新建标签继承当前设置。
 
 ### 外观
 - 暗色主题覆盖窗口、菜单、工具栏、标签栏与编辑区，主题内嵌进 exe，单文件夹即可用。
@@ -149,6 +151,10 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 一次拖入多个文件只打开第一个，其余被静默丢弃 | `MsgDropFiles()` 只向 `DragQueryFile()` 取了索引 0；改为按文件总数逐个装载，每个文件各占一个标签（`FileLoad()` 会自动要新标签），文件夹仍只弹选择框且仅当它是唯一一项 |
 | 集成版改了对话框 / 菜单文字，重新编译后界面没变，目录版却正常 | `ExtractEmbeddedResource()` 原本「文件大小相同即复用」，而只改 DLU 数值或文案时字节数不变，`%LOCALAPPDATA%` 里的旧 DLL 一直被沿用；改为内存映射 + `memcmp` 逐字节比对，内容一致才复用，否则覆盖 |
 | `locale\zh-Hans\Notepad4.rc` 引用 `..\doc\Notepad5 DarkTheme.ini` 少一层目录 | 编译时报 `can't open file`；补成 `..\..\doc\`，与同一文件里的 `..\..\res\` 前缀一致 |
+| 查找 / 替换只作用于当前文档 | 新增「在所有标签中搜索」：查找下一个 / 上一个跨标签环绕，查找全部跨标签统计并弹出命中列表（双击或回车跳到那一处），替换全部逐个标签执行、各留撤销记录；不勾选时仍走原来的单文档路径 |
+| 切标签后误报「当前文件已被删除 / 被修改」 | 切标签只换文档指针、没重装文件监视，新文档的路径被拿去和旧文档的时间戳比；改为切标签时重装 |
+| 切标签后「查找全部」的后台着色扫描继续在另一个文档上跑 | 扫描靠定时器分片进行，切标签时没停；改为切标签前先停 |
+| 缩放 / 空白符 / 行尾符 / 缩进参考线 / 长行标记切标签互相串 | 这些状态在 Scintilla 里属于视图而非文档；改为每个标签各存一份，切回时恢复，新标签继承当前设置 |
 
 ---
 
@@ -181,7 +187,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout 
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
 
 # 打包：-Layout embedded|folder|folder-zh|folder-en|both|all，产物在 build\release
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.18.6392 -Arch all -Layout all
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.19.6392 -Arch all -Layout all
 ```
 
 脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：每种布局（含语言变体）每个架构编一套目标文件，因为内嵌开关与默认语言不同、不能共用；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，单文件版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL，英文版不放），靠 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>` 走读取与默认语言路径。所有布局都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。

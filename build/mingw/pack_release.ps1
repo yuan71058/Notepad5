@@ -35,7 +35,7 @@
     .\pack_release.ps1 -NoZip
 #>
 param(
-    [string]$Version = 'v26.18.6392',
+    [string]$Version = 'v26.19.6392',
     [ValidateSet('win64', 'win32', 'all')]
     [string]$Arch = 'win64',
     # embedded: one exe, resources unpacked at run time (build\bin\SingleFile_<arch>).

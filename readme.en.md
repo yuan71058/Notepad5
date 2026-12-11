@@ -39,7 +39,7 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ![Light theme](doc/images/light-theme.png)
 
-**About dialog**: version and build info (`26.18 r6392`, built with GCC 15.2.0), plus the GitHub project page and this project's Gitee repository link.
+**About dialog**: version and build info (`26.19 r6392`, built with GCC 15.2.0), plus the GitHub project page and this project's Gitee repository link.
 
 <p align="center"><img src="doc/images/about-gitee.png" alt="About dialog" width="594"></p>
 
@@ -53,19 +53,19 @@ Every package carries the same features; pick whichever packaging you prefer.
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.18.6392-win64.zip` | x64 | single-file build, recommended |
-| `Notepad5-v26.18.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
+| `Notepad5-v26.19.6392-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.19.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
 
 **Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; three language flavours:
 
 | Package | Arch | UI language |
 | --- | :---: | --- |
-| `Notepad5-v26.18.6392-win64-folder.zip` | x64 | bilingual, follows the system |
-| `Notepad5-v26.18.6392-win32-folder.zip` | x86 | bilingual, follows the system |
-| `Notepad5-v26.18.6392-win64-folder-zh.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
-| `Notepad5-v26.18.6392-win32-folder-zh.zip` | x86 | **Chinese**, same |
-| `Notepad5-v26.18.6392-win64-folder-en.zip` | x64 | **English**: no Chinese DLL, smallest package |
-| `Notepad5-v26.18.6392-win32-folder-en.zip` | x86 | **English**, same |
+| `Notepad5-v26.19.6392-win64-folder.zip` | x64 | bilingual, follows the system |
+| `Notepad5-v26.19.6392-win32-folder.zip` | x86 | bilingual, follows the system |
+| `Notepad5-v26.19.6392-win64-folder-zh.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.19.6392-win32-folder-zh.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.19.6392-win64-folder-en.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.19.6392-win32-folder-en.zip` | x86 | **English**, same |
 
 Unzip anywhere and run `Notepad5.exe` — portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
@@ -103,6 +103,8 @@ Switch inside the program: **Settings → Language** offers System Language / En
 - Each tab carries a `×` close button on its right; a tab is at most 240 px wide, then they split the strip width evenly and shrink as more open (down to 64 px, all DPI scaled).
 - Right-click a tab for **Close Tab / Close Other Tabs / Close All Tabs**; the *File* menu also gains **Close Tab**.
 - Closing the window walks every dirty tab, so nothing is silently lost.
+- **Find and replace across tabs**: tick *Search in all tabs* at the bottom of the Find and Replace dialogs. Find next / previous then walks the tabs, switching to the one with a hit and selecting it; Find all counts and marks the hits of every tab and opens a hit list where a double-click or Enter jumps to that match; Replace all edits every tab, each document keeping its own undo step.
+- **Per-tab view state**: zoom, whitespace and EOL display, indent guides and long line markers are stored per tab, restored when switching back, and inherited by a new tab.
 
 ### Appearance
 - The dark theme covers window, menus, toolbar, tab strip and editor, and is compiled into the exe — a single folder is enough.
@@ -149,6 +151,10 @@ Switch inside the program: **Settings → Language** offers System Language / En
 | Dropping several files opened only the first and silently dropped the rest | `MsgDropFiles()` asked `DragQueryFile()` for index 0 only; it now reads the file count and loads each path into its own tab (`FileLoad()` asks for a new tab when needed), while a dropped folder still opens the file dialog and only when it is the single item |
 | A dialog or menu text change in the single-file build never showed up after a rebuild, while the folder build was fine | `ExtractEmbeddedResource()` reused any existing file with the same size, and editing DLU values or strings keeps the byte count identical, so the old DLL in `%LOCALAPPDATA%` kept being loaded; it now compares bytes (memory map plus `memcmp`) and overwrites unless the content matches |
 | `locale\zh-Hans\Notepad4.rc` pointed at `..\doc\Notepad5 DarkTheme.ini`, one level too shallow | The build failed with `can't open file`; fixed to `..\..\doc\`, matching the `..\..\res\` prefix used elsewhere in the same file |
+| Find and replace only ever saw the active document | Added *Search in all tabs*: find next / previous wrap through the tabs, find all counts every tab and opens a hit list (double-click or Enter jumps), replace all edits every tab with a per-document undo step; with the box unticked the old single-document path runs unchanged |
+| Switching tabs reported the other file as deleted or changed | The switch replaced the document pointer but never reinstalled file watching, so the new path was compared against the old timestamp; it is reinstalled on every switch now |
+| A running "find all" scan kept working on the wrong document after a switch | The scan is driven by a timer in slices and was not stopped on switching; it is stopped before the switch |
+| Zoom, whitespace, EOLs, indent guides and long line markers leaked between tabs | Those live on the Scintilla *view*, not the document; each tab now stores its own copy, restores it on switching, and a new tab inherits the current settings |
 
 ---
 
@@ -181,7 +187,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout 
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
 
 # packages: -Layout embedded|folder|folder-zh|folder-en|both|all, output in build\release
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.18.6392 -Arch all -Layout all
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.19.6392 -Arch all -Layout all
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.
