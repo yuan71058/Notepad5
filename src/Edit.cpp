@@ -4782,6 +4782,8 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 	static int xFindReplaceDlgSave;
 	static int yFindReplaceDlgSave;
 	static HFONT hFontFindReplaceEdit;
+	// search in every opened tab instead of the active one
+	static bool bFindReplaceAllTabs = false;
 
 	switch (umsg) {
 	case WM_INITDIALOG: {
@@ -4864,6 +4866,10 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 		if (mask & FindReplaceOption_UseMonospacedFont) {
 			CheckDlgButton(hwnd, IDC_USEMONOSPACEDFONT, BST_CHECKED);
 			FindReplaceSetFont(hwnd, TRUE, &hFontFindReplaceEdit);
+		}
+		// search scope, remembered for the lifetime of the process
+		if (GetDlgItem(hwnd, IDC_FINDALLTABS) != nullptr) {
+			CheckDlgButton(hwnd, IDC_FINDALLTABS, bFindReplaceAllTabs ? BST_CHECKED : BST_UNCHECKED);
 		}
 
 		DarkMode_InitDialog(hwnd, DialogRefData_DefaultPosition);
@@ -4958,6 +4964,10 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 			}
 		} break;
 
+		case IDC_FINDALLTABS:
+			bFindReplaceAllTabs = IsButtonChecked(hwnd, IDC_FINDALLTABS) != 0;
+			break;
+
 		case IDOK:
 		case IDC_FINDPREV:
 		case IDC_FINDALL:
@@ -5042,12 +5052,20 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 			switch (LOWORD(wParam)) {
 			case IDOK: // find next
 			case IDACC_SELTONEXT:
-				EditFindNext(efr, LOWORD(wParam) == IDACC_SELTONEXT || KeyboardIsKeyDown(VK_SHIFT));
+				if (bFindReplaceAllTabs) {
+					TabSearchFind(efr, true, LOWORD(wParam) == IDACC_SELTONEXT || KeyboardIsKeyDown(VK_SHIFT));
+				} else {
+					EditFindNext(efr, LOWORD(wParam) == IDACC_SELTONEXT || KeyboardIsKeyDown(VK_SHIFT));
+				}
 				break;
 
 			case IDC_FINDPREV: // find previous
 			case IDACC_SELTOPREV:
-				EditFindPrev(efr, LOWORD(wParam) == IDACC_SELTOPREV || KeyboardIsKeyDown(VK_SHIFT));
+				if (bFindReplaceAllTabs) {
+					TabSearchFind(efr, false, LOWORD(wParam) == IDACC_SELTOPREV || KeyboardIsKeyDown(VK_SHIFT));
+				} else {
+					EditFindPrev(efr, LOWORD(wParam) == IDACC_SELTOPREV || KeyboardIsKeyDown(VK_SHIFT));
+				}
 				break;
 
 			case IDC_REPLACE:
@@ -5055,11 +5073,21 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 				break;
 
 			case IDC_FINDALL:
-				EditFindAll(efr, false);
+				if (bFindReplaceAllTabs) {
+					TabSearchFindAll(efr);
+				} else {
+					EditFindAll(efr, false);
+				}
 				break;
 
 			case IDC_REPLACEALL:
-				if (bIsFindDlg) {
+				if (bFindReplaceAllTabs) {
+					if (bIsFindDlg) {
+						TabSearchFindAll(efr);
+					} else {
+						TabSearchReplaceAll(efr);
+					}
+				} else if (bIsFindDlg) {
 					EditFindAll(efr, true);
 				} else {
 					EditReplaceAll(efr);
@@ -5391,6 +5419,110 @@ void EditFindPrev(EditFindReplace &efr, bool fExtendSelection) noexcept {
 			ShowNotificationMessage(notifyPos, IDS_ZERO_LENGTH_MATCH);
 		}
 	}
+}
+
+//=============================================================================
+//
+// Silent search helpers, used when a search is repeated over all opened tabs.
+// They work on the document the view shows and never show a message box.
+//
+// find the next match in [cpMin, cpMax), a reversed range searches backwards;
+// returns the match position, or -1
+Sci_Position EditFindSilent(EditFindReplace &efr, Sci_Position cpMin, Sci_Position cpMax, bool bSelect) noexcept {
+	Sci_TextToFindFull ttf = { { cpMin, cpMax }, efr.szFind, efr.findTextLength, { 0, 0 } };
+	const Sci_Position iPos = SciCall_FindTextFull(efr.searchFlags, &ttf);
+	if (iPos >= 0 && bSelect) {
+		EditSelectEx(ttf.chrgText.cpMin, ttf.chrgText.cpMax);
+		EditEnsureSelectionVisible();
+	}
+	return iPos;
+}
+
+// count the matches in the whole document, optionally marking them the way
+// "find all" does: occurrence indicator plus a bookmark
+Sci_Position EditFindAllSilent(EditFindReplace &efr, bool bBookmark) noexcept {
+	const Sci_Position iLength = SciCall_GetLength();
+	Sci_TextToFindFull ttf = { { 0, iLength }, efr.szFind, efr.findTextLength, { 0, 0 } };
+	Sci_Position iCount = 0;
+	Sci_Line iBookmarkLine = -1;
+
+	SciCall_SetIndicatorCurrent(IndicatorNumber_MarkOccurrence);
+	SciCall_BeginBatchUpdate();
+	Sci_Position cpMin = 0;
+	while (cpMin < iLength) {
+		ttf.chrg.cpMin = cpMin;
+		ttf.chrg.cpMax = iLength;
+		const Sci_Position iPos = SciCall_FindTextFull(efr.searchFlags, &ttf);
+		if (iPos < 0) {
+			break;
+		}
+		if (ttf.chrgText.cpMax > iPos) {
+			++iCount;
+			SciCall_IndicatorFillRange(iPos, ttf.chrgText.cpMax - iPos);
+			if (bBookmark) {
+				const Sci_Line iLine = SciCall_LineFromPosition(iPos);
+				if (iLine != iBookmarkLine) {
+					Style_SetBookmark();
+					SciCall_MarkerAdd(iLine, MarkerNumber_Bookmark);
+					iBookmarkLine = iLine;
+				}
+			}
+			cpMin = ttf.chrgText.cpMax;
+		} else {
+			// empty regular expression match, step over it
+			if (iPos >= iLength) {
+				break;
+			}
+			cpMin = SciCall_PositionAfter(iPos);
+		}
+	}
+	SciCall_EndBatchUpdate();
+
+	return iCount;
+}
+
+// replace all matches in the whole document, returns the replacement count
+Sci_Position EditReplaceAllSilent(EditFindReplace &efr) noexcept {
+	Sci_TextToFindFull ttf = { { 0, SciCall_GetLength() }, efr.szFind, efr.findTextLength, { 0, 0 } };
+	Sci_Position iCount = 0;
+	while (SciCall_FindTextFull(efr.searchFlags, &ttf) >= 0) {
+		++iCount;
+		if (iCount == 1) {
+			SciCall_BeginBatchUpdate();
+		}
+
+		SciCall_SetTargetRange(ttf.chrgText.cpMin, ttf.chrgText.cpMax);
+		const Sci_Position iReplacedLen = SciCall_ReplaceTargetEx(efr.replaceMessage, efr.replaceLength, efr.szReplace);
+
+		ttf.chrg.cpMin = (ttf.chrgText.cpMin + iReplacedLen);
+		// document length change: iReplacedLen - (ttf.chrgText.cpMax - ttf.chrgText.cpMin)
+		ttf.chrg.cpMax += ttf.chrg.cpMin - ttf.chrgText.cpMax;
+
+		if (ttf.chrg.cpMin == ttf.chrg.cpMax) {
+			break;
+		}
+
+		if (ttf.chrgText.cpMin == ttf.chrgText.cpMax && !(efr.status & FindReplaceStatus_RegexStartOfLine)) {
+			// move to next line after the replacement.
+			ttf.chrg.cpMin = SciCall_PositionAfter(ttf.chrg.cpMin);
+		}
+
+		if (efr.status & FindReplaceStatus_RegexStartOfLine) {
+			const Sci_Line iLine = SciCall_LineFromPosition(ttf.chrg.cpMin);
+			const Sci_Position ilPos = SciCall_PositionFromLine(iLine);
+
+			if (ilPos == ttf.chrg.cpMin) {
+				ttf.chrg.cpMin = SciCall_PositionFromLine(iLine + 1);
+			}
+			if (ttf.chrg.cpMin == ttf.chrg.cpMax) {
+				break;
+			}
+		}
+	}
+	if (iCount) {
+		SciCall_EndBatchUpdate();
+	}
+	return iCount;
 }
 
 //=============================================================================
@@ -5807,54 +5939,9 @@ void EditReplaceAll(EditFindReplace &efr) noexcept {
 
 	// Show wait cursor...
 	BeginWaitCursor();
-#if 0
-	StopWatch watch;
-	watch.Start();
-#endif
 
-	Sci_TextToFindFull ttf = { { 0, SciCall_GetLength() }, efr.szFind, efr.findTextLength, { 0, 0 } };
-	Sci_Position iCount = 0;
-	while (SciCall_FindTextFull(efr.searchFlags, &ttf) >= 0) {
-		++iCount;
-		if (iCount == 1) {
-			SciCall_BeginBatchUpdate();
-		}
-
-		SciCall_SetTargetRange(ttf.chrgText.cpMin, ttf.chrgText.cpMax);
-		const Sci_Position iReplacedLen = SciCall_ReplaceTargetEx(efr.replaceMessage, efr.replaceLength, efr.szReplace);
-
-		ttf.chrg.cpMin = (ttf.chrgText.cpMin + iReplacedLen);
-		// document length change: iReplacedLen - (ttf.chrgText.cpMax - ttf.chrgText.cpMin)
-		ttf.chrg.cpMax += ttf.chrg.cpMin - ttf.chrgText.cpMax;
-
-		if (ttf.chrg.cpMin == ttf.chrg.cpMax) {
-			break;
-		}
-
-		if (ttf.chrgText.cpMin == ttf.chrgText.cpMax && !(efr.status & FindReplaceStatus_RegexStartOfLine)) {
-			// move to next line after the replacement.
-			ttf.chrg.cpMin = SciCall_PositionAfter(ttf.chrg.cpMin);
-		}
-
-		if (efr.status & FindReplaceStatus_RegexStartOfLine) {
-			const Sci_Line iLine = SciCall_LineFromPosition(ttf.chrg.cpMin);
-			const Sci_Position ilPos = SciCall_PositionFromLine(iLine);
-
-			if (ilPos == ttf.chrg.cpMin) {
-				ttf.chrg.cpMin = SciCall_PositionFromLine(iLine + 1);
-			}
-			if (ttf.chrg.cpMin == ttf.chrg.cpMax) {
-				break;
-			}
-		}
-	}
-
-#if 0
-	watch.Stop();
-	watch.ShowLog("EditReplaceAll() time");
-#endif
+	const Sci_Position iCount = EditReplaceAllSilent(efr);
 	if (iCount) {
-		SciCall_EndBatchUpdate();
 		EditEnsureSelectionVisible();
 	}
 

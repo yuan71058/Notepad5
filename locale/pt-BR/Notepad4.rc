@@ -1092,7 +1092,7 @@ BEGIN
     CONTROL         "",IDC_SCI_PAGE_LINK,"SysLink",WS_TABSTOP,45,128,94,10
 END
 
-IDD_FIND DIALOGEX 0, 0, 290, 124
+IDD_FIND DIALOGEX 0, 0, 290, 138
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Localizar Texto"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1121,12 +1121,13 @@ BEGIN
     AUTOCHECKBOX    "Usar Boost Regex",IDC_FIND_CXXREGEX,132,85,90,10,WS_TABSTOP
     AUTOCHECKBOX    "Usar fonte &monoespaçada",IDC_USEMONOSPACEDFONT,132,97,95,10,WS_TABSTOP
     CONTROL         "<a>Ir para Substituir (Ctrl+H)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,130,109,90,10
+    AUTOCHECKBOX    "Em &todas as abas",IDC_FINDALLTABS,7,121,124,10,WS_TABSTOP
     CONTROL         "<a>Salvar Posição</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,223,97,60,10
     CONTROL         "<a>Redefinir Posição</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,223,108,60,10
-    SCROLLBAR       IDC_RESIZEGRIP2,230,108,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
+    SCROLLBAR       IDC_RESIZEGRIP2,230,122,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
-IDD_REPLACE DIALOGEX 0, 0, 290, 154
+IDD_REPLACE DIALOGEX 0, 0, 290, 168
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Substituir Texto"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1160,9 +1161,10 @@ BEGIN
     AUTOCHECKBOX    "Usar Boost Regex",IDC_FIND_CXXREGEX,132,114,90,10,WS_TABSTOP
     AUTOCHECKBOX    "Usar fonte &monoespaçada",IDC_USEMONOSPACEDFONT,132,126,95,10,WS_TABSTOP
     CONTROL         "<a>Ir para Localizar (Ctrl+F)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,130,139,90,10
+    AUTOCHECKBOX    "Em &todas as abas",IDC_FINDALLTABS,7,151,124,10,WS_TABSTOP
     CONTROL         "<a>Salvar Posição</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,223,126,60,10
     CONTROL         "<a>Redefinir Posição</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,223,138,60,10
-    SCROLLBAR       IDC_RESIZEGRIP2,230,138,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
+    SCROLLBAR       IDC_RESIZEGRIP2,230,152,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
 IDD_RUN DIALOGEX 0, 0, 234, 86
@@ -1842,6 +1844,8 @@ BEGIN
     IDS_FIND_WRAPRE         "Início do documento alcançado. Reiniciando pesquisa do final."
     IDS_NOTFOUND            "O texto especificado não foi encontrado."
     IDS_REPLCOUNT           "%s ocorrências do texto especificado foram substituídas."
+    IDS_TAB_FIND_ALL        "%s ocorrências em %s abas."
+    IDS_TAB_REPLACE_ALL     "%s ocorrências substituídas em %s abas."
     IDS_ASK_ENCODING        "Alterar a codificação do arquivo de ANSI para não-ANSI (e vice-versa) pode substituir caracteres não suportados por caracteres padrão, e o histórico de desfazer será limpo. Continuar?"
     IDS_ASK_ENCODING2       "Você está prestes a alterar a codificação de um arquivo vazio de ANSI para não-ANSI. Note que isso limpará o histórico de desfazer, pois não pode ser sincronizado com a nova codificação. Continuar?"
     IDS_ERR_ENCODINGNA      "Tabelas de conversão de página de código para a codificação selecionada não estão disponíveis no seu sistema."

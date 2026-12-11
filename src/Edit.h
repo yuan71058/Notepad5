@@ -255,6 +255,14 @@ enum EditReplaceAllFlag {
 };
 void	EditReplaceAll(EditFindReplace &efr) noexcept;
 void	EditReplaceAllInSelection(EditFindReplace &efr, EditReplaceAllFlag flag = EditReplaceAllFlag_None) noexcept;
+// silent variants, no message box, used when repeating a search over all tabs
+Sci_Position EditFindSilent(EditFindReplace &efr, Sci_Position cpMin, Sci_Position cpMax, bool bSelect) noexcept;
+Sci_Position EditFindAllSilent(EditFindReplace &efr, bool bBookmark) noexcept;
+Sci_Position EditReplaceAllSilent(EditFindReplace &efr) noexcept;
+// search across every opened tab, implemented next to the tab bar
+void	TabSearchFind(EditFindReplace &efr, bool bForward, bool bExtendSelection) noexcept;
+void	TabSearchFindAll(EditFindReplace &efr) noexcept;
+void	TabSearchReplaceAll(EditFindReplace &efr) noexcept;
 bool	EditLineNumDlg(HWND hwndOwner) noexcept;
 void	EditModifyLinesDlg(HWND hwnd) noexcept;
 void	EditEncloseSelectionDlg(HWND hwnd) noexcept;

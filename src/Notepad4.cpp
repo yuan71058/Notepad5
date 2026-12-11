@@ -1735,6 +1735,14 @@ struct EditorTabState {
 	bool bModified;
 	bool bReadOnlyMode;
 	bool bReadOnlyFile;
+	// view level state: Scintilla keeps these in the view, not in the document,
+	// so every tab has to carry its own copy to restore them on switching
+	int iZoom;
+	bool bViewEOLs;
+	bool bViewWhiteSpace;
+	bool bShowIndentGuides;
+	bool bMarkLongLines;
+	int iLongLineMode;
 };
 
 static EditorTabState s_tab[NP2_TAB_MAX];
@@ -1765,6 +1773,41 @@ static inline HANDLE TabGetDocPointer() noexcept {
 	return AsPointer<HANDLE>(SciCall(SCI_GETDOCPOINTER, 0, 0));
 }
 
+// copy the view level settings into the tab
+static void TabSaveViewState(EditorTabState &t) noexcept {
+	t.iZoom = iZoomLevel;
+	t.bViewEOLs = bViewEOLs;
+	t.bViewWhiteSpace = bViewWhiteSpace;
+	t.bShowIndentGuides = bShowIndentGuides;
+	t.bMarkLongLines = bMarkLongLines;
+	t.iLongLineMode = iLongLineMode;
+}
+
+// apply the view level settings of the tab to the view
+static void TabApplyViewState(const EditorTabState &t) noexcept {
+	iZoomLevel = t.iZoom;
+	bViewEOLs = t.bViewEOLs;
+	bViewWhiteSpace = t.bViewWhiteSpace;
+	bShowIndentGuides = t.bShowIndentGuides;
+	bMarkLongLines = t.bMarkLongLines;
+	iLongLineMode = t.iLongLineMode;
+
+	// SCI_SETZOOM reports SCN_ZOOM, MsgNotifyZoom() then refreshes the margins
+	// and the status bar for the new scale
+	if (SciCall_GetZoom() != iZoomLevel) {
+		SciCall_SetZoom(iZoomLevel);
+	}
+	SciCall_SetViewEOL(bViewEOLs);
+	SciCall_SetViewWS(bViewWhiteSpace ? SCWS_VISIBLEALWAYS : SCWS_INVISIBLE);
+	Style_SetIndentGuides(bShowIndentGuides);
+	if (bMarkLongLines) {
+		SciCall_SetEdgeMode((iLongLineMode == EDGE_LINE) ? EDGE_LINE : EDGE_BACKGROUND);
+		Style_SetLongLineColors();
+	} else {
+		SciCall_SetEdgeMode(EDGE_NONE);
+	}
+}
+
 // remember the live editor state in the active tab
 static void TabSaveState() noexcept {
 	if (s_iTabCount == 0) {
@@ -1780,6 +1823,12 @@ static void TabSaveState() noexcept {
 	t.bModified = bDocumentModified || iCurrentEncoding != iOriginalEncoding;
 	t.bReadOnlyMode = bReadOnlyMode;
 	t.bReadOnlyFile = bReadOnlyFile;
+	TabSaveViewState(t);
+	// "find all" marks the matches in background; leave the timer behind with
+	// the document it belongs to instead of letting it run on another one
+	if (editMarkAll.pending) {
+		editMarkAll.Stop();
+	}
 }
 
 // make the active tab the live editor state
@@ -1812,6 +1861,7 @@ static void TabLoadState() noexcept {
 	}
 	Style_LoadTabSettings(pLexCurrent);
 	fvCurFile.Apply();
+	TabApplyViewState(t);
 	// keep the global wrap flag in step with the tab, MsgSize() re-applies it
 	fWordWrapG = fvCurFile.fWordWrap;
 	UpdateStatusBarCache(StatusItem_Lexer);
@@ -1821,6 +1871,10 @@ static void TabLoadState() noexcept {
 	UpdateDocumentModificationStatus();
 	UpdateToolbar();
 	UpdateStatusbar();
+	// watch the file of this tab: the change notification and the recorded
+	// timestamp belong to one path, checking them against another file reports
+	// spurious external modifications right after switching
+	InstallFileWatching(false);
 }
 
 static bool TabSwitchTo(int index) noexcept {
@@ -1859,6 +1913,8 @@ static int TabNewEmpty() noexcept {
 	t.iEncoding = iDefaultEncoding;
 	t.iOriginalEncoding = iDefaultEncoding;
 	t.iEolMode = GetScintillaEOLMode(iDefaultEOLMode);
+	// a new tab starts with the view settings of the tab it was opened from
+	TabSaveViewState(t);
 	s_iTabActive = index;
 	s_iTabCount++;
 	TabLoadState();
@@ -1925,6 +1981,142 @@ static bool TabCloseAll() noexcept {
 	}
 	// the last tab resets to an empty untitled document
 	return TabCloseActive();
+}
+
+//=============================================================================
+//
+// Searching across all opened tabs
+//
+// Every tab owns its document, so a search that is meant to cover all of them
+// walks the tabs, switches the view to each document, searches it without any
+// message box, and finally returns to the tab the search started from.
+//
+void TabSearchFind(EditFindReplace &efr, bool bForward, bool bExtendSelection) noexcept {
+	if (!efr.Prepare(FindReplaceStatus_FindUpdated)) {
+		return;
+	}
+
+	// extending a selection stays inside one document
+	if (bExtendSelection) {
+		if (bForward) {
+			EditFindNext(efr, true);
+		} else {
+			EditFindPrev(efr, true);
+		}
+		return;
+	}
+
+	const int iActive = s_iTabActive;
+	// the active document first, from the caret
+	const Sci_Position iPos = bForward
+		? EditFindSilent(efr, SciCall_GetSelectionEnd(), SciCall_GetLength(), true)
+		: EditFindSilent(efr, SciCall_GetSelectionStart(), 0, true);
+	if (iPos >= 0) {
+		return;
+	}
+
+	for (int step = 1; step < s_iTabCount; step++) {
+		int index = iActive + (bForward? step : -step);
+		if (index < 0) {
+			index += s_iTabCount;
+		} else if (index >= s_iTabCount) {
+			index -= s_iTabCount;
+		}
+		if (!TabSwitchTo(index)) {
+			continue;
+		}
+		const Sci_Position iLength = SciCall_GetLength();
+		const Sci_Position iFound = bForward
+			? EditFindSilent(efr, 0, iLength, true)
+			: EditFindSilent(efr, iLength, 0, true);
+		if (iFound >= 0) {
+			return;
+		}
+	}
+
+	if (s_iTabActive != iActive) {
+		TabSwitchTo(iActive);
+	}
+	InfoBoxWarn(MB_OK, L"MsgNotFound", IDS_NOTFOUND);
+}
+
+// count the matches of every tab, marking them in the documents; the summary
+// tells how many were found and in how many tabs
+void TabSearchFindAll(EditFindReplace &efr) noexcept {
+	if (!efr.Prepare(FindReplaceStatus_FindUpdated)) {
+		return;
+	}
+
+	const bool bBookmark = (iFindReplaceOption & FindReplaceOption_FindAllBookmark) != 0;
+	const int iActive = s_iTabActive;
+	Sci_Position iTotal = 0;
+	int iFiles = 0;
+
+	// Show wait cursor...
+	BeginWaitCursor();
+	for (int index = 0; index < s_iTabCount; index++) {
+		if (index != s_iTabActive && !TabSwitchTo(index)) {
+			continue;
+		}
+		const Sci_Position iCount = EditFindAllSilent(efr, bBookmark);
+		if (iCount > 0) {
+			iTotal += iCount;
+			iFiles++;
+		}
+	}
+	if (s_iTabActive != iActive) {
+		TabSwitchTo(iActive);
+	}
+	EndWaitCursor();
+
+	if (iTotal > 0) {
+		WCHAR tchTotal[32];
+		WCHAR tchFiles[32];
+		FormatNumber(tchTotal, iTotal);
+		FormatNumber(tchFiles, iFiles);
+		InfoBoxInfo(MB_OK, L"MsgFoundCount", IDS_TAB_FIND_ALL, tchTotal, tchFiles);
+	} else {
+		InfoBoxWarn(MB_OK, L"MsgNotFound", IDS_NOTFOUND);
+	}
+}
+
+// replace the matches of every tab, each document keeps its own undo history
+void TabSearchReplaceAll(EditFindReplace &efr) noexcept {
+	if (!efr.Prepare(FindReplaceStatus_ReplaceCheckMask)) {
+		return;
+	}
+
+	const int iActive = s_iTabActive;
+	Sci_Position iTotal = 0;
+	int iFiles = 0;
+
+	// Show wait cursor...
+	BeginWaitCursor();
+	for (int index = 0; index < s_iTabCount; index++) {
+		if (index != s_iTabActive && !TabSwitchTo(index)) {
+			continue;
+		}
+		const Sci_Position iCount = EditReplaceAllSilent(efr);
+		if (iCount > 0) {
+			iTotal += iCount;
+			iFiles++;
+		}
+	}
+	if (s_iTabActive != iActive) {
+		TabSwitchTo(iActive);
+	}
+	EndWaitCursor();
+
+	if (iTotal > 0) {
+		EditEnsureSelectionVisible();
+		WCHAR tchTotal[32];
+		WCHAR tchFiles[32];
+		FormatNumber(tchTotal, iTotal);
+		FormatNumber(tchFiles, iFiles);
+		InfoBoxInfo(MB_OK, L"MsgReplaceCount", IDS_TAB_REPLACE_ALL, tchTotal, tchFiles);
+	} else {
+		InfoBoxWarn(MB_OK, L"MsgNotFound", IDS_NOTFOUND);
+	}
 }
 
 // Tabs share the strip width: wide when few, narrower as more open

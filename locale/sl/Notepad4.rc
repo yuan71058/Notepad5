@@ -1092,7 +1092,7 @@ BEGIN
     CONTROL         "",IDC_SCI_PAGE_LINK,"SysLink",WS_TABSTOP,45,128,94,10
 END
 
-IDD_FIND DIALOGEX 0, 0, 290, 124
+IDD_FIND DIALOGEX 0, 0, 290, 138
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Find Text"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1121,12 +1121,13 @@ BEGIN
     AUTOCHECKBOX    "&Use Boost Regex",IDC_FIND_CXXREGEX,132,85,90,10,WS_TABSTOP
     AUTOCHECKBOX    "Use &monospaced font",IDC_USEMONOSPACEDFONT,132,97,90,10,WS_TABSTOP
     CONTROL         "<a>Goto Replace (Ctrl+H)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,140,109,80,10
+    AUTOCHECKBOX    "V &vseh zavihkih",IDC_FINDALLTABS,7,121,124,10,WS_TABSTOP
     CONTROL         "<a>Save Position</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,223,97,60,10
     CONTROL         "<a>Reset Position</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,223,108,60,10
-    SCROLLBAR       IDC_RESIZEGRIP2,230,108,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
+    SCROLLBAR       IDC_RESIZEGRIP2,230,122,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
-IDD_REPLACE DIALOGEX 0, 0, 290, 154
+IDD_REPLACE DIALOGEX 0, 0, 290, 168
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Replace Text"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1160,9 +1161,10 @@ BEGIN
     AUTOCHECKBOX    "&Use Boost Regex",IDC_FIND_CXXREGEX,132,114,90,10,WS_TABSTOP
     AUTOCHECKBOX    "Use &monospaced font",IDC_USEMONOSPACEDFONT,132,126,90,10,WS_TABSTOP
     CONTROL         "<a>Goto Find (Ctrl+F)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,140,139,80,10
+    AUTOCHECKBOX    "V &vseh zavihkih",IDC_FINDALLTABS,7,151,124,10,WS_TABSTOP
     CONTROL         "<a>Save Position</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,223,126,60,10
     CONTROL         "<a>Reset Position</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,223,138,60,10
-    SCROLLBAR       IDC_RESIZEGRIP2,230,138,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
+    SCROLLBAR       IDC_RESIZEGRIP2,230,152,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
 IDD_RUN DIALOGEX 0, 0, 234, 86
@@ -1842,6 +1844,8 @@ BEGIN
     IDS_FIND_WRAPRE         "Reached the beginning of the document, restarting search at the end."
     IDS_NOTFOUND            "The specified text was not found."
     IDS_REPLCOUNT           "%s occurrences of the specified text have been replaced."
+    IDS_TAB_FIND_ALL        "Najdenih %s ujemanj v %s zavihkih."
+    IDS_TAB_REPLACE_ALL     "Zamenjanih %s pojavitev v %s zavihkih."
     IDS_ASK_ENCODING        "Switching the file encoding from ANSI to non-ANSI (and vice versa) may replace unsupported text with default characters, and the undo history will be cleared. Continue?"
     IDS_ASK_ENCODING2       "You are about to change the encoding of an empty file from ANSI to non-ANSI. Note that this will clear the undo history, as it can't be synchronized with the new encoding. Continue?"
     IDS_ERR_ENCODINGNA      "Code page conversion tables for the selected encoding are not available on your system."

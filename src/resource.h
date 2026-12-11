@@ -91,6 +91,7 @@
 #define IDC_FIND_DOTALL					127
 #define IDC_SAVEPOSITION				128
 #define IDC_RESETPOSITION				129
+#define IDC_FINDALLTABS					138
 // IDR_ACCFINDREPLACE
 #define IDACC_FIND						130
 #define IDACC_REPLACE					131
@@ -1072,6 +1073,8 @@
 #define IDS_TAB_CLOSE					61219
 #define IDS_TAB_CLOSE_OTHERS			61220
 #define IDS_TAB_CLOSE_ALL				61221
+#define IDS_TAB_FIND_ALL				61222
+#define IDS_TAB_REPLACE_ALL				61223
 // Lexer and Style 63000
 
 // Next default values for new objects

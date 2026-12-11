@@ -1092,7 +1092,7 @@ BEGIN
     CONTROL         "",IDC_SCI_PAGE_LINK,"SysLink",WS_TABSTOP,45,128,94,10
 END
 
-IDD_FIND DIALOGEX 0, 0, 300, 124
+IDD_FIND DIALOGEX 0, 0, 300, 138
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Suchen"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1121,12 +1121,13 @@ BEGIN
     AUTOCHECKBOX    "Nutze Boost Re&gex",IDC_FIND_CXXREGEX,132,85,90,10,WS_TABSTOP
     AUTOCHECKBOX    "Nutze &Festbreitenschrift",IDC_USEMONOSPACEDFONT,132,97,90,10,WS_TABSTOP
     CONTROL         "<a>Ersetzen (Strg+H)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,141,109,80,10
+    AUTOCHECKBOX    "In &allen Tabs",IDC_FINDALLTABS,7,121,124,10,WS_TABSTOP
     CONTROL         "<a>Position speichern</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,223,97,70,10
     CONTROL         "<a>Position zurücksetzen</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,223,109,70,10
-    SCROLLBAR       IDC_RESIZEGRIP2,230,109,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
+    SCROLLBAR       IDC_RESIZEGRIP2,230,122,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
-IDD_REPLACE DIALOGEX 0, 0, 300, 154
+IDD_REPLACE DIALOGEX 0, 0, 300, 168
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Suchen und Ersetzen"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1160,9 +1161,10 @@ BEGIN
     AUTOCHECKBOX    "Nutze Boost Re&gex",IDC_FIND_CXXREGEX,132,114,90,10,WS_TABSTOP
     AUTOCHECKBOX    "Nutze &Festbreitenschrift",IDC_USEMONOSPACEDFONT,132,126,90,10,WS_TABSTOP
     CONTROL         "<a>Suchen (Strg+F)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,141,138,80,10
+    AUTOCHECKBOX    "In &allen Tabs",IDC_FINDALLTABS,7,151,124,10,WS_TABSTOP
     CONTROL         "<a>Position speichern</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,223,126,70,10
     CONTROL         "<a>Position zurücksetzen</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,223,138,70,10
-    SCROLLBAR       IDC_RESIZEGRIP2,230,138,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
+    SCROLLBAR       IDC_RESIZEGRIP2,230,152,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
 IDD_RUN DIALOGEX 0, 0, 234, 86
@@ -1842,6 +1844,8 @@ BEGIN
     IDS_FIND_WRAPRE         "Anfang des Dokuments erreicht. Suche am Ende neustarten?"
     IDS_NOTFOUND            "Der Suchtext konnte nicht gefunden werden."
     IDS_REPLCOUNT           "%s mal wurde der Suchtext gefunden und ersetzt."
+    IDS_TAB_FIND_ALL        "%s Treffer in %s Tab(s) gefunden."
+    IDS_TAB_REPLACE_ALL     "%s Vorkommen in %s Tab(s) ersetzt."
     IDS_ASK_ENCODING        "Das Wechseln der Codierung von ANSI zu Nicht-ANSI (und umgekehrt) wird nicht unterstützten Text mit Standard Zeichen ersetzen, und der Änderungsverlauf wird gelöscht. Trotzdem fortfahren?"
     IDS_ASK_ENCODING2       "Das Wechseln der Codierung eines leeren Dokuments von ANSI zu Nicht-ANSI löscht den Änderungsverlauf, da dieser mit der neuen Codierung nicht synchronisiert werden kann. Trotzdem fortfahren?"
     IDS_ERR_ENCODINGNA      "Die Zeichensatz Konvertierungstabelle für die gewählte Codierung ist auf diesem System nicht vorhanden."

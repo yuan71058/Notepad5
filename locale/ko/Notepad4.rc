@@ -1092,7 +1092,7 @@ BEGIN
     CONTROL         "",IDC_SCI_PAGE_LINK,"SysLink",WS_TABSTOP,45,128,94,10
 END
 
-IDD_FIND DIALOGEX 0, 0, 317, 124
+IDD_FIND DIALOGEX 0, 0, 317, 138
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "텍스트 찾기"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1121,12 +1121,13 @@ BEGIN
     AUTOCHECKBOX    "부스트 정규식 사용(&U)",IDC_FIND_CXXREGEX,140,85,90,10,WS_TABSTOP
     AUTOCHECKBOX    "고정폭 글꼴 사용(&M)",IDC_USEMONOSPACEDFONT,140,97,75,10,WS_TABSTOP
     CONTROL         "<a>바꾸기로 이동(Ctrl+H)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,140,109,105,10
+    AUTOCHECKBOX    "모든 탭에서 찾기(&A)",IDC_FINDALLTABS,7,121,124,10,WS_TABSTOP
     CONTROL         "<a>위치 저장</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,250,97,60,10
     CONTROL         "<a>위치 초기화</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,250,108,60,10
     SCROLLBAR       IDC_RESIZEGRIP2,255,108,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
-IDD_REPLACE DIALOGEX 0, 0, 317, 154
+IDD_REPLACE DIALOGEX 0, 0, 317, 168
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "텍스트 바꾸기"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1160,6 +1161,7 @@ BEGIN
     AUTOCHECKBOX    "부스트 정규식 사용(&U)",IDC_FIND_CXXREGEX,140,114,90,10,WS_TABSTOP
     AUTOCHECKBOX    "고정폭 글꼴 사용(&M)",IDC_USEMONOSPACEDFONT,140,126,75,10,WS_TABSTOP
     CONTROL         "<a>찾기로 이동(Ctrl+F)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,140,139,105,10
+    AUTOCHECKBOX    "모든 탭에서 찾기(&A)",IDC_FINDALLTABS,7,151,124,10,WS_TABSTOP
     CONTROL         "<a>위치 저장</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,250,126,60,10
     CONTROL         "<a>위치 초기화</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,250,138,60,10
     SCROLLBAR       IDC_RESIZEGRIP2,255,138,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
@@ -1842,6 +1844,8 @@ BEGIN
     IDS_FIND_WRAPRE         "문서의 시작 부분에 도달하여 끝에서 검색을 다시 시작했습니다."
     IDS_NOTFOUND            "지정된 텍스트를 찾을 수 없습니다."
     IDS_REPLCOUNT           "%s개의 지정된 텍스트가 대체되었습니다."
+    IDS_TAB_FIND_ALL        "%s개 일치(%s개 탭)."
+    IDS_TAB_REPLACE_ALL     "%s개 바꿈(%s개 탭)."
     IDS_ASK_ENCODING        "파일 인코딩을 ANSI에서 비 ANSI로 (또는 그 반대로) 전환하면 지원되지 않는 텍스트가 기본 문자로 대체될 수 있으며 실행 취소 기록이 지워집니다. 계속하시겠습니까?"
     IDS_ASK_ENCODING2       "빈 파일의 인코딩을 ANSI에서 비 ANSI로 변경하려고합니다. 새 인코딩과 동기화할 수 없으므로 실행 취소 기록이 지워집니다. 계속하시셌습니까?"
     IDS_ERR_ENCODINGNA      "선택한 인코딩에 대한 코드 페이지 변환표는 시스템에서 사용할 수 없습니다."

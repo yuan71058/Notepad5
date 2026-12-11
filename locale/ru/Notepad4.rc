@@ -1093,7 +1093,7 @@ BEGIN
     CONTROL         "",IDC_SCI_PAGE_LINK,"SysLink",WS_TABSTOP,45,128,94,10
 END
 
-IDD_FIND DIALOGEX 0, 0, 334, 124
+IDD_FIND DIALOGEX 0, 0, 334, 138
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Поиск текста"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1122,12 +1122,13 @@ BEGIN
     AUTOCHECKBOX    "Использовать Boost.Regex",IDC_FIND_CXXREGEX,152,85,101,10,WS_TABSTOP
     AUTOCHECKBOX    "&Моноширинный шрифт",IDC_USEMONOSPACEDFONT,152,97,101,10,WS_TABSTOP
     CONTROL         "<a>К замене (Ctrl+H)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,140,125,80,10
+    AUTOCHECKBOX    "Во &всех вкладках",IDC_FINDALLTABS,7,121,124,10,WS_TABSTOP
     CONTROL         "<a>Сохранить позицию</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,263,97,68,10
     CONTROL         "<a>Сбросить позицию</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,263,108,80,10
-    SCROLLBAR       IDC_RESIZEGRIP2,230,108,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
+    SCROLLBAR       IDC_RESIZEGRIP2,230,122,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
-IDD_REPLACE DIALOGEX 0, 0, 330, 154
+IDD_REPLACE DIALOGEX 0, 0, 330, 168
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Замена текста"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1161,9 +1162,10 @@ BEGIN
     AUTOCHECKBOX    "Использовать Boost.Regex",IDC_FIND_CXXREGEX,152,114,101,10,WS_TABSTOP
     AUTOCHECKBOX    "Моно&ширинный шрифт",IDC_USEMONOSPACEDFONT,152,126,101,10,WS_TABSTOP
     CONTROL         "<a>К поиску (Ctrl+F)</a>",IDC_TOGGLEFINDREPLACE, "SysLink",WS_TABSTOP,140,169,80,10
+    AUTOCHECKBOX    "Во &всех вкладках",IDC_FINDALLTABS,7,151,124,10,WS_TABSTOP
     CONTROL         "<a>Сохранить позицию</a>",IDC_SAVEPOSITION,"SysLink",WS_TABSTOP,263,130,90,10
     CONTROL         "<a>Сброс позиции</a>",IDC_RESETPOSITION,"SysLink",WS_TABSTOP,263,142,90,10
-    SCROLLBAR       IDC_RESIZEGRIP2,230,138,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
+    SCROLLBAR       IDC_RESIZEGRIP2,230,152,10,10,SBS_SIZEGRIP | WS_CLIPSIBLINGS
 END
 
 IDD_RUN DIALOGEX 0, 0, 234, 86
@@ -1843,6 +1845,8 @@ BEGIN
     IDS_FIND_WRAPRE         "Достигнуто начало документа, повтор поиска с конца."
     IDS_NOTFOUND            "Указанный текст не найден."
     IDS_REPLCOUNT           "Заменено вхождений указанного текста: %s."
+    IDS_TAB_FIND_ALL        "Найдено %s совпадений в %s вкладках."
+    IDS_TAB_REPLACE_ALL     "Заменено %s совпадений в %s вкладках."
     IDS_ASK_ENCODING        "Переключение кодировки файла с ANSI на не-ANSI (и наоборот) может привести к замене неподдерживаемого текста символами по умолчанию, и журнал отмен будет удалён. Продолжить?"
     IDS_ASK_ENCODING2       "Вы собираетесь изменить кодировку пустого файла с ANSI на не-ANSI. Обратите внимание, что при этом будет удалена история отмен, поскольку её невозможно синхронизировать с новой кодировкой. Продолжить?"
     IDS_ERR_ENCODINGNA      "В системе недоступны таблицы преобразования кодовых страниц для выбранной кодировки."
