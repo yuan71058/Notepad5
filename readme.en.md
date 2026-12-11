@@ -39,9 +39,9 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ![Light theme](doc/images/light-theme.png)
 
-**About dialog**: version and build info (`26.17 r6392`, built with GCC 15.2.0), plus the GitHub project page and this project's Gitee repository link.
+**About dialog**: version and build info (`26.18 r6392`, built with GCC 15.2.0), plus the GitHub project page and this project's Gitee repository link.
 
-<p align="center"><img src="doc/images/about-gitee.png" alt="About dialog" width="462"></p>
+<p align="center"><img src="doc/images/about-gitee.png" alt="About dialog" width="594"></p>
 
 ---
 
@@ -53,19 +53,19 @@ Every package carries the same features; pick whichever packaging you prefer.
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.17.6392-win64.zip` | x64 | single-file build, recommended |
-| `Notepad5-v26.17.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
+| `Notepad5-v26.18.6392-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.18.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
 
 **Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; three language flavours:
 
 | Package | Arch | UI language |
 | --- | :---: | --- |
-| `Notepad5-v26.17.6392-win64-folder.zip` | x64 | bilingual, follows the system |
-| `Notepad5-v26.17.6392-win32-folder.zip` | x86 | bilingual, follows the system |
-| `Notepad5-v26.17.6392-win64-folder-zh.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
-| `Notepad5-v26.17.6392-win32-folder-zh.zip` | x86 | **Chinese**, same |
-| `Notepad5-v26.17.6392-win64-folder-en.zip` | x64 | **English**: no Chinese DLL, smallest package |
-| `Notepad5-v26.17.6392-win32-folder-en.zip` | x86 | **English**, same |
+| `Notepad5-v26.18.6392-win64-folder.zip` | x64 | bilingual, follows the system |
+| `Notepad5-v26.18.6392-win32-folder.zip` | x86 | bilingual, follows the system |
+| `Notepad5-v26.18.6392-win64-folder-zh.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.18.6392-win32-folder-zh.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.18.6392-win64-folder-en.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.18.6392-win32-folder-en.zip` | x86 | **English**, same |
 
 Unzip anywhere and run `Notepad5.exe` — portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
@@ -145,7 +145,8 @@ Switch inside the program: **Settings → Language** offers System Language / En
 | Packages needed a `locale\` tree plus `matepath.exe` | The default is now the embedded package: English resources are compiled into the exe, the Chinese ones become `Notepad5.dll` / `matepath.dll`, embedded as RCDATA (202 / 203) and unpacked at startup by `ExtractEmbeddedLocaleDLLs()` to `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; the loader falls back to that folder, and `matepath.exe` (201) is unpacked on demand by `TryBrowseFile()` — the package holds one exe. The folder package is kept as well (`-Layout folder`, both embed switches compiled out), and both shapes ship side by side |
 | Settings could only live next to the exe, so installing under Program Files needed rights | `FindIniFile()` defaults to `%LOCALAPPDATA%\Notepad5\Notepad5.ini` and only uses portable mode when a `Notepad5.ini` already sits next to the exe |
 | The UI language was fixed at build time | The Language menu is back with System Language / English / 中文(简体) and sits under Settings → Language; the 10 locales that are not built are dropped from the menu, and any language without a resource DLL (Chinese in the English folder build, say) is removed from the menu at startup |
-| `locale\zh-Hans\Notepad4.rc` pointed at `..\doc\Notepad5 DarkTheme.ini`, one level too shallow | The build failed with `can't open file`; fixed to `..\..\doc\`, matching the `..\..\res\` prefix used elsewhere in the same file |
+| Closing an unsaved document asked whether to save twice | The exit path already calls `TabsSaveAll()`, which prompts for every modified tab including the active one, and then called `FileSave(FileSaveFlag_Ask)` on the active document once more; the duplicate is gone and `ExitApplication()` keeps only `TabsSaveAll()` |
+| Dropping several files opened only the first and silently dropped the rest | `MsgDropFiles()` asked `DragQueryFile()` for index 0 only; it now reads the file count and loads each path into its own tab (`FileLoad()` asks for a new tab when needed), while a dropped folder still opens the file dialog and only when it is the single item || `locale\zh-Hans\Notepad4.rc` pointed at `..\doc\Notepad5 DarkTheme.ini`, one level too shallow | The build failed with `can't open file`; fixed to `..\..\doc\`, matching the `..\..\res\` prefix used elsewhere in the same file |
 
 ---
 
@@ -178,7 +179,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout 
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
 
 # packages: -Layout embedded|folder|folder-zh|folder-en|both|all, output in build\release
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout all
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.18.6392 -Arch all -Layout all
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.

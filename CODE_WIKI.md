@@ -1,6 +1,6 @@
 # Notepad5 代码文档（Code Wiki）
 
-本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.17.6392`（上游 `r6392`，`VERSION_HASH 7b269f54`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
+本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.18.6392`（上游 `r6392`，`VERSION_HASH 7b269f54`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
 
 Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态改成一个 exe 同时带中英文界面，并把 matepath 文件浏览器一起编进去。工程文件、源码文件名仍是上游的 `Notepad4.*`，只有可执行文件名与资源里的产品标识换成了 Notepad5。
 
@@ -264,7 +264,7 @@ build\singlefile_build.ps1 x64   -Layout folder -UILanguage en   # 目录版（�
 ### 7.3 打包
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout all
+build\mingw\pack_release.ps1 -Version v26.18.6392 -Arch all -Layout all
 ```
 
 `-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all`，决定打哪几种包：单文件版沿用 `Notepad5-<ver>-<arch>.zip`，目录版加 `-folder`、`-folder-zh`、`-folder-en` 后缀（`Notepad5-<ver>-win64-folder.zip` 等）。`both` = 单文件版 + 双语目录版（4 个包），`all` = 八种（每架构 4 个）。

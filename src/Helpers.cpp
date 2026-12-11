@@ -31,6 +31,7 @@
 #include <uxtheme.h>
 #include <vssym32.h>
 #include <cstdio>
+#include <cstring>
 #include "config.h"
 #include "Helpers.h"
 #include "DarkMode.h"
@@ -1719,12 +1720,6 @@ bool ExtractEmbeddedResource(UINT id, LPCWSTR lpszPath) noexcept {
 		return false;
 	}
 
-	WIN32_FILE_ATTRIBUTE_DATA fad;
-	if (GetFileAttributesEx(lpszPath, GetFileExInfoStandard, &fad)
-		&& fad.nFileSizeLow == cbRes && fad.nFileSizeHigh == 0) {
-		return true;
-	}
-
 	const HGLOBAL hMem = LoadResource(nullptr, hRes);
 	if (hMem == nullptr) {
 		return false;
@@ -1732,6 +1727,32 @@ bool ExtractEmbeddedResource(UINT id, LPCWSTR lpszPath) noexcept {
 	const void *pvRes = LockResource(hMem);
 	if (pvRes == nullptr) {
 		return false;
+	}
+
+	// Reuse an existing copy only when the bytes match. Two builds can produce a
+	// same-size file with different content (an edited dialog template, say), and
+	// reusing by size alone would keep loading the stale resources.
+	WIN32_FILE_ATTRIBUTE_DATA fad;
+	if (GetFileAttributesEx(lpszPath, GetFileExInfoStandard, &fad)
+		&& fad.nFileSizeLow == cbRes && fad.nFileSizeHigh == 0) {
+		const HANDLE hRead = CreateFileW(lpszPath, GENERIC_READ, FILE_SHARE_READ, nullptr,
+			OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (hRead != INVALID_HANDLE_VALUE) {
+			bool bSame = false;
+			const HANDLE hMap = CreateFileMappingW(hRead, nullptr, PAGE_READONLY, 0, 0, nullptr);
+			if (hMap != nullptr) {
+				const void *pvFile = MapViewOfFile(hMap, FILE_MAP_READ, 0, 0, 0);
+				if (pvFile != nullptr) {
+					bSame = memcmp(pvFile, pvRes, cbRes) == 0;
+					UnmapViewOfFile(pvFile);
+				}
+				CloseHandle(hMap);
+			}
+			CloseHandle(hRead);
+			if (bSame) {
+				return true;
+			}
+		}
 	}
 
 	// Clear the read-only bit left by an older copy, then overwrite.

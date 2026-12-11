@@ -1,6 +1,6 @@
 # Notepad5 Code Wiki
 
-This document describes the working tree at `E:\SRC\notepad4-main`, version `26.17.6392` (upstream `r6392`, `VERSION_HASH 7b269f54`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
+This document describes the working tree at `E:\SRC\notepad4-main`, version `26.18.6392` (upstream `r6392`, `VERSION_HASH 7b269f54`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
 
 Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the release is a single exe carrying both Chinese and English UI, and the matepath file browser is compiled into that exe. Project files and source file names are still upstream's `Notepad4.*`; only the executable name and the product identifiers inside resources say Notepad5.
 
@@ -264,7 +264,7 @@ The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mi
 ### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout all
+build\mingw\pack_release.ps1 -Version v26.18.6392 -Arch all -Layout all
 ```
 
 `-Layout` takes `embedded`, `folder`, `folder-zh`, `folder-en`, `both` or `all`: the single-file package keeps `Notepad5-<ver>-<arch>.zip`, the folder ones add `-folder`, `-folder-zh` or `-folder-en` (`Notepad5-<ver>-win64-folder.zip` and friends). `both` means single-file plus the bilingual folder build (four zips), `all` means eight (four per architecture).

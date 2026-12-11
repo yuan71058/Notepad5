@@ -39,9 +39,9 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ![亮色主题](doc/images/light-theme.png)
 
-**关于对话框**：版本与构建信息（`26.17 r6392`、GCC 15.2.0 编译日期），下方是项目 GitHub 主页与本项目 Gitee 仓库链接。
+**关于对话框**：版本与构建信息（`26.18 r6392`、GCC 15.2.0 编译日期），下方是项目 GitHub 主页与本项目 Gitee 仓库链接。
 
-<p align="center"><img src="doc/images/about-gitee.png" alt="关于对话框" width="462"></p>
+<p align="center"><img src="doc/images/about-gitee.png" alt="关于对话框" width="594"></p>
 
 ---
 
@@ -53,19 +53,19 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.17.6392-win64.zip` | x64 | 单文件版，推荐 |
-| `Notepad5-v26.17.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
+| `Notepad5-v26.18.6392-win64.zip` | x64 | 单文件版，推荐 |
+| `Notepad5-v26.18.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
 
 **目录版**——`matepath.exe`（及中文 DLL）就在 exe 旁边，运行期不写用户目录；按界面语言分三种：
 
 | 包 | 架构 | 界面语言 |
 | --- | :---: | --- |
-| `Notepad5-v26.17.6392-win64-folder.zip` | x64 | 双语，默认跟随系统 |
-| `Notepad5-v26.17.6392-win32-folder.zip` | x86 | 双语，默认跟随系统 |
-| `Notepad5-v26.17.6392-win64-folder-zh.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
-| `Notepad5-v26.17.6392-win32-folder-zh.zip` | x86 | **中文**，同上 |
-| `Notepad5-v26.17.6392-win64-folder-en.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
-| `Notepad5-v26.17.6392-win32-folder-en.zip` | x86 | **英文**，同上 |
+| `Notepad5-v26.18.6392-win64-folder.zip` | x64 | 双语，默认跟随系统 |
+| `Notepad5-v26.18.6392-win32-folder.zip` | x86 | 双语，默认跟随系统 |
+| `Notepad5-v26.18.6392-win64-folder-zh.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
+| `Notepad5-v26.18.6392-win32-folder-zh.zip` | x86 | **中文**，同上 |
+| `Notepad5-v26.18.6392-win64-folder-en.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
+| `Notepad5-v26.18.6392-win32-folder-en.zip` | x86 | **英文**，同上 |
 
 解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。
@@ -145,6 +145,8 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 配置只能写在 exe 同级，装到 Program Files 就得提权 | `FindIniFile()` 改为默认 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，只有 exe 同级已存在 `Notepad5.ini` 时才走便携模式 |
 | 界面语言固定死在包里，换语言要换包 | 语言菜单恢复为「系统语言 / English / 中文(简体)」并移到「设置 → 语言」；未出包的 10 种语言从菜单里去掉；缺资源 DLL 的语种（如英文目录版里的中文）启动时自动从菜单移除 |
 | 帮助菜单里「项目主页 / 最新发布版本 / 问题反馈 / 功能请求 / 在线 Wiki」全指向上游 zufuliu/notepad4 | 改为本项目：主页与 Releases/Issues 走 `github.com/yuan71058/Notepad5`；「在线 Wiki」按界面语言分流，中文界面打开 `CODE_WIKI.md`，英文界面打开 `CODE_WIKI.en.md`；关于对话框补 `gitee.com/yuan71058/notepad5` 镜像链接；matepath 的关于页同步 |
+| 关掉未保存的文档时，「是否保存」弹两次 | 退出流程里 `TabsSaveAll()` 已逐个标签提示（含当前标签），之后又对当前文档调了一次 `FileSave(FileSaveFlag_Ask)`；删掉重复调用，`ExitApplication()` 只留 `TabsSaveAll()` |
+| 一次拖入多个文件只打开第一个，其余被静默丢弃 | `MsgDropFiles()` 只向 `DragQueryFile()` 取了索引 0；改为按文件总数逐个装载，每个文件各占一个标签（`FileLoad()` 会自动要新标签），文件夹仍只弹选择框且仅当它是唯一一项 |
 | `locale\zh-Hans\Notepad4.rc` 引用 `..\doc\Notepad5 DarkTheme.ini` 少一层目录 | 编译时报 `can't open file`；补成 `..\..\doc\`，与同一文件里的 `..\..\res\` 前缀一致 |
 
 ---
@@ -178,7 +180,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout 
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
 
 # 打包：-Layout embedded|folder|folder-zh|folder-en|both|all，产物在 build\release
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.17.6392 -Arch all -Layout all
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.18.6392 -Arch all -Layout all
 ```
 
 脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：每种布局（含语言变体）每个架构编一套目标文件，因为内嵌开关与默认语言不同、不能共用；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，单文件版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL，英文版不放），靠 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>` 走读取与默认语言路径。所有布局都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。
