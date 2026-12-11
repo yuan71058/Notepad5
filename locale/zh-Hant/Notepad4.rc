@@ -1845,6 +1845,7 @@ BEGIN
     IDS_NOTFOUND            "找不到指定的文字。"
     IDS_REPLCOUNT           "找到的 %s 指定文字已經取代。"
     IDS_TAB_FIND_ALL        "找到 %s 處符合，分布在 %s 個標籤中。"
+    IDS_FIND_RESULTS        "搜尋結果：%s 處，%s 個標籤"
     IDS_TAB_REPLACE_ALL     "取代了 %s 處，涉及 %s 個標籤。"
     IDS_ASK_ENCODING        "將檔案編碼從 ANSI 切換到非 ANSI(或反之)可能將不支援的字元取代為預設字元，並且編輯歷程將被清除。要繼續嗎？"
     IDS_ASK_ENCODING2       "您即將變更一個空檔案的編碼，從 ANSI 到非 ANSI。請注意，這會清除編輯歷程，因歷程記錄無法與新的編碼同步。要繼續嗎？"

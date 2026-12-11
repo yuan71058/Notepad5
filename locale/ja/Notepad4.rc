@@ -1845,6 +1845,7 @@ BEGIN
     IDS_NOTFOUND            "指定の文字列は見つかりませんでした。"
     IDS_REPLCOUNT           "%s か所の指定の文字列を置換しました。"
     IDS_TAB_FIND_ALL        "%s 件一致（%s 個のタブ）。"
+    IDS_FIND_RESULTS        "検索結果: %s 件 (%s 個のタブ)"
     IDS_TAB_REPLACE_ALL     "%s 件置換（%s 個のタブ）。"
     IDS_ASK_ENCODING        "文字コードを ANSI から 非ANCI へと変換すると (その逆も)、未対応の文字は所定の文字に置換され、また「元に戻す」の履歴も消去されます。\n続行しますか？"
     IDS_ASK_ENCODING2       "空のファイルの文字コードを ANSI から 非ANCI へと変更しようとしています。引き継げないので「元に戻す」の履歴が消去されます。\n続行しますか？"

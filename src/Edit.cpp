@@ -5439,8 +5439,9 @@ Sci_Position EditFindSilent(EditFindReplace &efr, Sci_Position cpMin, Sci_Positi
 }
 
 // count the matches in the whole document, optionally marking them the way
-// "find all" does: occurrence indicator plus a bookmark
-Sci_Position EditFindAllSilent(EditFindReplace &efr, bool bBookmark) noexcept {
+// "find all" does: occurrence indicator plus a bookmark; when iTab is given,
+// every hit is also reported to the result list of the tab bar
+Sci_Position EditFindAllSilent(EditFindReplace &efr, bool bBookmark, int iTab) noexcept {
 	const Sci_Position iLength = SciCall_GetLength();
 	Sci_TextToFindFull ttf = { { 0, iLength }, efr.szFind, efr.findTextLength, { 0, 0 } };
 	Sci_Position iCount = 0;
@@ -5458,6 +5459,9 @@ Sci_Position EditFindAllSilent(EditFindReplace &efr, bool bBookmark) noexcept {
 		}
 		if (ttf.chrgText.cpMax > iPos) {
 			++iCount;
+			if (iTab >= 0) {
+				TabSearchHitAdd(iTab, iPos, ttf.chrgText.cpMax);
+			}
 			SciCall_IndicatorFillRange(iPos, ttf.chrgText.cpMax - iPos);
 			if (bBookmark) {
 				const Sci_Line iLine = SciCall_LineFromPosition(iPos);

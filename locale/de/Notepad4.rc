@@ -1845,6 +1845,7 @@ BEGIN
     IDS_NOTFOUND            "Der Suchtext konnte nicht gefunden werden."
     IDS_REPLCOUNT           "%s mal wurde der Suchtext gefunden und ersetzt."
     IDS_TAB_FIND_ALL        "%s Treffer in %s Tab(s) gefunden."
+    IDS_FIND_RESULTS        "Suchergebnisse: %s Treffer in %s Tab(s)"
     IDS_TAB_REPLACE_ALL     "%s Vorkommen in %s Tab(s) ersetzt."
     IDS_ASK_ENCODING        "Das Wechseln der Codierung von ANSI zu Nicht-ANSI (und umgekehrt) wird nicht unterstützten Text mit Standard Zeichen ersetzen, und der Änderungsverlauf wird gelöscht. Trotzdem fortfahren?"
     IDS_ASK_ENCODING2       "Das Wechseln der Codierung eines leeren Dokuments von ANSI zu Nicht-ANSI löscht den Änderungsverlauf, da dieser mit der neuen Codierung nicht synchronisiert werden kann. Trotzdem fortfahren?"

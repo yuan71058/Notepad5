@@ -1845,6 +1845,7 @@ BEGIN
     IDS_NOTFOUND            "Il testo specificato non è stato trovato."
     IDS_REPLCOUNT           "%s occorrenze del testo specificato sono state sostituite."
     IDS_TAB_FIND_ALL        "Trovate %s corrispondenze in %s schede."
+    IDS_FIND_RESULTS        "Risultati della ricerca: %s corrispondenze in %s schede"
     IDS_TAB_REPLACE_ALL     "Sostituite %s occorrenze in %s schede."
     IDS_ASK_ENCODING        "Il passaggio della codifica del file da ANSI a non ANSI (e viceversa) potrebbe sostituire il testo non supportato con caratteri predefiniti e la cronologia degli annullamenti verrà cancellata. Continuare?"
     IDS_ASK_ENCODING2       "Stai per modificare la codifica di un file vuoto da ANSI a non ANSI. Nota che questo cancellerà la cronologia degli annullamenti, poiché non può essere sincronizzata con la nuova codifica. Continuare?"

@@ -1937,6 +1937,8 @@ static bool TabCloseActive() noexcept {
 	if (!FileSave(FileSaveFlag_Ask)) {
 		return false;
 	}
+	// the hit list holds tab indexes, which all shift when a tab disappears
+	TabSearchResultsClose();
 	const int index = s_iTabActive;
 	const HANDLE doc = s_tab[index].doc;
 	const int nextIndex = (index + 1 < s_iTabCount) ? index + 1 : index - 1;
@@ -2052,13 +2054,16 @@ void TabSearchFindAll(EditFindReplace &efr) noexcept {
 	Sci_Position iTotal = 0;
 	int iFiles = 0;
 
+	// fresh result list: it is filled while the documents are scanned
+	TabSearchResultsClear();
+
 	// Show wait cursor...
 	BeginWaitCursor();
 	for (int index = 0; index < s_iTabCount; index++) {
 		if (index != s_iTabActive && !TabSwitchTo(index)) {
 			continue;
 		}
-		const Sci_Position iCount = EditFindAllSilent(efr, bBookmark);
+		const Sci_Position iCount = EditFindAllSilent(efr, bBookmark, index);
 		if (iCount > 0) {
 			iTotal += iCount;
 			iFiles++;
@@ -2070,11 +2075,8 @@ void TabSearchFindAll(EditFindReplace &efr) noexcept {
 	EndWaitCursor();
 
 	if (iTotal > 0) {
-		WCHAR tchTotal[32];
-		WCHAR tchFiles[32];
-		FormatNumber(tchTotal, iTotal);
-		FormatNumber(tchFiles, iFiles);
-		InfoBoxInfo(MB_OK, L"MsgFoundCount", IDS_TAB_FIND_ALL, tchTotal, tchFiles);
+		// the list shows every hit, clicking one jumps to it
+		TabSearchResultsShow(iTotal, iFiles);
 	} else {
 		InfoBoxWarn(MB_OK, L"MsgNotFound", IDS_NOTFOUND);
 	}
@@ -2117,6 +2119,273 @@ void TabSearchReplaceAll(EditFindReplace &efr) noexcept {
 	} else {
 		InfoBoxWarn(MB_OK, L"MsgNotFound", IDS_NOTFOUND);
 	}
+}
+
+//=============================================================================
+//
+// Result list of "find all" over all tabs
+//
+// The hits of a search that covers every tab are collected here as they are
+// found, so they can be looked at and visited from one list instead of
+// stepping through the documents one match at a time. The list is a plain
+// owner window with a single list view, so no dialog resource is involved.
+//
+struct TabSearchHit {
+	int iTab;
+	Sci_Position cpMin;
+	Sci_Position cpMax;
+};
+
+#define SEARCH_RESULTS_CLASS		L"Notepad5SearchResults"
+#define SEARCH_RESULTS_LIST_ID		1
+// a pathological pattern can match everywhere, do not spend forever on rows
+#define SEARCH_RESULTS_MAX_ROWS		5000
+
+static TabSearchHit *s_pSearchHit = nullptr;
+static int s_iSearchHitCount = 0;
+static int s_iSearchHitCapacity = 0;
+static int s_iSearchHitRows = 0;
+static HWND hwndSearchResults = nullptr;
+static HWND hwndSearchResultsList = nullptr;
+
+static bool SearchResultsEnsureWindow() noexcept;
+
+// jump to the hit behind the given row: switch to its tab and select it
+static void SearchResultsJump(int iItem) noexcept {
+	if (s_pSearchHit == nullptr || iItem < 0 || iItem >= s_iSearchHitCount) {
+		return;
+	}
+	const TabSearchHit &hit = s_pSearchHit[iItem];
+	if (hit.iTab >= s_iTabCount) {
+		return;
+	}
+	if (hit.iTab != s_iTabActive && !TabSwitchTo(hit.iTab)) {
+		return;
+	}
+	// the document may have been edited since the search, clamp to its length
+	const Sci_Position iLength = SciCall_GetLength();
+	if (hit.cpMin >= iLength) {
+		return;
+	}
+	EditSelectEx(hit.cpMin, min(hit.cpMax, iLength));
+	EditEnsureSelectionVisible();
+	// the list is owned by the editor, so it stays on top of the text
+	SetForegroundWindow(hwndMain);
+}
+
+static void SearchResultsJumpCurrent() noexcept {
+	if (hwndSearchResultsList) {
+		SearchResultsJump(ListView_GetNextItem(hwndSearchResultsList, -1, LVNI_SELECTED));
+	}
+}
+
+static LRESULT CALLBACK SearchResultsWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept {
+	switch (umsg) {
+	case WM_SIZE: {
+		if (hwndSearchResultsList) {
+			RECT rc;
+			GetClientRect(hwnd, &rc);
+			MoveWindow(hwndSearchResultsList, 0, 0, rc.right, rc.bottom, TRUE);
+			const int cxScroll = SystemMetricsForDpi(SM_CXVSCROLL, GetWindowDPI(hwnd));
+			ListView_SetColumnWidth(hwndSearchResultsList, 0, max(static_cast<int>(rc.right) - cxScroll, 0));
+		}
+		break;
+	}
+
+	case WM_SETFOCUS:
+		if (hwndSearchResultsList) {
+			SetFocus(hwndSearchResultsList);
+		}
+		break;
+
+	case WM_NOTIFY: {
+		const NMHDR *pnmh = reinterpret_cast<const NMHDR *>(lParam);
+		if (pnmh->idFrom == SEARCH_RESULTS_LIST_ID && pnmh->hwndFrom == hwndSearchResultsList) {
+			if (pnmh->code == NM_DBLCLK) {
+				SearchResultsJumpCurrent();
+			} else if (pnmh->code == LVN_KEYDOWN && reinterpret_cast<const NMLVKEYDOWN *>(pnmh)->wVKey == VK_RETURN) {
+				SearchResultsJumpCurrent();
+			}
+		}
+		break;
+	}
+
+	case WM_CLOSE:
+		DestroyWindow(hwnd);
+		break;
+
+	case WM_DESTROY:
+		hwndSearchResults = nullptr;
+		hwndSearchResultsList = nullptr;
+		break;
+
+	default:
+		return DefWindowProc(hwnd, umsg, wParam, lParam);
+	}
+	return 0;
+}
+
+static bool SearchResultsEnsureWindow() noexcept {
+	if (hwndSearchResults) {
+		return true;
+	}
+
+	WNDCLASSEX wc{};
+	wc.cbSize = sizeof(WNDCLASSEX);
+	wc.style = CS_DBLCLKS;
+	wc.lpfnWndProc = SearchResultsWndProc;
+	wc.hInstance = GetModuleHandle(nullptr);
+	wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+	wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+	wc.lpszClassName = SEARCH_RESULTS_CLASS;
+	RegisterClassEx(&wc);
+
+	const UINT dpi = GetWindowDPI(hwndMain);
+	RECT rcMain{};
+	GetWindowRect(hwndMain, &rcMain);
+	const int cx = MulDiv(560, dpi, 96);
+	const int cy = MulDiv(224, dpi, 96);
+	const int cxMargin = MulDiv(16, dpi, 96);
+	const int cyMargin = MulDiv(56, dpi, 96);
+
+	hwndSearchResults = CreateWindowEx(WS_EX_TOOLWINDOW, SEARCH_RESULTS_CLASS, L"",
+		WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+		rcMain.left + cxMargin, rcMain.bottom - cy - cyMargin, cx, cy,
+		hwndMain, nullptr, wc.hInstance, nullptr);
+	if (hwndSearchResults == nullptr) {
+		return false;
+	}
+
+	hwndSearchResultsList = CreateWindowEx(0, WC_LISTVIEW, L"",
+		WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER,
+		0, 0, cx, cy, hwndSearchResults, reinterpret_cast<HMENU>(SEARCH_RESULTS_LIST_ID), wc.hInstance, nullptr);
+	if (hwndSearchResultsList) {
+		DarkMode_InitFileListView(hwndSearchResultsList);
+		ListView_SetColumnWidth(hwndSearchResultsList, 0, cx);
+	}
+	DarkMode_SetDarkTitleBar(hwndSearchResults, DarkMode_IsActive());
+	return true;
+}
+
+// start a new list: empty it, and make sure the window exists, because the
+// rows are inserted while the tabs are still being scanned
+void TabSearchResultsClear() noexcept {
+	s_iSearchHitCount = 0;
+	s_iSearchHitRows = 0;
+	if (hwndSearchResultsList) {
+		ListView_DeleteAllItems(hwndSearchResultsList);
+	}
+	SearchResultsEnsureWindow();
+}
+
+void TabSearchResultsClose() noexcept {
+	// drop the hits and the window; the indexes all shift when a tab goes away
+	s_iSearchHitCount = 0;
+	s_iSearchHitRows = 0;
+	if (hwndSearchResults) {
+		DestroyWindow(hwndSearchResults);
+	}
+}
+
+// append one hit, and its row while the limit is not reached; the document of
+// that tab is the current one, so the line text can be read right here
+void TabSearchHitAdd(int iTab, Sci_Position cpMin, Sci_Position cpMax) noexcept {
+	if (iTab < 0 || iTab >= s_iTabCount) {
+		return;
+	}
+
+	if (s_iSearchHitCount == s_iSearchHitCapacity) {
+		const int iCapacity = s_iSearchHitCapacity ? s_iSearchHitCapacity * 2 : 256;
+		TabSearchHit *p = static_cast<TabSearchHit *>(NP2HeapAlloc(static_cast<size_t>(iCapacity) * sizeof(TabSearchHit)));
+		if (p == nullptr) {
+			return;
+		}
+		if (s_pSearchHit) {
+			memcpy(p, s_pSearchHit, static_cast<size_t>(s_iSearchHitCount) * sizeof(TabSearchHit));
+			NP2HeapFree(s_pSearchHit);
+		}
+		s_pSearchHit = p;
+		s_iSearchHitCapacity = iCapacity;
+	}
+	TabSearchHit &hit = s_pSearchHit[s_iSearchHitCount++];
+	hit.iTab = iTab;
+	hit.cpMin = cpMin;
+	hit.cpMax = cpMax;
+
+	if (hwndSearchResultsList == nullptr || s_iSearchHitRows >= SEARCH_RESULTS_MAX_ROWS) {
+		return;
+	}
+
+	WCHAR szName[MAX_PATH];
+	if (StrNotEmpty(s_tab[iTab].szFile)) {
+		lstrcpyn(szName, PathFindFileName(s_tab[iTab].szFile), COUNTOF(szName));
+	} else {
+		GetString(IDS_UNTITLED, szName, COUNTOF(szName));
+	}
+
+	const Sci_Line iLine = SciCall_LineFromPosition(cpMin);
+	const Sci_Position iLineStart = SciCall_PositionFromLine(iLine);
+	const Sci_Position iLineEnd = SciCall_GetLineEndPosition(iLine);
+	WCHAR szText[128] = L"";
+	if (iLineEnd > iLineStart) {
+		char *pLine = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(iLineEnd - iLineStart) + 1));
+		if (pLine) {
+			const Sci_Position iCopied = SciCall_GetLine(iLine, pLine);
+			pLine[iLineEnd - iLineStart] = '\0';
+			if (iCopied > 0) {
+				WCHAR szWide[128];
+				const int cchWide = MultiByteToWideChar(SciCall_GetCodePage(), 0, pLine,
+					static_cast<int>(min(iCopied, static_cast<Sci_Position>(COUNTOF(szWide) - 1))), szWide, COUNTOF(szWide) - 1);
+				if (cchWide > 0) {
+					szWide[cchWide] = L'\0';
+					LPWSTR pszTrim = szWide;
+					while (*pszTrim == L' ' || *pszTrim == L'\t') {
+						pszTrim++;
+					}
+					lstrcpyn(szText, pszTrim, COUNTOF(szText));
+				}
+			}
+			NP2HeapFree(pLine);
+		}
+	}
+	for (LPWSTR p = szText; *p; p++) {
+		if (*p == L'\t') {
+			*p = L' ';
+		}
+	}
+
+	WCHAR szItem[MAX_PATH + 160];
+	wsprintf(szItem, L"%s:%d  %s", szName, static_cast<int>(iLine + 1), szText);
+	LVITEM lvi{};
+	lvi.mask = LVIF_TEXT;
+	lvi.iItem = s_iSearchHitRows;
+	lvi.pszText = szItem;
+	if (ListView_InsertItem(hwndSearchResultsList, &lvi) >= 0) {
+		s_iSearchHitRows++;
+	}
+}
+
+// reveal the list, its title carries the count of the whole search
+void TabSearchResultsShow(Sci_Position iTotal, int iFiles) noexcept {
+	if (SearchResultsEnsureWindow() == false) {
+		return;
+	}
+	WCHAR tchTotal[32];
+	WCHAR tchFiles[32];
+	WCHAR szFormat[MAX_PATH];
+	WCHAR szTitle[MAX_PATH + 40];
+	FormatNumber(tchTotal, iTotal);
+	FormatNumber(tchFiles, iFiles);
+	GetString(IDS_FIND_RESULTS, szFormat, COUNTOF(szFormat));
+	wsprintf(szTitle, szFormat, tchTotal, tchFiles);
+	SetWindowText(hwndSearchResults, szTitle);
+
+	if (hwndSearchResultsList) {
+		ListView_SetItemState(hwndSearchResultsList, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+		ListView_EnsureVisible(hwndSearchResultsList, 0, FALSE);
+	}
+	SetWindowPos(hwndSearchResults, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+	ShowWindow(hwndSearchResults, SW_SHOWNA);
 }
 
 // Tabs share the strip width: wide when few, narrower as more open

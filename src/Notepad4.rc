@@ -1785,6 +1785,7 @@ BEGIN
     IDS_TAB_CLOSE_OTHERS    "Close &Other Tabs"
     IDS_TAB_CLOSE_ALL       "Close &All Tabs"
     IDS_TAB_FIND_ALL        "Found %s matches in %s tab(s)."
+    IDS_FIND_RESULTS        "Find results: %s match(es) in %s tab(s)"
     IDS_TAB_REPLACE_ALL     "Replaced %s occurrences in %s tab(s)."
     IDS_FILTER_ALL          "All Files (*.*)|*.*|"
     IDS_FILTER_EXE          "Executable Files (*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|All Files (*.*)|*.*|"

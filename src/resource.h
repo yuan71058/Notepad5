@@ -1075,6 +1075,7 @@
 #define IDS_TAB_CLOSE_ALL				61221
 #define IDS_TAB_FIND_ALL				61222
 #define IDS_TAB_REPLACE_ALL				61223
+#define IDS_FIND_RESULTS				61224
 // Lexer and Style 63000
 
 // Next default values for new objects
