@@ -147,6 +147,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 帮助菜单里「项目主页 / 最新发布版本 / 问题反馈 / 功能请求 / 在线 Wiki」全指向上游 zufuliu/notepad4 | 改为本项目：主页与 Releases/Issues 走 `github.com/yuan71058/Notepad5`；「在线 Wiki」按界面语言分流，中文界面打开 `CODE_WIKI.md`，英文界面打开 `CODE_WIKI.en.md`；关于对话框补 `gitee.com/yuan71058/notepad5` 镜像链接；matepath 的关于页同步 |
 | 关掉未保存的文档时，「是否保存」弹两次 | 退出流程里 `TabsSaveAll()` 已逐个标签提示（含当前标签），之后又对当前文档调了一次 `FileSave(FileSaveFlag_Ask)`；删掉重复调用，`ExitApplication()` 只留 `TabsSaveAll()` |
 | 一次拖入多个文件只打开第一个，其余被静默丢弃 | `MsgDropFiles()` 只向 `DragQueryFile()` 取了索引 0；改为按文件总数逐个装载，每个文件各占一个标签（`FileLoad()` 会自动要新标签），文件夹仍只弹选择框且仅当它是唯一一项 |
+| 集成版改了对话框 / 菜单文字，重新编译后界面没变，目录版却正常 | `ExtractEmbeddedResource()` 原本「文件大小相同即复用」，而只改 DLU 数值或文案时字节数不变，`%LOCALAPPDATA%` 里的旧 DLL 一直被沿用；改为内存映射 + `memcmp` 逐字节比对，内容一致才复用，否则覆盖 |
 | `locale\zh-Hans\Notepad4.rc` 引用 `..\doc\Notepad5 DarkTheme.ini` 少一层目录 | 编译时报 `can't open file`；补成 `..\..\doc\`，与同一文件里的 `..\..\res\` 前缀一致 |
 
 ---
