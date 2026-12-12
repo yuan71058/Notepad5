@@ -1128,6 +1128,7 @@ static void SaveAllSettings(bool destroy) noexcept {
 }
 
 static void TabDrawItem(const DRAWITEMSTRUCT *dis) noexcept;
+static void PreviewRender() noexcept;
 static int cyTabStrip;
 static int cxTabItem;
 
@@ -1262,6 +1263,9 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 	case WM_TIMER:
 		if (wParam == ID_AUTOSAVETIMER) {
 			AutoSave_DoWork(FileSaveFlag_Default);
+		} else if (wParam == ID_PREVIEWTIMER) {
+			KillTimer(hwndMain, ID_PREVIEWTIMER);
+			PreviewRender();
 		}
 		break;
 
@@ -1758,6 +1762,12 @@ static bool bSidebarVisible = false;
 static int iSidebarWidth = 0;
 static void SidebarRefresh() noexcept;
 static void SidebarShow(bool bShow) noexcept;
+// markdown preview (right docked, read only Scintilla window)
+static HWND hwndPreview = nullptr;
+static bool bPreviewVisible = false;
+static int iPreviewWidth = 0;
+static void PreviewRender() noexcept;
+static void PreviewShow(bool bShow) noexcept;
 // index of the tab under the mouse, or -1; the tab control does not report hot
 // tracking to an owner drawn item, so it is maintained here
 static int s_iTabHot = -1;
@@ -1897,6 +1907,7 @@ static bool TabSwitchTo(int index) noexcept {
 		SendMessage(hwndTab, TCM_SETCURSEL, index, 0);
 	}
 	SidebarRefresh();
+	PreviewRender();
 	return true;
 }
 
@@ -2982,6 +2993,408 @@ static void SidebarShow(bool bShow) noexcept {
 	InvalidateRect(hwndMain, nullptr, TRUE);
 }
 
+//=============================================================================
+//
+// Markdown preview (P1)
+//
+// A right docked, read only Scintilla window. The Markdown source is turned
+// into styled text instead of HTML: headings, quotes, lists, fenced code and
+// the usual inline emphasis become Scintilla styles, so the pane follows the
+// UI theme and needs no browser or extra DLL.
+//
+static constexpr int PreviewStyle_Body = 1;
+static constexpr int PreviewStyle_H1 = 2;
+static constexpr int PreviewStyle_H2 = 3;
+static constexpr int PreviewStyle_H3 = 4;
+static constexpr int PreviewStyle_H4 = 5;
+static constexpr int PreviewStyle_Quote = 6;
+static constexpr int PreviewStyle_Code = 7;
+static constexpr int PreviewStyle_Bold = 8;
+static constexpr int PreviewStyle_Italic = 9;
+static constexpr int PreviewStyle_InlineCode = 10;
+static constexpr int PreviewStyle_Link = 11;
+static constexpr int PreviewStyle_Dim = 12;
+
+struct PreviewRun {
+	int iLen;
+	int iStyle;
+};
+
+struct PreviewOutput {
+	char *psz;
+	size_t cb;
+	size_t cbMax;
+	PreviewRun runs[4096];
+	int cRuns;
+};
+
+static PreviewOutput s_previewOut;
+
+static void PreviewOutReset(size_t cbNeeded) noexcept {
+	if (s_previewOut.psz == nullptr || s_previewOut.cbMax < cbNeeded) {
+		NP2HeapFree(s_previewOut.psz);
+		s_previewOut.psz = static_cast<char *>(NP2HeapAlloc(cbNeeded));
+		s_previewOut.cbMax = (s_previewOut.psz != nullptr) ? cbNeeded : 0;
+	}
+	s_previewOut.cb = 0;
+	s_previewOut.cRuns = 0;
+}
+
+static void PreviewOutAdd(const char *psz, int iLen, int iStyle) noexcept {
+	if (iLen <= 0 || s_previewOut.psz == nullptr || (iStyle < 0 || iStyle > PreviewStyle_Dim)) {
+		return;
+	}
+	if (s_previewOut.cb + static_cast<size_t>(iLen) >= s_previewOut.cbMax) {
+		return;
+	}
+	if (s_previewOut.cRuns > 0 && s_previewOut.runs[s_previewOut.cRuns - 1].iStyle == iStyle) {
+		s_previewOut.runs[s_previewOut.cRuns - 1].iLen += iLen;
+	} else if (s_previewOut.cRuns < COUNTOF(s_previewOut.runs)) {
+		s_previewOut.runs[s_previewOut.cRuns].iLen = iLen;
+		s_previewOut.runs[s_previewOut.cRuns].iStyle = iStyle;
+		s_previewOut.cRuns++;
+	} else {
+		return;
+	}
+	memcpy(s_previewOut.psz + s_previewOut.cb, psz, static_cast<size_t>(iLen));
+	s_previewOut.cb += static_cast<size_t>(iLen);
+}
+
+static void PreviewOutAddStr(const char *psz, int iStyle) noexcept {
+	PreviewOutAdd(psz, static_cast<int>(strlen(psz)), iStyle);
+}
+
+// inline pass: `code`, **strong**, *emphasis*, [label](target) and \escapes
+static void PreviewAddInline(const char *psz, int iLen, int iStyle) noexcept {
+	int i = 0;
+	while (i < iLen) {
+		const char ch = psz[i];
+		if (ch == '\\' && i + 1 < iLen) {
+			PreviewOutAdd(psz + i + 1, 1, iStyle);
+			i += 2;
+		} else if (ch == '`') {
+			int k = i + 1;
+			while (k < iLen && psz[k] != '`') {
+				k++;
+			}
+			if (k < iLen && k > i + 1) {
+				PreviewOutAdd(psz + i + 1, k - i - 1, PreviewStyle_InlineCode);
+				i = k + 1;
+			} else {
+				PreviewOutAdd(psz + i, 1, iStyle);
+				i++;
+			}
+		} else if (ch == '*' && i + 1 < iLen && psz[i + 1] == '*') {
+			int k = i + 2;
+			while (k + 1 < iLen && !(psz[k] == '*' && psz[k + 1] == '*')) {
+				k++;
+			}
+			if (k + 1 < iLen) {
+				PreviewOutAdd(psz + i + 2, k - i - 2, PreviewStyle_Bold);
+				i = k + 2;
+			} else {
+				PreviewOutAdd(psz + i, 1, iStyle);
+				i++;
+			}
+		} else if (ch == '*') {
+			int k = i + 1;
+			while (k < iLen && psz[k] != '*') {
+				k++;
+			}
+			if (k < iLen && k > i + 1) {
+				PreviewOutAdd(psz + i + 1, k - i - 1, PreviewStyle_Italic);
+				i = k + 1;
+			} else {
+				PreviewOutAdd(psz + i, 1, iStyle);
+				i++;
+			}
+		} else if (ch == '[') {
+			int k = i + 1;
+			while (k < iLen && psz[k] != ']') {
+				k++;
+			}
+			if (k + 1 < iLen && psz[k + 1] == '(') {
+				int m = k + 2;
+				while (m < iLen && psz[m] != ')') {
+					m++;
+				}
+				if (m < iLen) {
+					PreviewOutAdd(psz + i + 1, k - i - 1, PreviewStyle_Link);
+					PreviewOutAddStr("  ", PreviewStyle_Dim);
+					PreviewOutAdd(psz + k + 2, m - k - 2, PreviewStyle_Dim);
+					i = m + 1;
+				} else {
+					PreviewOutAdd(psz + i, 1, iStyle);
+					i++;
+				}
+			} else {
+				PreviewOutAdd(psz + i, 1, iStyle);
+				i++;
+			}
+		} else {
+			PreviewOutAdd(psz + i, 1, iStyle);
+			i++;
+		}
+	}
+}
+
+static void PreviewSetStyle(int iStyle, int iPt, bool bBold, bool bItalic,
+	COLORREF crFore, COLORREF crBack, LPCWSTR pszFont, bool bUnderline = false) noexcept {
+	SendMessage(hwndPreview, SCI_STYLESETFONT, iStyle, AsInteger<LPARAM>(pszFont));
+	SendMessage(hwndPreview, SCI_STYLESETSIZE, iStyle, iPt);
+	SendMessage(hwndPreview, SCI_STYLESETBOLD, iStyle, bBold);
+	SendMessage(hwndPreview, SCI_STYLESETITALIC, iStyle, bItalic);
+	SendMessage(hwndPreview, SCI_STYLESETFORE, iStyle, static_cast<LPARAM>(crFore));
+	SendMessage(hwndPreview, SCI_STYLESETBACK, iStyle, static_cast<LPARAM>(crBack));
+	SendMessage(hwndPreview, SCI_STYLESETUNDERLINE, iStyle, bUnderline);
+	SendMessage(hwndPreview, SCI_STYLESETEOLFILLED, iStyle, 1);
+}
+
+static void PreviewSetupStyles() noexcept {
+	if (hwndPreview == nullptr) {
+		return;
+	}
+	const bool bDark = DarkMode_IsActive();
+	const COLORREF crBack = bDark ? RGB(30, 30, 30) : RGB(255, 255, 255);
+	const COLORREF crText = bDark ? RGB(224, 224, 224) : RGB(28, 28, 28);
+	const COLORREF crHead = bDark ? RGB(138, 180, 255) : RGB(20, 80, 160);
+	const COLORREF crQuote = bDark ? RGB(154, 154, 154) : RGB(110, 110, 110);
+	const COLORREF crCodeBack = bDark ? RGB(42, 42, 42) : RGB(244, 244, 244);
+	const COLORREF crCodeText = bDark ? RGB(206, 206, 206) : RGB(38, 38, 38);
+	const COLORREF crLink = bDark ? RGB(126, 176, 250) : RGB(0, 88, 190);
+
+	PreviewSetStyle(STYLE_DEFAULT, 10, false, false, crText, crBack, L"Segoe UI");
+	SendMessage(hwndPreview, SCI_STYLECLEARALL, 0, 0);
+
+	PreviewSetStyle(PreviewStyle_Body, 10, false, false, crText, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_H1, 20, true, false, crHead, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_H2, 15, true, false, crHead, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_H3, 12, true, false, crHead, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_H4, 11, true, false, crHead, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_Quote, 10, false, true, crQuote, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_Code, 10, false, false, crCodeText, crCodeBack, L"Consolas");
+	PreviewSetStyle(PreviewStyle_Bold, 10, true, false, crText, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_Italic, 10, false, true, crText, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_InlineCode, 10, false, false, crCodeText, crCodeBack, L"Consolas");
+	PreviewSetStyle(PreviewStyle_Link, 10, false, false, crLink, crBack, L"Segoe UI", true);
+	PreviewSetStyle(PreviewStyle_Dim, 9, false, false, crQuote, crBack, L"Segoe UI");
+}
+
+static bool PreviewEnsureWindow() noexcept {
+	if (hwndPreview != nullptr) {
+		return true;
+	}
+	const UINT dpi = g_uCurrentDPI;
+	iPreviewWidth = MulDiv(460, static_cast<int>(dpi), 96);
+	hwndPreview = CreateWindowEx(0, L"Scintilla", L"", WS_CHILD | WS_CLIPCHILDREN,
+		0, 0, 0, 0, hwndMain,
+		reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_MDPREVIEW)), GetWindowInstance(hwndMain), nullptr);
+	if (hwndPreview == nullptr) {
+		return false;
+	}
+	// A Scintilla window's default document carries no style buffer, so every styling call
+	// would be dropped silently. Give the pane a document created with styles enabled.
+	HANDLE pdocPreview = reinterpret_cast<HANDLE>(SendMessage(hwndPreview, SCI_CREATEDOCUMENT, 0, 0));
+	if (pdocPreview != nullptr) {
+		SendMessage(hwndPreview, SCI_SETDOCPOINTER, 0, reinterpret_cast<LPARAM>(pdocPreview));
+	}
+	SendMessage(hwndPreview, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
+	SendMessage(hwndPreview, SCI_SETWRAPMODE, SC_WRAP_WORD, 0);
+	for (int iMargin = 0; iMargin <= 2; iMargin++) {
+		SendMessage(hwndPreview, SCI_SETMARGINWIDTHN, iMargin, 0);
+	}
+	SendMessage(hwndPreview, SCI_SETHSCROLLBAR, 0, 0);
+	SendMessage(hwndPreview, SCI_SETCARETSTYLE, CARETSTYLE_INVISIBLE, 0);
+	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+	PreviewSetupStyles();
+	return true;
+}
+
+static void PreviewRender() noexcept {
+	if (hwndPreview == nullptr || !bPreviewVisible) {
+		return;
+	}
+	const Sci_Position cbText = static_cast<Sci_Position>(SciCall(SCI_GETLENGTH, 0, 0));
+	if (cbText <= 0) {
+		SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
+		SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
+		SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+		return;
+	}
+	char *pszText = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(cbText) + 1));
+	if (pszText == nullptr) {
+		return;
+	}
+	SciCall_GetText(static_cast<int>(cbText) + 1, pszText);
+	pszText[cbText] = '\0';
+
+	const size_t cbSource = static_cast<size_t>(cbText);
+	if (cbSource > (SIZE_MAX / 4)) {
+		NP2HeapFree(pszText);
+		return;
+	}
+	PreviewOutReset(cbSource * 4 + 256);
+
+	bool bFence = false;
+	const char *p = pszText;
+	const char *pEnd = pszText + cbSource;
+	while (p < pEnd) {
+		const char *pLine = p;
+		while (p < pEnd && *p != '\n') {
+			p++;
+		}
+		int iLen = static_cast<int>(p - pLine);
+		if (iLen > 0 && pLine[iLen - 1] == '\r') {
+			iLen--;
+		}
+		if (p < pEnd) {
+			p++;
+		}
+
+		if (iLen >= 3 && pLine[0] == '`' && pLine[1] == '`' && pLine[2] == '`') {
+			bFence = !bFence;
+			continue;
+		}
+		if (bFence) {
+			PreviewOutAdd(pLine, iLen, PreviewStyle_Code);
+			PreviewOutAddStr("\n", PreviewStyle_Code);
+			continue;
+		}
+		if (iLen > 0 && pLine[0] == '#') {
+			int iHashes = 0;
+			while (iHashes < iLen && pLine[iHashes] == '#') {
+				iHashes++;
+			}
+			if (iHashes <= 6 && (iHashes == iLen || pLine[iHashes] == ' ' || pLine[iHashes] == '\t')) {
+				const int iStyle = (iHashes == 1) ? PreviewStyle_H1 :
+					(iHashes == 2) ? PreviewStyle_H2 : (iHashes == 3) ? PreviewStyle_H3 : PreviewStyle_H4;
+				int j = iHashes;
+				while (j < iLen && (pLine[j] == ' ' || pLine[j] == '\t')) {
+					j++;
+				}
+				PreviewAddInline(pLine + j, iLen - j, iStyle);
+				PreviewOutAddStr("\n", iStyle);
+				if (iHashes <= 2) {
+					PreviewOutAddStr("\n", PreviewStyle_Body);
+				}
+				continue;
+			}
+		}
+		if (iLen >= 3 && (pLine[0] == '-' || pLine[0] == '*' || pLine[0] == '_')) {
+			int j = 0;
+			while (j < iLen && pLine[j] == pLine[0]) {
+				j++;
+			}
+			if (j == iLen) {
+				for (int k = 0; k < 32; k++) {
+					PreviewOutAddStr("\xE2\x94\x80", PreviewStyle_Dim);
+				}
+				PreviewOutAddStr("\n", PreviewStyle_Dim);
+				continue;
+			}
+		}
+		if (iLen > 0 && pLine[0] == '>') {
+			int j = 1;
+			while (j < iLen && (pLine[j] == ' ' || pLine[j] == '\t')) {
+				j++;
+			}
+			PreviewOutAddStr("  ", PreviewStyle_Quote);
+			PreviewAddInline(pLine + j, iLen - j, PreviewStyle_Quote);
+			PreviewOutAddStr("\n", PreviewStyle_Quote);
+			continue;
+		}
+		if (iLen > 0 && pLine[0] == '|') {
+			// tables keep their pipes, the mono font makes the columns line up
+			PreviewOutAdd(pLine, iLen, PreviewStyle_Code);
+			PreviewOutAddStr("\n", PreviewStyle_Code);
+			continue;
+		}
+
+		int iIndent = 0;
+		while (iIndent < iLen && pLine[iIndent] == ' ') {
+			iIndent++;
+		}
+		int iMarker = -1;
+		if (iIndent + 1 < iLen
+			&& (pLine[iIndent] == '-' || pLine[iIndent] == '*' || pLine[iIndent] == '+')
+			&& (pLine[iIndent + 1] == ' ' || pLine[iIndent + 1] == '\t')) {
+			iMarker = iIndent + 2;
+		} else if (pLine[iIndent] >= '0' && pLine[iIndent] <= '9') {
+			int k = iIndent;
+			while (k < iLen && pLine[k] >= '0' && pLine[k] <= '9') {
+				k++;
+			}
+			if (k + 1 < iLen && pLine[k] == '.' && (pLine[k + 1] == ' ' || pLine[k + 1] == '\t')) {
+				iMarker = k + 2;
+			}
+		}
+		if (iMarker > 0) {
+			for (int k = 0; k < iIndent; k += 2) {
+				PreviewOutAddStr("    ", PreviewStyle_Body);
+			}
+			PreviewOutAddStr("\xE2\x80\xA2  ", PreviewStyle_Body);
+			PreviewAddInline(pLine + iMarker, iLen - iMarker, PreviewStyle_Body);
+			PreviewOutAddStr("\n", PreviewStyle_Body);
+			continue;
+		}
+
+		PreviewAddInline(pLine, iLen, PreviewStyle_Body);
+		PreviewOutAddStr("\n", PreviewStyle_Body);
+	}
+	NP2HeapFree(pszText);
+
+	SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
+	SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
+	if (s_previewOut.cb > 0) {
+		SendMessage(hwndPreview, SCI_APPENDTEXT, static_cast<WPARAM>(s_previewOut.cb),
+			AsInteger<LPARAM>(s_previewOut.psz));
+		// A single styling buffer feed mirrors what a lexer does through SCI_SETSTYLINGEX,
+		// which goes through Document::SetStyles instead of the incremental SetStyling path.
+		LPSTR pszStyles = static_cast<LPSTR>(NP2HeapAlloc(s_previewOut.cb + 1));
+		if (pszStyles != nullptr) {
+			ZeroMemory(pszStyles, s_previewOut.cb + 1);
+			size_t iPos = 0;
+			for (int i = 0; i < s_previewOut.cRuns && iPos < s_previewOut.cb; i++) {
+				size_t cbRun = s_previewOut.runs[i].iLen;
+				if (cbRun > s_previewOut.cb - iPos) {
+					cbRun = s_previewOut.cb - iPos;
+				}
+				memset(pszStyles + iPos, s_previewOut.runs[i].iStyle, cbRun);
+				iPos += cbRun;
+			}
+			SendMessage(hwndPreview, SCI_STARTSTYLING, 0, 0);
+			SendMessage(hwndPreview, SCI_SETSTYLINGEX, static_cast<WPARAM>(s_previewOut.cb),
+				AsInteger<LPARAM>(pszStyles));
+			NP2HeapFree(pszStyles);
+		}
+	}
+	SendMessage(hwndPreview, SCI_SETSEL, 0, 0);
+	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+}
+
+static void PreviewShow(bool bShow) noexcept {
+	if (bShow) {
+		if (!PreviewEnsureWindow()) {
+			return;
+		}
+		bPreviewVisible = true;
+		PreviewSetupStyles();
+		PreviewRender();
+		ShowWindow(hwndPreview, SW_SHOWNA);
+	} else {
+		bPreviewVisible = false;
+		if (hwndPreview != nullptr) {
+			ShowWindow(hwndPreview, SW_HIDE);
+		}
+	}
+	RECT rc{};
+	GetClientRect(hwndMain, &rc);
+	MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rc.right), static_cast<int>(rc.bottom)));
+	UpdateToolbar();
+	UpdateStatusbar();
+	InvalidateRect(hwndMain, nullptr, TRUE);
+}
+
 // Tabs share the strip width: wide when few, narrower as more open
 static int TabItemWidth() noexcept {
 	if (hwndTab == nullptr || s_iTabCount <= 0) {
@@ -3164,6 +3577,7 @@ static void TabUpdateVisibility(HWND hwnd) noexcept {
 	GetClientRect(hwnd, &rc);
 	MsgSize(hwnd, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rc.right), static_cast<int>(rc.bottom)));
 	SidebarRefresh();
+	PreviewRender();
 }
 
 // Colours for the owner drawn tab strip, resolved from the active UI theme so
@@ -4213,7 +4627,25 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		cxSidebar = 0;
 	}
 
-	SetWindowPos(hwndEdit, nullptr, x + cxSidebar, y, cx - cxSidebar, cy, SWP_NOZORDER | SWP_NOACTIVATE);
+	// the preview docks on the right, the editor gets what is left
+	int cxPreview = 0;
+	if (hwndPreview != nullptr && bPreviewVisible) {
+		const int cxMinEditor = MulDiv(160, static_cast<int>(g_uCurrentDPI), 96);
+		cxPreview = iPreviewWidth;
+		if (cxPreview > cx - cxSidebar - cxMinEditor) {
+			cxPreview = cx - cxSidebar - cxMinEditor;
+		}
+		if (cxPreview < 0) {
+			cxPreview = 0;
+		}
+	}
+
+	SetWindowPos(hwndEdit, nullptr, x + cxSidebar, y, cx - cxSidebar - cxPreview, cy,
+		SWP_NOZORDER | SWP_NOACTIVATE);
+	if (cxPreview > 0) {
+		SetWindowPos(hwndPreview, nullptr, x + cx - cxPreview, y, cxPreview, cy,
+			SWP_NOZORDER | SWP_NOACTIVATE);
+	}
 
 	// resize Statusbar items
 	UpdateStatusbar();
@@ -4656,6 +5088,7 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	CheckMenuRadioItem(hmenu, IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_DARK, i, MF_BYCOMMAND);
 
 	CheckCmd(hmenu, IDM_VIEW_SIDEBAR, bSidebarVisible);
+	CheckCmd(hmenu, IDM_VIEW_MARKDOWN_PREVIEW, bPreviewVisible);
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
 	CheckMenuRadioItem(hmenu, IDM_VIEW_FONTQUALITY_DEFAULT, IDM_VIEW_FONTQUALITY_CLEARTYPE, i, MF_BYCOMMAND);
@@ -5833,6 +6266,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 	case IDT_EDIT_FIND:
 	case IDT_EDIT_REPLACE:
+	case IDM_VIEW_MARKDOWN_PREVIEW:
+		PreviewShow(!bPreviewVisible);
+		break;
+
 	case IDM_VIEW_SIDEBAR:
 		SidebarShow(!bSidebarVisible);
 		break;
@@ -7026,6 +7463,9 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 			++dwCurrentDocReversion;
 			UpdateStatusBarCacheLineColumn();
 			AutoSave_Start(false);
+			if (hwndPreview != nullptr && bPreviewVisible) {
+				SetTimer(hwndMain, ID_PREVIEWTIMER, 250, nullptr);
+			}
 			break;
 
 		case SCN_ZOOM:
