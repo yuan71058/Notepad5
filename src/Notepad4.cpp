@@ -71,7 +71,7 @@ static HICON hTrayIcon = nullptr;
 static UINT uTrayIconDPI = 0;
 
 #define TOOLBAR_COMMAND_BASE	IDT_FILE_NEW
-#define DefaultToolbarButtons	L"1 2 3 4 18 19 0 5 6 0 7 8 9 20 0 10 11 0 12 13 14 0 15 16 0 24 0 29 28 0 27 22 0 17"
+#define DefaultToolbarButtons	L"1 2 3 4 18 19 0 5 6 0 7 8 9 20 0 10 11 0 12 13 14 0 15 16 0 24 0 29 28 30 0 27 22 0 17"
 // NOLINTBEGIN(readability-redundant-zero-initializer)
 #if NP2_ENABLE_CUSTOMIZE_TOOLBAR_LABELS
 static TBBUTTON tbbMainWnd[] =
@@ -109,6 +109,7 @@ static const TBBUTTON tbbMainWnd[] =
 	{26, 	IDT_FILE_NEWWINDOW, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 	{27, 	IDT_VIEW_PREVIEW, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 	{28, 	IDT_VIEW_SIDEBAR, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
+	{29, 	IDT_VIEW_VIM_MODE, 	TBSTATE_ENABLED, TBSTYLE_CHECK, {0}, 0, 0},
 };
 // NOLINTEND(readability-redundant-zero-initializer)
 
@@ -7148,10 +7149,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		SidebarShow(!bSidebarVisible);
 		break;
 
-	case IDM_VIEW_VIM_MODE: {
+	case IDM_VIEW_VIM_MODE:
+	case IDT_VIEW_VIM_MODE: {
 		const bool bEnableVim = !VimIsEnabled();
 		VimSetEnabled(bEnableVim);
 		IniSetInt(INI_SECTION_NAME_SETTINGS, L"VimMode", bEnableVim ? 1 : 0);
+		UpdateToolbar();
 		break;
 	}
 
@@ -9982,6 +9985,7 @@ void UpdateToolbar() noexcept {
 	CheckTool(IDT_VIEW_ALWAYSONTOP, IsTopMost());
 	CheckTool(IDT_VIEW_PREVIEW, bPreviewVisible);
 	CheckTool(IDT_VIEW_SIDEBAR, bSidebarVisible);
+	CheckTool(IDT_VIEW_VIM_MODE, VimIsEnabled());
 }
 
 //=============================================================================
