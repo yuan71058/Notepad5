@@ -36,8 +36,8 @@ param(
     # default: follow the Windows UI language (a package that carries both).
     # zh / en: the exe defaults to that language so the package opens in the
     #          labelled language on any Windows. folder: zh keeps locale\zh-Hans\,
-    #          en leaves the folder out entirely. embedded: zh embeds the Chinese
-    #          satellite DLLs, en embeds none (English resources only).
+    #          en leaves the folder out entirely. The embedded layout carries
+    #          both languages by definition, so it ignores this switch.
     [ValidateSet('default', 'zh', 'en')]
     [string]$UILanguage = 'default'
 )
@@ -73,11 +73,8 @@ if ($Layout -eq 'folder') {
     # Resources and the file browser stay on disk next to the exe.
     $defs += @('-DNP2_ENABLE_EMBED_MATEPATH=0', '-DNP2_ENABLE_EMBED_LOCALE_DLL=0')
 }
-elseif ($UILanguage -eq 'en') {
-    # The English single-file build links no satellite resources, so it must not
-    # look in the shared %LOCALAPPDATA%\Notepad5\<version>\locale folder either:
-    # a Chinese package unpacked there earlier would otherwise take over its UI.
-    $defs += '-DNP2_ENABLE_EMBED_LOCALE_DLL=0'
+if ($Layout -eq 'embedded' -and $UILanguage -ne 'default') {
+    throw "embedded carries both languages; use -Layout folder -UILanguage zh|en for a single-language package"
 }
 switch ($UILanguage) {
     'zh' { $defs += '-DNP2_DEFAULT_UILANGUAGE=2052' }
@@ -179,13 +176,9 @@ $embedRc = "$outAbs\embed.rc"
 $embedRes = "$outAbs\embed.res"
 # forward slashes: backslash is an escape sequence inside a resource string
 $lines = @('#include <winresrc.h>',
-           ('201 RCDATA "' + $mpExe.Replace('\', '/') + '"'))
-if ($UILanguage -ne 'en') {
-    # The English single-file package carries no Chinese satellite: the exe keeps
-    # English resources only, so nothing is unpacked and the UI stays English.
-    $lines += ('202 RCDATA "' + "$outAbs\Notepad5.dll".Replace('\', '/') + '"')
-    $lines += ('203 RCDATA "' + "$outAbs\matepath.dll".Replace('\', '/') + '"')
-}
+           ('201 RCDATA "' + $mpExe.Replace('\', '/') + '"'),
+           ('202 RCDATA "' + "$outAbs\Notepad5.dll".Replace('\', '/') + '"'),
+           ('203 RCDATA "' + "$outAbs\matepath.dll".Replace('\', '/') + '"'))
 [IO.File]::WriteAllLines($embedRc, $lines, (New-Object System.Text.UTF8Encoding($false)))
 & $windres -c 65001 -O coff -I $outAbs $embedRc -o $embedRes 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "windres failed on $embedRc" }

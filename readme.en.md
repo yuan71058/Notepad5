@@ -186,14 +186,15 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage zh
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
 
-# single-file builds per language: the English variant embeds only matepath.exe and
-# compiles out the %LOCALAPPDATA% Chinese-DLL lookup
-# output in build\bin\SingleFile_x64_zh and SingleFile_x64_en (win32 likewise)
-powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded -UILanguage zh
-powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded -UILanguage en
+# single-file build: one exe carrying both languages (English in its own resources,
+# Chinese in the embedded satellite DLLs), default UI language follows the system
+# output in build\bin\SingleFile_x64 (win32 likewise); embedded no longer takes -UILanguage
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layout embedded
 
-# packages: -Layout embedded|folder|folder-zh|folder-en|embedded-zh|embedded-en|both|all|langs
-# langs produces all four: -zh-single / -en-single / -zh-folder / -en-folder, output in build\release
+# packages: -Layout embedded|folder|folder-zh|folder-en|both|all|langs
+# langs emits three per architecture: single-file (both languages) + -zh-folder + -en-folder
+# doc\release-notes-<ver>.md, when present, is copied to build\release\发布说明-<ver>.md
 powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch all -Layout langs
 ```
 

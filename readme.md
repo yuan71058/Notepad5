@@ -186,13 +186,14 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage zh
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
 
-# 单文件版（中文 / 英文）：英文变体只嵌 matepath.exe，且不再去 %LOCALAPPDATA% 找中文 DLL
-# 产物在 build\bin\SingleFile_x64_zh、SingleFile_x64_en（win32 同理）
-powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded -UILanguage zh
-powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded -UILanguage en
+# 单文件版：一个 exe 同时带中英文（英文在 exe 资源、中文在内嵌的 DLL 里），默认语言跟随系统
+# 产物在 build\bin\SingleFile_x64（win32 同理）；embedded 不再接受 -UILanguage
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layout embedded
 
-# 打包：-Layout embedded|folder|folder-zh|folder-en|embedded-zh|embedded-en|both|all|langs
-# langs 一次出四个包：-zh-single / -en-single / -zh-folder / -en-folder，产物在 build\release
+# 打包：-Layout embedded|folder|folder-zh|folder-en|both|all|langs
+# langs 每个架构出三套：单文件版（中英合一）+ -zh-folder + -en-folder，产物在 build\release
+# 若 doc\release-notes-<版本>.md 存在，会一并复制成 build\release\发布说明-<版本>.md
 powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch all -Layout langs
 ```
 

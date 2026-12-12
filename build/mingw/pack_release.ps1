@@ -3,26 +3,21 @@
     Build the Notepad5 release packages in build\release.
 
 .DESCRIPTION
-    v26.16 onwards every package holds both Chinese and English. Two layouts are
-    supported, and both can be produced in one run:
-
-      embedded - one self-contained Notepad5.exe; English resources compiled in,
-                 the Chinese satellite DLLs (Notepad5.dll, matepath.dll) and
-                 matepath.exe embedded as RCDATA and unpacked into
-                 %LOCALAPPDATA%\Notepad5\$Version\ on first use.
-      folder   - Notepad5.exe plus matepath.exe and locale\zh-Hans\{Notepad5.dll,
-                 matepath.dll} beside it, read from the program folder; nothing is
-                 unpacked at all.
+    The single-file package is bilingual: English resources are compiled into the
+    exe, the Chinese satellite DLLs (Notepad5.dll, matepath.dll) and matepath.exe
+    are embedded as RCDATA and unpacked into %LOCALAPPDATA%\Notepad5\<version>\ on
+    first use. The folder packages pin one language each: zh keeps
+    locale\zh-Hans\{Notepad5.dll, matepath.dll} beside the exe, en ships no locale
+    folder at all, so both stay single-language on any Windows.
 
     Produces one zip per architecture and layout:
-      Notepad5-<ver>-win64             Notepad5-<ver>-win64-folder
-      Notepad5-<ver>-win32             Notepad5-<ver>-win32-folder
+      Notepad5-<ver>-win64              N-<ver>-win64-zh-folder   N-<ver>-win64-en-folder
+      Notepad5-<ver>-win32              N-<ver>-win32-zh-folder   N-<ver>-win32-en-folder
 
-    -Arch win64 (default) packs build\bin\SingleFile_x64, win32 packs
-    build\bin\SingleFile_win32, all packs both. -Layout folder takes
-    build\bin\Folder_<arch> instead, both produces both layouts. Run
-    build\singlefile_build.ps1 (with the matching -Layout) for each architecture
-    first.
+    -Layout langs (the shipping set) emits all three per architecture. -Arch
+    win64 (default) / win32 / all. The matching build\singlefile_build.ps1 run
+    must come first for every architecture. When doc\release-notes-<ver>.md
+    exists it is copied into build\release as 发布说明-<ver>.md, next to the zips.
 
     Doc texts live in build\mingw\pack_docs\README-en.md and README-zh.md as UTF-8,
     because Windows PowerShell 5.1 parses .ps1 files as ANSI and would mangle
@@ -38,11 +33,11 @@ param(
     [string]$Version = 'v26.19.6392',
     [ValidateSet('win64', 'win32', 'all')]
     [string]$Arch = 'win64',
-    # embedded / folder carry both UI languages; the -zh / -en suffixes build one
-    # language per package (Chinese single-file, English single-file, Chinese
-    # folder, English folder). 'langs' packs all four language packages at once.
-    [ValidateSet('embedded', 'folder', 'folder-zh', 'folder-en',
-                 'embedded-zh', 'embedded-en', 'both', 'all', 'langs')]
+    # embedded: one exe holding both UI languages (Chinese satellite DLLs and
+    #           matepath unpacked at run time). folder: classic layout, and the
+    #           -zh / -en variants pin that single language. 'langs' packs the
+    #           bilingual single-file plus the two language folders.
+    [ValidateSet('embedded', 'folder', 'folder-zh', 'folder-en', 'both', 'all', 'langs')]
     [string]$Layout = 'embedded',
     [switch]$NoZip
 )
@@ -99,16 +94,13 @@ function New-Package {
                 }
             }
         } else {
+            # The single-file package is bilingual by design: Chinese lives in the
+            # embedded satellite DLLs, English in the exe itself, and the UI
+            # language follows the system unless Settings > Language says otherwise.
             $note = if ($doc[1] -eq 'README.md') {
-                switch ($Locale) {
-                    'zh' { "> This is the **Chinese single-file package**: one ``Notepad5.exe``, Chinese satellite DLLs and ``matepath.exe`` embedded; on first use they are unpacked to ``%LOCALAPPDATA%\Notepad5\$Version``. The UI opens in Simplified Chinese on any Windows (Settings > Language can still switch to English).`n" }
-                    'en' { "> This is the **English single-file package**: one ``Notepad5.exe`` with English resources only and ``matepath.exe`` embedded, unpacked to ``%LOCALAPPDATA%\Notepad5\$Version`` on first use. It opens in English on any Windows and carries no Chinese DLL, so the language menu only offers English.`n" }
-                }
+                "> This is the **single-file package**: one ``Notepad5.exe`` carrying **both** UI languages — English in the exe's own resources, Simplified Chinese in the satellite DLLs embedded alongside ``matepath.exe``, unpacked to ``%LOCALAPPDATA%\Notepad5\$Version`` on first use. The UI follows the Windows language on first run and can be switched any time in Settings > Language. Nothing else needs to be copied next to the exe.`n"
             } else {
-                switch ($Locale) {
-                    'zh' { "> 本包是**中文单文件版**：只有一个 ``Notepad5.exe``，中文界面 DLL 与 ``matepath.exe`` 内嵌其中，首次运行释放到 ``%LOCALAPPDATA%\Notepad5\$Version``；在任何语言的 Windows 上打开都是简体中文（设置 → 语言里仍可切到 English）。`n" }
-                    'en' { "> 本包是**英文单文件版**：只有一个 ``Notepad5.exe``，只带英文资源，``matepath.exe`` 内嵌，首次运行释放到 ``%LOCALAPPDATA%\Notepad5\$Version``；在任何语言的 Windows 上打开都是英文，包内没有中文 DLL，语言菜单里只剩英文。`n" }
-                }
+                "> 本包是**单文件版**：只有一个 ``Notepad5.exe``，**中英文都集成在里面**——英文在 exe 自身的资源里，简体中文在那两只内嵌的界面 DLL 里（``matepath.exe`` 一并内嵌），首次运行释放到 ``%LOCALAPPDATA%\Notepad5\$Version``。界面语言首次跟随 Windows 语言，之后可在「设置 → 语言」里随时切换。exe 旁边不需要再放任何文件。`n"
             }
         }
         if ($note) {
@@ -156,8 +148,6 @@ function Pack-Arch {
         'folder' { "Folder_$scriptArch" }
         'folder-zh' { "Folder_${scriptArch}_zh" }
         'folder-en' { "Folder_${scriptArch}_en" }
-        'embedded-zh' { "SingleFile_${scriptArch}_zh" }
-        'embedded-en' { "SingleFile_${scriptArch}_en" }
         default { "SingleFile_$scriptArch" }
     }
     $exe = Join-Path $repo "build\bin\$binFolder\Notepad5.exe"
@@ -178,8 +168,6 @@ function Pack-Arch {
             'folder' { "build\singlefile_build.ps1 $scriptArch -Layout folder" }
             'folder-zh' { "build\singlefile_build.ps1 $scriptArch -Layout folder -UILanguage zh" }
             'folder-en' { "build\singlefile_build.ps1 $scriptArch -Layout folder -UILanguage en" }
-            'embedded-zh' { "build\singlefile_build.ps1 $scriptArch -Layout embedded -UILanguage zh" }
-            'embedded-en' { "build\singlefile_build.ps1 $scriptArch -Layout embedded -UILanguage en" }
             default { "build\singlefile_build.ps1 $scriptArch" }
         }
         throw ("$exe is older ({0:yyyy-MM-dd HH:mm}) than {1} ({2:yyyy-MM-dd HH:mm}) - rebuild it: $hint" -f `
@@ -190,16 +178,12 @@ function Pack-Arch {
         'folder' { @('', 'folder') }
         'folder-zh' { @('_zh', 'zh-folder') }
         'folder-en' { @('_en', 'en-folder') }
-        'embedded-zh' { @('_zh', 'zh-single') }
-        'embedded-en' { @('_en', 'en-single') }
         default { @('', '') }
     }
     $folder = $LayoutName -like 'folder*'
     $locale = switch ($LayoutName) {
         'folder-zh' { 'zh' }
         'folder-en' { 'en' }
-        'embedded-zh' { 'zh' }
-        'embedded-en' { 'en' }
         default { 'both' }
     }
     $nameSuffix = if ($dirSuffix[1]) { "-$($dirSuffix[1])" } else { '' }
@@ -212,9 +196,8 @@ $layouts = switch ($Layout) {
     # singlefile_build.ps1 only produces embedded and folder trees; the zh/en
     # splits are historical and have no build output, so 'all' means the two.
     'all' { @('embedded', 'folder') }
-    # one package per language: Chinese and English single-file, then the same
-    # two for the folder layout.
-    'langs' { @('embedded-zh', 'embedded-en', 'folder-zh', 'folder-en') }
+    # the shipping set: one bilingual single-file plus the Chinese and English folders
+    'langs' { @('embedded', 'folder-zh', 'folder-en') }
     default { @($Layout) }
 }
 $archs = switch ($Arch) { 'win32' { @('win32') } 'all' { @('win64', 'win32') } default { @('win64') } }
@@ -222,4 +205,13 @@ foreach ($l in $layouts) {
     foreach ($a in $archs) {
         Pack-Arch $a $l
     }
+}
+
+# The release notes belong in build\release, next to the zips the user opens.
+$notesSrc = Join-Path $repo "doc\release-notes-$Version.md"
+if (Test-Path $notesSrc) {
+    $notesName = ([string][char]0x53D1 + [string][char]0x5E03 + [string][char]0x8BF4 +
+                  [string][char]0x660E + "-$Version.md")
+    Copy-Item $notesSrc (Join-Path $out $notesName) -Force
+    $notesName
 }
