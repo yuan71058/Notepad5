@@ -3569,14 +3569,19 @@ static void PreviewSetupStyles() noexcept {
 	const COLORREF crCodeText = bDark ? RGB(206, 206, 206) : RGB(38, 38, 38);
 	const COLORREF crLink = bDark ? RGB(126, 176, 250) : RGB(0, 88, 190);
 
+	// Every style must stay at the body size. Scintilla derives one line height for
+	// the whole document from the *largest* style (ViewStyle::AllocateFonts sets
+	// lineHeight = max ascent + max descent), so a heading at 2x inflated every
+	// body line from 22 px to 29 px and the pane looked like it used a second,
+	// bigger font. Headings therefore differ by weight and colour only.
 	PreviewSetStyle(STYLE_DEFAULT, iPt, false, false, crText, crBack, szFace);
 	SendMessage(hwndPreview, SCI_STYLECLEARALL, 0, 0);
 
 	PreviewSetStyle(PreviewStyle_Body, iPt, false, false, crText, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_H1, iPt * 2, true, false, crHead, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_H2, iPt * 3 / 2, true, false, crHead, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_H3, iPt * 5 / 4, true, false, crHead, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_H4, iPt + iPt / 10, true, false, crHead, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_H1, iPt, true, false, crHead, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_H2, iPt, true, false, crHead, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_H3, iPt, true, false, crHead, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_H4, iPt, true, false, crHead, crBack, szFace);
 	PreviewSetStyle(PreviewStyle_Quote, iPt, false, true, crQuote, crBack, szFace);
 	PreviewSetStyle(PreviewStyle_Code, iPt, false, false, crCodeText, crCodeBack, szFace);
 	PreviewSetStyle(PreviewStyle_Bold, iPt, true, false, crText, crBack, szFace);
@@ -4866,6 +4871,59 @@ static COLORREF Toolbar_BitmapKeyColor(HBITMAP hbmp) noexcept {
 	return CLR_DEFAULT;
 }
 
+// An image list created with ILC_COLOR32 takes the alpha channel of a 32bpp
+// bitmap and ignores the mask colour, so a bitmap whose alpha bytes are all 255
+// (every BMP saved by GDI) is drawn opaque: the whole cell shows up as a black
+// or white block with the glyph barely visible. Rebuild the bitmap with the
+// background key colour turned into alpha 0 and everything else opaque, which
+// makes the cells transparent no matter which theme painted them.
+static HBITMAP Toolbar_BitmapToAlpha(HBITMAP hbmp, COLORREF crKey) noexcept {
+	BITMAP bmp{};
+	if (!GetObject(hbmp, sizeof(BITMAP), &bmp) || bmp.bmBits == nullptr ||
+		(bmp.bmBitsPixel != 32 && bmp.bmBitsPixel != 24)) {
+		return nullptr;
+	}
+	const int cx = bmp.bmWidth;
+	const int cy = bmp.bmHeight < 0 ? -bmp.bmHeight : bmp.bmHeight;
+	if (cx <= 0 || cy <= 0) {
+		return nullptr;
+	}
+	BITMAPINFO bi{};
+	bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+	bi.bmiHeader.biWidth = cx;
+	bi.bmiHeader.biHeight = -cy;	// top-down, so row 0 is the top of the image
+	bi.bmiHeader.biPlanes = 1;
+	bi.bmiHeader.biBitCount = 32;
+	bi.bmiHeader.biCompression = BI_RGB;
+	void *pvBits = nullptr;
+	HBITMAP hbmpAlpha = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &pvBits, nullptr, 0);
+	if (hbmpAlpha == nullptr || pvBits == nullptr) {
+		DeleteObject(hbmpAlpha);
+		return nullptr;
+	}
+	const BYTE bKeyR = GetRValue(crKey);
+	const BYTE bKeyG = GetGValue(crKey);
+	const BYTE bKeyB = GetBValue(crKey);
+	const BYTE *pSrc = static_cast<const BYTE *>(bmp.bmBits);
+	const ptrdiff_t cbRowSrc = ((static_cast<ptrdiff_t>(bmp.bmWidth) * bmp.bmBitsPixel / 8 + 3) & ~ptrdiff_t(3));
+	const bool bTopDown = bmp.bmHeight < 0;
+	BYTE *pDst = static_cast<BYTE *>(pvBits);
+	for (int y = 0; y < cy; y++) {
+		const BYTE *src = pSrc + (bTopDown ? y : cy - 1 - y) * cbRowSrc;
+		BYTE *dst = pDst + static_cast<ptrdiff_t>(y) * cx * 4;
+		for (int x = 0; x < cx; x++) {
+			const bool bKey = src[0] == bKeyB && src[1] == bKeyG && src[2] == bKeyR;
+			dst[0] = src[0];
+			dst[1] = src[1];
+			dst[2] = src[2];
+			dst[3] = bKey ? 0 : 255;
+			src += bmp.bmBitsPixel / 8;
+			dst += 4;
+		}
+	}
+	return hbmpAlpha;
+}
+
 void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	constexpr DWORD dwToolbarStyle = WS_TOOLBAR;
 	hwndToolbar = CreateWindowEx(0, TOOLBARCLASSNAME, nullptr, dwToolbarStyle,
@@ -4908,12 +4966,32 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	if (scale != 0) {
 		hbmp = ResizeImageForDPI(hbmp, dpi);
 	}
+	// ResizeImageForDPI() can hand back a plain device dependent bitmap, whose
+	// pixels live in the driver and are not readable through bmBits. Both the key
+	// lookup and the alpha rebuild need the pixels, so force a DIB section here.
+	{
+		BITMAP bmpProbe{};
+		GetObject(hbmp, sizeof(BITMAP), &bmpProbe);
+		if (bmpProbe.bmBits == nullptr) {
+			HBITMAP hbmpDib = static_cast<HBITMAP>(CopyImage(hbmp, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
+			if (hbmpDib != nullptr) {
+				DeleteObject(hbmp);
+				hbmp = hbmpDib;
+			}
+		}
+	}
 
 	BITMAP bmp;
 	GetObject(hbmp, sizeof(BITMAP), &bmp);
 	const COLORREF crKey = Toolbar_BitmapKeyColor(hbmp);
 	HIMAGELIST himl = ImageList_Create(bmp.bmHeight, bmp.bmHeight, ILC_COLOR32 | ILC_MASK, 0, 0);
-	ImageList_AddMasked(himl, hbmp, crKey);
+	HBITMAP hbmpAlpha = Toolbar_BitmapToAlpha(hbmp, crKey);
+	if (hbmpAlpha != nullptr) {
+		ImageList_Add(himl, hbmpAlpha, nullptr);
+		DeleteObject(hbmpAlpha);
+	} else {
+		ImageList_AddMasked(himl, hbmp, crKey);
+	}
 	SendMessage(hwndToolbar, TB_SETIMAGELIST, 0, AsInteger<LPARAM>(himl));
 
 	if (internalBitmap) {
@@ -4926,7 +5004,16 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 		// watch.ShowLog("BitmapAlphaBlend");
 		if (fProcessed) {
 			himl = ImageList_Create(bmp.bmHeight, bmp.bmHeight, ILC_COLOR32 | ILC_MASK, 0, 0);
-			ImageList_AddMasked(himl, hbmpCopy, Toolbar_BitmapKeyColor(hbmpCopy));
+			// the alpha blend leaves the background of the copy untouched, so the
+			// same key stripping as the normal list keeps the cells transparent
+			const COLORREF crKeyCopy = Toolbar_BitmapKeyColor(hbmpCopy);
+			HBITMAP hbmpCopyAlpha = Toolbar_BitmapToAlpha(hbmpCopy, crKeyCopy);
+			if (hbmpCopyAlpha != nullptr) {
+				ImageList_Add(himl, hbmpCopyAlpha, nullptr);
+				DeleteObject(hbmpCopyAlpha);
+			} else {
+				ImageList_AddMasked(himl, hbmpCopy, crKeyCopy);
+			}
 			SendMessage(hwndToolbar, TB_SETDISABLEDIMAGELIST, 0, AsInteger<LPARAM>(himl));
 		}
 		DeleteObject(hbmpCopy);
