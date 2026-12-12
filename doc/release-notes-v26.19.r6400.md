@@ -1,8 +1,8 @@
-# Notepad5 v26.19.r6399 发布说明
+# Notepad5 v26.19.r6400 发布说明
 
 发布日期：2026-12-12
 
-这一版继续修工具栏图标与 Markdown 预览的观感：图标的透明底不再依赖"掩色"，改成真正的 alpha；预览正文的行高与编辑器对齐（22 px），不再被大标题撑大。功能面（在文件中查找、目录侧栏、崩溃恢复、会话恢复、Markdown 实时预览及面板标题条）与 r6397 相同，此处一并保留说明。
+这一版换了工具栏图标：原来那套是把 16 px 像素画放大成 24/32/40/48 得到的，边缘是硬台阶，笔画粗细也不一致；现在改用 Lucide 线性图标重新渲染，统一 2 单位笔画、抗锯齿、按尺寸原生绘制。另外修掉了运行时切换明暗主题后侧栏仍留一块深色面板的问题。功能面与 r6397 相同，此处一并保留说明。
 
 ## 新增功能
 
@@ -37,14 +37,16 @@
 
 ## 修复
 
-### r6399
-- **工具栏图标仍是方块底（浅色主题下是黑方块，暗色下是白方块）**：`ImageList_Create(..., ILC_COLOR32)` 建出的图像列表**优先使用位图自带的 alpha 通道**，而我们 `res\Toolbar*.bmp` 由 GDI 保存，alpha 字节全是 255，于是每一格都按不透明绘制——`ImageList_AddMasked` 传进去的掩色根本没生效，图标就落在整块底色上。现在先按"首像素 = 背景色"把背景像素改成 alpha 0、其余改 alpha 255，再用 `ImageList_Add` 挂上（新增 `Toolbar_BitmapToAlpha()`，正常列表与灰度禁用列表各一处）；转换失败才回退到原来的掩色路径。另外在 `ResizeImageForDPI()` 之后强制把位图转成 DIB section（`CopyImage(LR_CREATEDIBSECTION)`），因为 DDB 的像素读不出来，取不到首像素就取不到背景色。
-- **预览正文的行高比编辑器大**：Scintilla 的行高是按**文档所有样式中的最大值**算出来的（`ViewStyle::AllocateFonts` 里 `lineHeight = maxAscent + maxDescent`），而预览的 H1 样式是正文的 2 倍（22 pt），于是每一行正文都被撑到 29 px，看起来就像换了一套更大的字体。现在正文字号严格等于编辑器光标处样式的字号，标题只靠**加粗 + 颜色**区分，四套标题与正文同字号；实测编辑器与预览的字符宽度都是 80 px、行高都是 22 px，两边完全对齐。
-- **预览字体读错样式**（r6398 已含）：原来读编辑器 `STYLE_DEFAULT`，而"默认代码字体"改的是 lexer 样式，`STYLE_DEFAULT` 仍是出厂值。现在读**光标处文本实际使用的样式**（`SCI_GETSTYLEINDEXAT`）的字体与字号，取不到再回退 `STYLE_DEFAULT`、最后回退系统字体；字体对话框关掉后立即重排预览。
-- **`pack_release.ps1 -Layout all` 报缺文件**（r6398 已含）：`all` 原来还会去打 `folder-zh` / `folder-en` 两种历史布局，而 `singlefile_build.ps1` 并不产出这些目录。现在 `all` 就是 embedded + folder，四套包一次跑完、退出码 0。
+### r6400
+- **工具栏图标有锯齿、彼此不协调**：原来的 `res\Toolbar{16,24,32,40,48}.bmp` 是同一套 16 px 像素画放大的结果，24 px 上台阶明显、笔画粗细不一。现在整套图标改用 **Lucide 线性图标**重建：`build\icons\lucide\` 下 28 个 SVG（索引与 `tbbMainWnd[]` 对齐），`build\icons\render_icons.ps1` 以 3 倍超采样绘制再降采样，输出 16/24/32/40/48 五套 32 bpp 位图，笔画统一为 2 单位、圆头端点、边缘抗锯齿；同一尺寸下所有图标的留白与笔画一致，深浅主题都不再出现台阶感。顺带把"自动换行"换成 wrap-text、把"配色方案"换成 palette、预览按钮用的是 eye。
+- **图标透明底依赖掩色，时好时坏**：`ImageList_Create(..., ILC_COLOR32)` 建出的图像列表**优先使用位图自带的 alpha 通道**，早先由 GDI 保存的位图 alpha 全是 255，每一格都按不透明绘制，`ImageList_AddMasked` 的掩色根本没生效，于是浅色主题下是黑方块、暗色下是白方块。现在新增 `Toolbar_BitmapHasAlpha()`：带原生 alpha 的位图原样交给 `ImageList_Add`，不带 alpha 的旧图才走"背景色 → alpha 0"的转换（`Toolbar_BitmapToAlpha()`），转换失败再回退掩色。`ResizeImageForDPI()` 之后还强制把位图转成 DIB section，因为 DDB 的像素读不出来。
+- **运行时切换明暗主题后侧栏仍是深色**：`SidebarApplyTheme()` 只在深色时写颜色，切回浅色时列表保留着上一次的深色调，于是在白窗口里留一块黑面板。现在两种主题都显式写文字色、背景色与主题句柄；`MsgThemeChanged()` 还额外把主题推给侧栏、两侧面板标题条和预览（`PreviewSetupStyles()` + `PreviewRender()`），不必重启。
+- **预览正文的行高比编辑器大**（r6399 已含）：Scintilla 的行高取**文档所有样式中的最大值**（`ViewStyle::AllocateFonts` 里 `lineHeight = maxAscent + maxDescent`），预览的 H1 曾是正文 2 倍（22 pt），把每一行正文都撑到 29 px。现在正文严格等于编辑器光标处样式的字号，标题只靠加粗 + 颜色区分；实测两边字符宽度都是 80 px、行高都是 22 px。
+- **预览字体读错样式**（r6398 已含）：原来读 `STYLE_DEFAULT`，而"默认代码字体"改的是 lexer 样式；现在读光标处文本实际使用的样式（`SCI_GETSTYLEINDEXAT`），取不到再逐级回退。
+- **`pack_release.ps1 -Layout all` 报缺文件**（r6398 已含）：`all` 不再去打并不存在的 `folder-zh` / `folder-en`。
 
-### r6398
-- **工具栏图标反色判据**：原来只要 `DarkMode_IsActive()` 就反色；现在按工具条实际背景色的亮度决定，背景本身浅就不反色，掩色显式取位图首像素的 RGB（新增 `Toolbar_BitmapKeyColor()`）。
+### r6399
+- **图标反色判据**：原来只要 `DarkMode_IsActive()` 就反色；现在按工具条实际背景色的亮度决定（新增 `Toolbar_BitmapKeyColor()` 取位图首像素的 RGB）。
 
 ### r6397
 - **侧栏、预览没有关闭入口**：两个面板顶上各加了一条标题栏——左边写"目录"或"Markdown 预览"，右边一个 ×。点 × 与该面板在"视图"菜单里取消勾选等价，关掉后宽度、显隐状态照旧记进会话。标题栏是自己绘制的，暗色/亮色都跟随主题，鼠标移上去 × 会亮一块。
@@ -75,16 +77,17 @@
 - 侧栏只显示当前文档所在目录的下一层，不是递归目录树。
 - 预览面板不支持与编辑器滚动同步，也不支持导出 HTML/PDF。
 - 预览的标题与正文同字号（只靠加粗和颜色区分）。这是刻意的：Scintilla 的整个文档只有一个行高，任何放大的样式都会把正文字行一并撑高，就会再次出现"预览字体比编辑器大一码"的观感。
+- 工具栏图标是 24 单位网格的线性图标（Lucide，笔画 2），在 150% 缩放（144 DPI）下用 24 px 那一套原样绘制；如果系统缩放不是 100/150/200% 这类整数比，Windows 会挑最接近的一套再缩放，边缘会比原生尺寸略软。
 - 崩溃快照恢复后按 Ctrl+S 会直接覆盖原文件，需要另存为的话请先"另存为"。
 
 ## 下载
 
 | 压缩包 | 说明 | 解压后主程序 |
 |--|--|--|
-| Notepad5-v26.19.6399-win64-folder.zip | x64，folder 版（locale\ 与 matepath.exe 在 exe 旁边，包内 8 项） | 4,060,672 字节 |
-| Notepad5-v26.19.6399-win64.zip | x64，单文件版（语言资源与 matepath 内嵌，包内 5 项） | 5,237,760 字节 |
-| Notepad5-v26.19.6399-win32-folder.zip | 32 位，folder 版 | 4,158,976 字节 |
-| Notepad5-v26.19.6399-win32.zip | 32 位，单文件版 | 5,437,440 字节 |
+| Notepad5-v26.19.6400-win64-folder.zip | x64，folder 版（locale\ 与 matepath.exe 在 exe 旁边，包内 8 项） | 4,061,184 字节 |
+| Notepad5-v26.19.6400-win64.zip | x64，单文件版（语言资源与 matepath 内嵌，包内 5 项） | 5,238,272 字节 |
+| Notepad5-v26.19.6400-win32-folder.zip | 32 位，folder 版 | 4,158,976 字节 |
+| Notepad5-v26.19.6400-win32.zip | 32 位，单文件版 | 5,437,952 字节 |
 
 四套均为 MinGW 静态链接；x64 与 win32 的 folder 包体积差约 100 KB，来自 32 位指令编码与对齐差异。
 

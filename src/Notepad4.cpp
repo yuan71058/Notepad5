@@ -3206,10 +3206,17 @@ static void SidebarApplyTheme() noexcept {
 	const bool bDark = DarkMode_IsActive() != FALSE;
 	const LPCWSTR theme = bDark ? L"DarkMode_Explorer" : L"Explorer";
 	SetWindowTheme(hwndSidebar, theme, nullptr);
+	// Colours are always written, not only in dark mode: the list keeps the last
+	// palette it was given, so switching dark -> light used to leave a black panel
+	// inside a white window.
 	if (bDark) {
 		ListView_SetTextColor(hwndSidebar, RGB(0xDE, 0xDE, 0xDE));
 		ListView_SetTextBkColor(hwndSidebar, RGB(0x29, 0x29, 0x29));
 		ListView_SetBkColor(hwndSidebar, RGB(0x29, 0x29, 0x29));
+	} else {
+		ListView_SetTextColor(hwndSidebar, GetSysColor(COLOR_WINDOWTEXT));
+		ListView_SetTextBkColor(hwndSidebar, GetSysColor(COLOR_WINDOW));
+		ListView_SetBkColor(hwndSidebar, GetSysColor(COLOR_WINDOW));
 	}
 	if (HWND hwndTip = ListView_GetToolTips(hwndSidebar)) {
 		SetWindowTheme(hwndTip, theme, nullptr);
@@ -4924,6 +4931,43 @@ static HBITMAP Toolbar_BitmapToAlpha(HBITMAP hbmp, COLORREF crKey) noexcept {
 	return hbmpAlpha;
 }
 
+// A bitmap whose alpha channel varies is already a proper alpha image (the
+// Lucide strips rendered by build\icons\render_icons.ps1 are). Those must be
+// handed to the image list untouched: keying their background would turn every
+// pixel transparent, because the whole strip is a single flat grey.
+static bool Toolbar_BitmapHasAlpha(HBITMAP hbmp) noexcept {
+	BITMAP bmp{};
+	if (!GetObject(hbmp, sizeof(BITMAP), &bmp) || bmp.bmBits == nullptr || bmp.bmBitsPixel != 32) {
+		return false;
+	}
+	const BYTE *p = static_cast<const BYTE *>(bmp.bmBits);
+	const ptrdiff_t cpx = static_cast<ptrdiff_t>(bmp.bmWidth) * bmp.bmHeight;
+	for (ptrdiff_t i = 0; i < cpx; i++) {
+		if (p[i * 4 + 3] != 255) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void Toolbar_SetImageList(HWND hwndToolbar, HBITMAP hbmp, COLORREF crKey, WPARAM msgSetList) noexcept {
+	BITMAP bmp{};
+	GetObject(hbmp, sizeof(BITMAP), &bmp);
+	HIMAGELIST himl = ImageList_Create(bmp.bmHeight, bmp.bmHeight, ILC_COLOR32 | ILC_MASK, 0, 0);
+	if (Toolbar_BitmapHasAlpha(hbmp)) {
+		ImageList_Add(himl, hbmp, nullptr);
+	} else {
+		HBITMAP hbmpAlpha = Toolbar_BitmapToAlpha(hbmp, crKey);
+		if (hbmpAlpha != nullptr) {
+			ImageList_Add(himl, hbmpAlpha, nullptr);
+			DeleteObject(hbmpAlpha);
+		} else {
+			ImageList_AddMasked(himl, hbmp, crKey);
+		}
+	}
+	SendMessage(hwndToolbar, msgSetList, 0, AsInteger<LPARAM>(himl));
+}
+
 void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	constexpr DWORD dwToolbarStyle = WS_TOOLBAR;
 	hwndToolbar = CreateWindowEx(0, TOOLBARCLASSNAME, nullptr, dwToolbarStyle,
@@ -4984,15 +5028,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	BITMAP bmp;
 	GetObject(hbmp, sizeof(BITMAP), &bmp);
 	const COLORREF crKey = Toolbar_BitmapKeyColor(hbmp);
-	HIMAGELIST himl = ImageList_Create(bmp.bmHeight, bmp.bmHeight, ILC_COLOR32 | ILC_MASK, 0, 0);
-	HBITMAP hbmpAlpha = Toolbar_BitmapToAlpha(hbmp, crKey);
-	if (hbmpAlpha != nullptr) {
-		ImageList_Add(himl, hbmpAlpha, nullptr);
-		DeleteObject(hbmpAlpha);
-	} else {
-		ImageList_AddMasked(himl, hbmp, crKey);
-	}
-	SendMessage(hwndToolbar, TB_SETIMAGELIST, 0, AsInteger<LPARAM>(himl));
+	Toolbar_SetImageList(hwndToolbar, hbmp, crKey, TB_SETIMAGELIST);
 
 	if (internalBitmap) {
 		HBITMAP hbmpCopy = static_cast<HBITMAP>(CopyImage(hbmp, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
@@ -5003,18 +5039,9 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 		// watch.Stop();
 		// watch.ShowLog("BitmapAlphaBlend");
 		if (fProcessed) {
-			himl = ImageList_Create(bmp.bmHeight, bmp.bmHeight, ILC_COLOR32 | ILC_MASK, 0, 0);
-			// the alpha blend leaves the background of the copy untouched, so the
-			// same key stripping as the normal list keeps the cells transparent
-			const COLORREF crKeyCopy = Toolbar_BitmapKeyColor(hbmpCopy);
-			HBITMAP hbmpCopyAlpha = Toolbar_BitmapToAlpha(hbmpCopy, crKeyCopy);
-			if (hbmpCopyAlpha != nullptr) {
-				ImageList_Add(himl, hbmpCopyAlpha, nullptr);
-				DeleteObject(hbmpCopyAlpha);
-			} else {
-				ImageList_AddMasked(himl, hbmpCopy, crKeyCopy);
-			}
-			SendMessage(hwndToolbar, TB_SETDISABLEDIMAGELIST, 0, AsInteger<LPARAM>(himl));
+			// BitmapAlphaBlend() only moves the colour towards the band, the alpha
+			// channel survives, so the disabled list goes through the same helper
+			Toolbar_SetImageList(hwndToolbar, hbmpCopy, Toolbar_BitmapKeyColor(hbmpCopy), TB_SETDISABLEDIMAGELIST);
 		}
 		DeleteObject(hbmpCopy);
 	}
@@ -5183,6 +5210,23 @@ void MsgThemeChanged(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	// owner drawn tab items pick their colours from the theme; repaint the strip
 	if (hwndTab != nullptr) {
 		InvalidateRect(hwndTab, nullptr, TRUE);
+	}
+	// the panes are plain controls with a palette of their own, so a theme change
+	// has to be pushed into them explicitly: the sidebar list and the de/light
+	// preview styles otherwise keep the look they had at creation time
+	SidebarApplyTheme();
+	if (hwndSidebar != nullptr) {
+		InvalidateRect(hwndSidebar, nullptr, TRUE);
+	}
+	if (hwndSidebarHeader != nullptr) {
+		InvalidateRect(hwndSidebarHeader, nullptr, TRUE);
+	}
+	if (hwndPreviewHeader != nullptr) {
+		InvalidateRect(hwndPreviewHeader, nullptr, TRUE);
+	}
+	if (hwndPreview != nullptr) {
+		PreviewSetupStyles();
+		PreviewRender();
 	}
 }
 
