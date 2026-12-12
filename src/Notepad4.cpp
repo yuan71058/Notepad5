@@ -1157,6 +1157,10 @@ static void SaveAllSettings(bool destroy) noexcept {
 
 static void TabDrawItem(const DRAWITEMSTRUCT *dis) noexcept;
 static void PreviewRender() noexcept;
+static void PreviewSetupStyles() noexcept;
+static void PreviewShow(bool bShow) noexcept;
+static void SidebarApplyTheme() noexcept;
+static void SidebarRefresh() noexcept;
 static int cyTabStrip;
 static int cxTabItem;
 
@@ -1283,6 +1287,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 		DarkMode_HandleSettingChange(hwnd, lParam);
 		SendMessage(hwndEdit, WM_SETTINGCHANGE, wParam, lParam);
 		Style_SetLexer(pLexCurrent, false); // override base elements
+		// the system font or theme may have changed: the panes build their own
+		// style tables and colours, so they have to be rebuilt as well
+		SidebarApplyTheme();
+		PreviewSetupStyles();
+		PreviewRender();
 		break;
 
 	case WM_SYSCOLORCHANGE:
@@ -1807,7 +1816,9 @@ static int iPreviewWidth = 0;
 static int iPreviewWidth96 = 460;
 static HWND hwndPreviewSplitter = nullptr;
 static void PreviewRender() noexcept;
+static void PreviewSetupStyles() noexcept;
 static void PreviewShow(bool bShow) noexcept;
+static void SidebarApplyTheme() noexcept;
 // a document that just arrived through FileLoad() swaps the Scintilla document
 // without an edit notification, so the panes have to be told to catch up
 static void PanelsFollowDocument() noexcept {
@@ -3040,6 +3051,26 @@ static void SidebarClearItems() noexcept {
 	}
 }
 
+static void SidebarApplyTheme() noexcept {
+	if (hwndSidebar == nullptr) {
+		return;
+	}
+	// DarkMode_InitFileListView() inserts its own unpadded column, which leaves the
+	// list with two columns and every item's text hidden inside the 10 px first one
+	ListView_SetExtendedListViewStyle(hwndSidebar, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
+	const bool bDark = DarkMode_IsActive() != FALSE;
+	const LPCWSTR theme = bDark ? L"DarkMode_Explorer" : L"Explorer";
+	SetWindowTheme(hwndSidebar, theme, nullptr);
+	if (bDark) {
+		ListView_SetTextColor(hwndSidebar, RGB(0xDE, 0xDE, 0xDE));
+		ListView_SetTextBkColor(hwndSidebar, RGB(0x29, 0x29, 0x29));
+		ListView_SetBkColor(hwndSidebar, RGB(0x29, 0x29, 0x29));
+	}
+	if (HWND hwndTip = ListView_GetToolTips(hwndSidebar)) {
+		SetWindowTheme(hwndTip, theme, nullptr);
+	}
+}
+
 static bool SidebarEnsureWindow() noexcept {
 	if (hwndSidebar != nullptr) {
 		return true;
@@ -3054,12 +3085,12 @@ static bool SidebarEnsureWindow() noexcept {
 	if (hwndSidebar == nullptr) {
 		return false;
 	}
-	ListView_SetExtendedListViewStyle(hwndSidebar, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+	SidebarApplyTheme();
 	LVCOLUMN column{};
-	column.mask = LVCF_WIDTH;
+	column.mask = LVCF_WIDTH | LVCF_TEXT;
 	column.cx = MulDiv(200, static_cast<int>(dpi), 96);
+	column.pszText = const_cast<LPWSTR>(L"");
 	SendMessage(hwndSidebar, LVM_INSERTCOLUMN, 0, AsInteger<LPARAM>(&column));
-	DarkMode_InitFileListView(hwndSidebar);
 	SidebarCreateSplitter();
 	return true;
 }
@@ -3328,10 +3359,41 @@ static void PreviewSetStyle(int iStyle, int iPt, bool bBold, bool bItalic,
 }
 
 static void PreviewSetupStyles() noexcept {
-	if (hwndPreview == nullptr) {
+	if (hwndPreview == nullptr || hwndEdit == nullptr) {
 		return;
 	}
+	// follow the editor's own default style: it is built from the system message
+	// font ($(Text)) and the configured size, so the pane matches the system
+	// settings instead of a font chosen here
+	WCHAR szFace[LF_FACESIZE] = L"";
+	char szUtf8[LF_FACESIZE] = "";
+	SendMessage(hwndEdit, SCI_STYLEGETFONT, STYLE_DEFAULT, AsInteger<LPARAM>(szUtf8));
+	MultiByteToWideChar(CP_UTF8, 0, szUtf8, -1, szFace, COUNTOF(szFace));
+	if (szFace[0] == L'\0') {
+		lstrcpyn(szFace, L"Segoe UI", COUNTOF(szFace));
+	}
+	int iPt = static_cast<int>(SendMessage(hwndEdit, SCI_STYLEGETSIZE, STYLE_DEFAULT, 0));
+	if (iPt < 6 || iPt > 48) {
+		iPt = 11;
+	}
+	const int iPtDim = max(9, iPt * 9 / 10);
+
 	const bool bDark = DarkMode_IsActive();
+
+	// re-applying the whole table on every keystroke is pure overhead: skip it
+	// unless the font, its size or the theme actually changed
+	static WCHAR s_szFaceApplied[LF_FACESIZE] = L"";
+	static int s_iPtApplied = 0;
+	static bool s_bDarkApplied = false;
+	static bool s_bApplied = false;
+	if (s_bApplied && s_iPtApplied == iPt && s_bDarkApplied == bDark && StrCmpW(s_szFaceApplied, szFace) == 0) {
+		return;
+	}
+	lstrcpyn(s_szFaceApplied, szFace, COUNTOF(s_szFaceApplied));
+	s_iPtApplied = iPt;
+	s_bDarkApplied = bDark;
+	s_bApplied = true;
+
 	const COLORREF crBack = bDark ? RGB(30, 30, 30) : RGB(255, 255, 255);
 	const COLORREF crText = bDark ? RGB(224, 224, 224) : RGB(28, 28, 28);
 	const COLORREF crHead = bDark ? RGB(138, 180, 255) : RGB(20, 80, 160);
@@ -3340,21 +3402,21 @@ static void PreviewSetupStyles() noexcept {
 	const COLORREF crCodeText = bDark ? RGB(206, 206, 206) : RGB(38, 38, 38);
 	const COLORREF crLink = bDark ? RGB(126, 176, 250) : RGB(0, 88, 190);
 
-	PreviewSetStyle(STYLE_DEFAULT, 10, false, false, crText, crBack, L"Segoe UI");
+	PreviewSetStyle(STYLE_DEFAULT, iPt, false, false, crText, crBack, szFace);
 	SendMessage(hwndPreview, SCI_STYLECLEARALL, 0, 0);
 
-	PreviewSetStyle(PreviewStyle_Body, 10, false, false, crText, crBack, L"Segoe UI");
-	PreviewSetStyle(PreviewStyle_H1, 20, true, false, crHead, crBack, L"Segoe UI");
-	PreviewSetStyle(PreviewStyle_H2, 15, true, false, crHead, crBack, L"Segoe UI");
-	PreviewSetStyle(PreviewStyle_H3, 12, true, false, crHead, crBack, L"Segoe UI");
-	PreviewSetStyle(PreviewStyle_H4, 11, true, false, crHead, crBack, L"Segoe UI");
-	PreviewSetStyle(PreviewStyle_Quote, 10, false, true, crQuote, crBack, L"Segoe UI");
-	PreviewSetStyle(PreviewStyle_Code, 10, false, false, crCodeText, crCodeBack, L"Consolas");
-	PreviewSetStyle(PreviewStyle_Bold, 10, true, false, crText, crBack, L"Segoe UI");
-	PreviewSetStyle(PreviewStyle_Italic, 10, false, true, crText, crBack, L"Segoe UI");
-	PreviewSetStyle(PreviewStyle_InlineCode, 10, false, false, crCodeText, crCodeBack, L"Consolas");
-	PreviewSetStyle(PreviewStyle_Link, 10, false, false, crLink, crBack, L"Segoe UI", true);
-	PreviewSetStyle(PreviewStyle_Dim, 9, false, false, crQuote, crBack, L"Segoe UI");
+	PreviewSetStyle(PreviewStyle_Body, iPt, false, false, crText, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_H1, iPt * 2, true, false, crHead, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_H2, iPt * 3 / 2, true, false, crHead, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_H3, iPt * 5 / 4, true, false, crHead, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_H4, iPt + iPt / 10, true, false, crHead, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_Quote, iPt, false, true, crQuote, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_Code, iPt, false, false, crCodeText, crCodeBack, szFace);
+	PreviewSetStyle(PreviewStyle_Bold, iPt, true, false, crText, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_Italic, iPt, false, true, crText, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_InlineCode, iPt, false, false, crCodeText, crCodeBack, szFace);
+	PreviewSetStyle(PreviewStyle_Link, iPt, false, false, crLink, crBack, szFace, true);
+	PreviewSetStyle(PreviewStyle_Dim, iPtDim, false, false, crQuote, crBack, szFace);
 }
 
 static bool PreviewEnsureWindow() noexcept {
@@ -3392,6 +3454,8 @@ static void PreviewRender() noexcept {
 	if (hwndPreview == nullptr || !bPreviewVisible) {
 		return;
 	}
+	// pick up a changed editor font size/face or theme without extra notifications
+	PreviewSetupStyles();
 	const Sci_Position cbText = static_cast<Sci_Position>(SciCall(SCI_GETLENGTH, 0, 0));
 	if (cbText <= 0) {
 		// an empty document has nothing to render, and an empty pane just looks broken
