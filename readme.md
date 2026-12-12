@@ -186,8 +186,14 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage zh
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
 
-# 打包：-Layout embedded|folder|folder-zh|folder-en|both|all，产物在 build\release
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.19.6392 -Arch all -Layout all
+# 单文件版（中文 / 英文）：英文变体只嵌 matepath.exe，且不再去 %LOCALAPPDATA% 找中文 DLL
+# 产物在 build\bin\SingleFile_x64_zh、SingleFile_x64_en（win32 同理）
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded -UILanguage zh
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded -UILanguage en
+
+# 打包：-Layout embedded|folder|folder-zh|folder-en|embedded-zh|embedded-en|both|all|langs
+# langs 一次出四个包：-zh-single / -en-single / -zh-folder / -en-folder，产物在 build\release
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch all -Layout langs
 ```
 
 脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：每种布局（含语言变体）每个架构编一套目标文件，因为内嵌开关与默认语言不同、不能共用；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，单文件版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL，英文版不放），靠 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>` 走读取与默认语言路径。所有布局都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。

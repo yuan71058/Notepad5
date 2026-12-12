@@ -186,8 +186,15 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage zh
 powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout folder -UILanguage en
 
-# packages: -Layout embedded|folder|folder-zh|folder-en|both|all, output in build\release
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.19.6392 -Arch all -Layout all
+# single-file builds per language: the English variant embeds only matepath.exe and
+# compiles out the %LOCALAPPDATA% Chinese-DLL lookup
+# output in build\bin\SingleFile_x64_zh and SingleFile_x64_en (win32 likewise)
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded -UILanguage zh
+powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 x64 -Layout embedded -UILanguage en
+
+# packages: -Layout embedded|folder|folder-zh|folder-en|embedded-zh|embedded-en|both|all|langs
+# langs produces all four: -zh-single / -en-single / -zh-folder / -en-folder, output in build\release
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch all -Layout langs
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.

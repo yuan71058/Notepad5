@@ -34,9 +34,10 @@ param(
     [string]$Layout = 'embedded',
 
     # default: follow the Windows UI language (a package that carries both).
-    # zh / en: folder layout only; the exe defaults to that language so the
-    #          package opens in the labelled language on any Windows. zh keeps
-    #          locale\zh-Hans\, en leaves the folder out entirely.
+    # zh / en: the exe defaults to that language so the package opens in the
+    #          labelled language on any Windows. folder: zh keeps locale\zh-Hans\,
+    #          en leaves the folder out entirely. embedded: zh embeds the Chinese
+    #          satellite DLLs, en embeds none (English resources only).
     [ValidateSet('default', 'zh', 'en')]
     [string]$UILanguage = 'default'
 )
@@ -72,8 +73,11 @@ if ($Layout -eq 'folder') {
     # Resources and the file browser stay on disk next to the exe.
     $defs += @('-DNP2_ENABLE_EMBED_MATEPATH=0', '-DNP2_ENABLE_EMBED_LOCALE_DLL=0')
 }
-if ($Layout -ne 'folder' -and $UILanguage -ne 'default') {
-    throw "-UILanguage $UILanguage only applies to -Layout folder; the embedded exe carries both languages"
+elseif ($UILanguage -eq 'en') {
+    # The English single-file build links no satellite resources, so it must not
+    # look in the shared %LOCALAPPDATA%\Notepad5\<version>\locale folder either:
+    # a Chinese package unpacked there earlier would otherwise take over its UI.
+    $defs += '-DNP2_ENABLE_EMBED_LOCALE_DLL=0'
 }
 switch ($UILanguage) {
     'zh' { $defs += '-DNP2_DEFAULT_UILANGUAGE=2052' }
@@ -92,7 +96,9 @@ if (-not (Test-Path $scintillaLib)) { throw "missing $scintillaLib - build scint
 
 $outDir = if ($Layout -eq 'folder') {
     "build\bin\Folder_$Arch" + $(if ($UILanguage -eq 'default') { '' } else { "_$UILanguage" })
-} else { "build\bin\SingleFile_$Arch" }
+} else {
+    "build\bin\SingleFile_$Arch" + $(if ($UILanguage -eq 'default') { '' } else { "_$UILanguage" })
+}
 $objDir = "$outDir\obj"
 $rspDir = "$outDir\rsp"
 Remove-Item $outDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -173,9 +179,13 @@ $embedRc = "$outAbs\embed.rc"
 $embedRes = "$outAbs\embed.res"
 # forward slashes: backslash is an escape sequence inside a resource string
 $lines = @('#include <winresrc.h>',
-           ('201 RCDATA "' + $mpExe.Replace('\', '/') + '"'),
-           ('202 RCDATA "' + "$outAbs\Notepad5.dll".Replace('\', '/') + '"'),
-           ('203 RCDATA "' + "$outAbs\matepath.dll".Replace('\', '/') + '"'))
+           ('201 RCDATA "' + $mpExe.Replace('\', '/') + '"'))
+if ($UILanguage -ne 'en') {
+    # The English single-file package carries no Chinese satellite: the exe keeps
+    # English resources only, so nothing is unpacked and the UI stays English.
+    $lines += ('202 RCDATA "' + "$outAbs\Notepad5.dll".Replace('\', '/') + '"')
+    $lines += ('203 RCDATA "' + "$outAbs\matepath.dll".Replace('\', '/') + '"')
+}
 [IO.File]::WriteAllLines($embedRc, $lines, (New-Object System.Text.UTF8Encoding($false)))
 & $windres -c 65001 -O coff -I $outAbs $embedRc -o $embedRes 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "windres failed on $embedRc" }

@@ -9,7 +9,7 @@
       embedded - one self-contained Notepad5.exe; English resources compiled in,
                  the Chinese satellite DLLs (Notepad5.dll, matepath.dll) and
                  matepath.exe embedded as RCDATA and unpacked into
-                 %LOCALAPPDATA%\Notepad5\<version>\ on first use.
+                 %LOCALAPPDATA%\Notepad5\$Version\ on first use.
       folder   - Notepad5.exe plus matepath.exe and locale\zh-Hans\{Notepad5.dll,
                  matepath.dll} beside it, read from the program folder; nothing is
                  unpacked at all.
@@ -38,9 +38,11 @@ param(
     [string]$Version = 'v26.19.6392',
     [ValidateSet('win64', 'win32', 'all')]
     [string]$Arch = 'win64',
-    # embedded: one exe, resources unpacked at run time (build\bin\SingleFile_<arch>).
-    # folder:   exe plus locale\zh-Hans\*.dll and matepath.exe beside it (build\bin\Folder_<arch>).
-    [ValidateSet('embedded', 'folder', 'folder-zh', 'folder-en', 'both', 'all')]
+    # embedded / folder carry both UI languages; the -zh / -en suffixes build one
+    # language per package (Chinese single-file, English single-file, Chinese
+    # folder, English folder). 'langs' packs all four language packages at once.
+    [ValidateSet('embedded', 'folder', 'folder-zh', 'folder-en',
+                 'embedded-zh', 'embedded-en', 'both', 'all', 'langs')]
     [string]$Layout = 'embedded',
     [switch]$NoZip
 )
@@ -96,6 +98,20 @@ function New-Package {
                     default { "> 本包是目录版：界面 DLL（``locale\zh-Hans\Notepad5.dll``、``locale\zh-Hans\matepath.dll``）和 ``matepath.exe`` 直接放在 ``Notepad5.exe`` 旁边、从程序目录读取，不会再释放到 ``%LOCALAPPDATA%``。搬家时请整个文件夹一起搬，不要只拿 exe。`n" }
                 }
             }
+        } else {
+            $note = if ($doc[1] -eq 'README.md') {
+                switch ($Locale) {
+                    'zh' { "> This is the **Chinese single-file package**: one ``Notepad5.exe``, Chinese satellite DLLs and ``matepath.exe`` embedded; on first use they are unpacked to ``%LOCALAPPDATA%\Notepad5\$Version``. The UI opens in Simplified Chinese on any Windows (Settings > Language can still switch to English).`n" }
+                    'en' { "> This is the **English single-file package**: one ``Notepad5.exe`` with English resources only and ``matepath.exe`` embedded, unpacked to ``%LOCALAPPDATA%\Notepad5\$Version`` on first use. It opens in English on any Windows and carries no Chinese DLL, so the language menu only offers English.`n" }
+                }
+            } else {
+                switch ($Locale) {
+                    'zh' { "> 本包是**中文单文件版**：只有一个 ``Notepad5.exe``，中文界面 DLL 与 ``matepath.exe`` 内嵌其中，首次运行释放到 ``%LOCALAPPDATA%\Notepad5\$Version``；在任何语言的 Windows 上打开都是简体中文（设置 → 语言里仍可切到 English）。`n" }
+                    'en' { "> 本包是**英文单文件版**：只有一个 ``Notepad5.exe``，只带英文资源，``matepath.exe`` 内嵌，首次运行释放到 ``%LOCALAPPDATA%\Notepad5\$Version``；在任何语言的 Windows 上打开都是英文，包内没有中文 DLL，语言菜单里只剩英文。`n" }
+                }
+            }
+        }
+        if ($note) {
             $head = ($text -split "`n", 2)[0]
             $tail = ($text -split "`n", 2)[1]
             $text = $head + "`n`n" + $note + $tail
@@ -140,6 +156,8 @@ function Pack-Arch {
         'folder' { "Folder_$scriptArch" }
         'folder-zh' { "Folder_${scriptArch}_zh" }
         'folder-en' { "Folder_${scriptArch}_en" }
+        'embedded-zh' { "SingleFile_${scriptArch}_zh" }
+        'embedded-en' { "SingleFile_${scriptArch}_en" }
         default { "SingleFile_$scriptArch" }
     }
     $exe = Join-Path $repo "build\bin\$binFolder\Notepad5.exe"
@@ -160,6 +178,8 @@ function Pack-Arch {
             'folder' { "build\singlefile_build.ps1 $scriptArch -Layout folder" }
             'folder-zh' { "build\singlefile_build.ps1 $scriptArch -Layout folder -UILanguage zh" }
             'folder-en' { "build\singlefile_build.ps1 $scriptArch -Layout folder -UILanguage en" }
+            'embedded-zh' { "build\singlefile_build.ps1 $scriptArch -Layout embedded -UILanguage zh" }
+            'embedded-en' { "build\singlefile_build.ps1 $scriptArch -Layout embedded -UILanguage en" }
             default { "build\singlefile_build.ps1 $scriptArch" }
         }
         throw ("$exe is older ({0:yyyy-MM-dd HH:mm}) than {1} ({2:yyyy-MM-dd HH:mm}) - rebuild it: $hint" -f `
@@ -168,12 +188,20 @@ function Pack-Arch {
 
     $dirSuffix = switch ($LayoutName) {
         'folder' { @('', 'folder') }
-        'folder-zh' { @('_zh', 'folder-zh') }
-        'folder-en' { @('_en', 'folder-en') }
+        'folder-zh' { @('_zh', 'zh-folder') }
+        'folder-en' { @('_en', 'en-folder') }
+        'embedded-zh' { @('_zh', 'zh-single') }
+        'embedded-en' { @('_en', 'en-single') }
         default { @('', '') }
     }
     $folder = $LayoutName -like 'folder*'
-    $locale = switch ($LayoutName) { 'folder-zh' { 'zh' } 'folder-en' { 'en' } default { 'both' } }
+    $locale = switch ($LayoutName) {
+        'folder-zh' { 'zh' }
+        'folder-en' { 'en' }
+        'embedded-zh' { 'zh' }
+        'embedded-en' { 'en' }
+        default { 'both' }
+    }
     $nameSuffix = if ($dirSuffix[1]) { "-$($dirSuffix[1])" } else { '' }
     New-Package "Notepad5-$Version-$ArchName$nameSuffix" $exe -FolderLayout:$folder -Locale $locale
 }
@@ -184,6 +212,9 @@ $layouts = switch ($Layout) {
     # singlefile_build.ps1 only produces embedded and folder trees; the zh/en
     # splits are historical and have no build output, so 'all' means the two.
     'all' { @('embedded', 'folder') }
+    # one package per language: Chinese and English single-file, then the same
+    # two for the folder layout.
+    'langs' { @('embedded-zh', 'embedded-en', 'folder-zh', 'folder-en') }
     default { @($Layout) }
 }
 $archs = switch ($Arch) { 'win32' { @('win32') } 'all' { @('win64', 'win32') } default { @('win64') } }
