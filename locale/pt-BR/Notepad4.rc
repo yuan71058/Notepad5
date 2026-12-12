@@ -1875,6 +1875,7 @@ BEGIN
     IDS_TAB_FIND_ALL        "%s ocorrências em %s abas."
     IDS_FIND_RESULTS        "Resultados da pesquisa: %s ocorrências em %s abas"
     IDS_FIND_FILES_RESULTS  "Find results: %s match(es) in %s file(s)"
+    IDS_RECOVER_PROMPT  "Notepad5 did not shut down normally.\n%d unsaved document snapshot(s) were kept.\n\nRestore them now?"
     IDS_TAB_REPLACE_ALL     "%s ocorrências substituídas em %s abas."
     IDS_ASK_ENCODING        "Alterar a codificação do arquivo de ANSI para não-ANSI (e vice-versa) pode substituir caracteres não suportados por caracteres padrão, e o histórico de desfazer será limpo. Continuar?"
     IDS_ASK_ENCODING2       "Você está prestes a alterar a codificação de um arquivo vazio de ANSI para não-ANSI. Note que isso limpará o histórico de desfazer, pois não pode ser sincronizado com a nova codificação. Continuar?"

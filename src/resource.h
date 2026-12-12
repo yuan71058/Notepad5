@@ -1087,6 +1087,7 @@
 #define IDS_TAB_REPLACE_ALL				61223
 #define IDS_FIND_RESULTS				61224
 #define IDS_FIND_FILES_RESULTS		61225
+#define IDS_RECOVER_PROMPT			61226
 // Lexer and Style 63000
 
 // Next default values for new objects

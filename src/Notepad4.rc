@@ -1815,6 +1815,7 @@ BEGIN
     IDS_TAB_FIND_ALL        "Found %s matches in %s tab(s)."
     IDS_FIND_RESULTS        "Find results: %s match(es) in %s tab(s)"
     IDS_FIND_FILES_RESULTS  "Find results: %s match(es) in %s file(s)"
+    IDS_RECOVER_PROMPT  "Notepad5 did not shut down normally.\n%d unsaved document snapshot(s) were kept.\n\nRestore them now?"
     IDS_TAB_REPLACE_ALL     "Replaced %s occurrences in %s tab(s)."
     IDS_FILTER_ALL          "All Files (*.*)|*.*|"
     IDS_FILTER_EXE          "Executable Files (*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|All Files (*.*)|*.*|"

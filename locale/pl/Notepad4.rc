@@ -1875,6 +1875,7 @@ BEGIN
     IDS_TAB_FIND_ALL        "Znaleziono %s wystąpień w %s kartach."
     IDS_FIND_RESULTS        "Wyniki wyszukiwania: %s wystąpień w %s kartach"
     IDS_FIND_FILES_RESULTS  "Find results: %s match(es) in %s file(s)"
+    IDS_RECOVER_PROMPT  "Notepad5 did not shut down normally.\n%d unsaved document snapshot(s) were kept.\n\nRestore them now?"
     IDS_TAB_REPLACE_ALL     "Zastąpiono %s wystąpień w %s kartach."
     IDS_ASK_ENCODING        "Przełączanie kodowania pliku z ANSI do innego (i odwrotnie) może spowodować utratę niektórych znaków, a historia zmian zostanie wyczyszczona. Kontynuować?"
     IDS_ASK_ENCODING2       "Zamierzasz zmienić kodowanie pustego pliku z ANSI na inne. Historia zmian zostanie wyczyszczona, gdyż nie można jej zsynchronizować z nowym kodowaniem. Kontynuować?"

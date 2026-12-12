@@ -132,6 +132,7 @@ enum {
 #define ID_PASTEBOARDTIMER			0xA001	// paste board timer
 #define ID_AUTOSAVETIMER			0xA002	// AutoSave timer
 #define ID_PREVIEWTIMER				0xA003	// markdown preview refresh debounce
+#define ID_RECOVERTIMER				0xA004	// crash recovery snapshot timer
 
 enum EscFunction {
 	EscFunction_None = 0,

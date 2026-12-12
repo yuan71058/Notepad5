@@ -251,6 +251,12 @@ static LPWSTR autoSavePathList[AllAutoSaveCount];
 static int autoSaveCount = 0;
 static WCHAR szAutoSaveFolder[MAX_PATH];
 
+// Crash recovery (P0-4): snapshots of dirty tabs plus a per process marker file
+void Recover_StartSession() noexcept;
+void Recover_EndSession() noexcept;
+void Recover_SnapshotActive() noexcept;
+void Recover_RestoreSession() noexcept;
+
 static Sci_Line iInitialLine;
 static Sci_Position iInitialColumn;
 static int iInitialLexer;
@@ -1007,6 +1013,11 @@ void InitInstance(HINSTANCE hInstance, int nCmdShow) {
 		ToggleFullScreenMode();
 	}
 
+	// offer the snapshots left behind by an unclean exit, then start the session
+	// marker that makes the next unclean exit detectable
+	Recover_RestoreSession();
+	Recover_StartSession();
+
 	bInitDone = true;
 	if (SciCall_GetLength() == 0) {
 		UpdateToolbar();
@@ -1182,6 +1193,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 		if (!bShutdownOK) {
 			editMarkAll.Stop();
 			AutoSave_Stop(TRUE);
+			// a normal exit drops the crash recovery marker and the snapshots
+			Recover_EndSession();
 			// Terminate file watching
 			InstallFileWatching(true);
 
@@ -1266,6 +1279,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 		} else if (wParam == ID_PREVIEWTIMER) {
 			KillTimer(hwndMain, ID_PREVIEWTIMER);
 			PreviewRender();
+		} else if (wParam == ID_RECOVERTIMER) {
+			Recover_SnapshotActive();
 		}
 		break;
 
@@ -1760,6 +1775,13 @@ static HWND hwndTab = nullptr;
 static HWND hwndSidebar = nullptr;
 static bool bSidebarVisible = false;
 static int iSidebarWidth = 0;
+// the requested width in 96 dpi units, the pane width above is that scaled to the monitor
+static int iSidebarWidth96 = 220;
+static HWND hwndSidebarSplitter = nullptr;
+static bool bSidebarDragging = false;
+static int iSidebarDragOffset = 0;
+static void SidebarDragTo(int xScreen) noexcept;
+static void SidebarEndDrag() noexcept;
 static void SidebarRefresh() noexcept;
 static void SidebarShow(bool bShow) noexcept;
 // markdown preview (right docked, read only Scintilla window)
@@ -1830,6 +1852,8 @@ static void TabSaveState() noexcept {
 	if (s_iTabCount == 0) {
 		return;
 	}
+	// snapshot before anything below mutates the state, the tab is still live here
+	Recover_SnapshotActive();
 	EditorTabState &t = s_tab[s_iTabActive];
 	t.fv = fvCurFile;
 	lstrcpy(t.szFile, szCurFile);
@@ -2853,6 +2877,90 @@ void TabSearchFindInFiles(EditFindReplace &efr, LPCWSTR pszFolder, LPCWSTR pszFi
 //
 static constexpr int SidebarMaxItems = 2048;
 static LPWSTR s_pSidebarPath[SidebarMaxItems];
+// width limits of the pane, in 96 dpi units
+static constexpr int SidebarMinWidth96 = 120;
+static constexpr int SidebarMaxWidth96 = 600;
+
+// Splitter between the sidebar and the editor: a thin, cursor shaping child
+// window instead of hit testing inside the editor, which would steal the
+// clicks meant for text selection.
+static LRESULT CALLBACK SidebarSplitterProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept {
+	switch (umsg) {
+	case WM_SETCURSOR:
+		SetCursor(LoadCursor(nullptr, IDC_SIZEWE));
+		return TRUE;
+	case WM_LBUTTONDOWN: {
+		// keep the grabbed point of the pane edge under the cursor while dragging
+		POINT ptDown{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+		ClientToScreen(hwnd, &ptDown);
+		ScreenToClient(hwndMain, &ptDown);
+		bSidebarDragging = true;
+		iSidebarDragOffset = iSidebarWidth - ptDown.x;
+		SetCapture(hwnd);
+		return 0;
+	}
+	case WM_MOUSEMOVE:
+		if (bSidebarDragging) {
+			POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+			ClientToScreen(hwnd, &pt);
+			SidebarDragTo(pt.x + iSidebarDragOffset);
+			return 0;
+		}
+		break;
+	case WM_LBUTTONUP:
+		if (bSidebarDragging) {
+			SidebarEndDrag();
+			return 0;
+		}
+		break;
+	case WM_CAPTURECHANGED:
+		bSidebarDragging = false;
+		break;
+	}
+	return DefWindowProcW(hwnd, umsg, wParam, lParam);
+}
+
+static void SidebarCreateSplitter() noexcept {
+	if (hwndSidebarSplitter != nullptr) {
+		return;
+	}
+	const HINSTANCE hInstance = GetWindowInstance(hwndMain);
+	WNDCLASSEX wc{};
+	wc.cbSize = sizeof(WNDCLASSEX);
+	wc.lpfnWndProc = SidebarSplitterProc;
+	wc.hInstance = hInstance;
+	wc.hCursor = LoadCursor(nullptr, IDC_SIZEWE);
+	wc.lpszClassName = L"Notepad5SidebarSplitter";
+	RegisterClassExW(&wc);	// returns an error when it is already registered, which is fine
+	hwndSidebarSplitter = CreateWindowExW(0, L"Notepad5SidebarSplitter", L"", WS_CHILD,
+		0, 0, 0, 0, hwndMain, nullptr, hInstance, nullptr);
+}
+
+static void SidebarDragTo(int xScreen) noexcept {
+	RECT rcMain{};
+	GetWindowRect(hwndMain, &rcMain);
+	const UINT dpi = GetWindowDPI(hwndMain);
+	int cx = xScreen - rcMain.left;
+	cx = max(cx, MulDiv(SidebarMinWidth96, static_cast<int>(dpi), 96));
+	RECT rcClient{};
+	GetClientRect(hwndMain, &rcClient);
+	const int cxMinEditor = MulDiv(160, static_cast<int>(dpi), 96);
+	const int cxMax = min(MulDiv(SidebarMaxWidth96, static_cast<int>(dpi), 96), static_cast<int>(rcClient.right) - cxMinEditor);
+	if (cx > cxMax) {
+		cx = cxMax;
+	}
+	iSidebarWidth = cx;
+	iSidebarWidth96 = MulDiv(cx, 96, static_cast<int>(dpi));
+	MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rcClient.right), static_cast<int>(rcClient.bottom)));
+}
+
+static void SidebarEndDrag() noexcept {
+	bSidebarDragging = false;
+	if (GetCapture() == hwndSidebarSplitter) {
+		ReleaseCapture();
+	}
+	IniSetInt(INI_SECTION_NAME_SETTINGS, L"SidebarWidth", iSidebarWidth96);
+}
 
 static void SidebarClearItems() noexcept {
 	for (int i = 0; i < SidebarMaxItems; i++) {
@@ -2871,7 +2979,7 @@ static bool SidebarEnsureWindow() noexcept {
 		return true;
 	}
 	const UINT dpi = GetWindowDPI(hwndMain);
-	iSidebarWidth = MulDiv(220, static_cast<int>(dpi), 96);
+	iSidebarWidth = MulDiv(iSidebarWidth96, static_cast<int>(dpi), 96);
 	hwndSidebar = CreateWindowEx(0, WC_LISTVIEW, L"",
 		WS_CHILD | WS_CLIPCHILDREN | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL
 			| LVS_SHOWSELALWAYS | LVS_SORTASCENDING,
@@ -2886,6 +2994,7 @@ static bool SidebarEnsureWindow() noexcept {
 	column.cx = MulDiv(200, static_cast<int>(dpi), 96);
 	SendMessage(hwndSidebar, LVM_INSERTCOLUMN, 0, AsInteger<LPARAM>(&column));
 	DarkMode_InitFileListView(hwndSidebar);
+	SidebarCreateSplitter();
 	return true;
 }
 
@@ -4625,6 +4734,17 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		SetWindowPos(hwndSidebar, nullptr, x, y, cxSidebar, cy, SWP_NOZORDER | SWP_NOACTIVATE);
 	} else {
 		cxSidebar = 0;
+	}
+	if (hwndSidebarSplitter != nullptr) {
+		if (cxSidebar > 0) {
+			const int cxSplit = MulDiv(6, static_cast<int>(g_uCurrentDPI), 96);
+			SetWindowPos(hwndSidebarSplitter, HWND_TOP, x + cxSidebar - cxSplit / 2, y, cxSplit, cy,
+				SWP_NOACTIVATE);
+			ShowWindow(hwndSidebarSplitter, SW_SHOWNA);
+			cxSidebar += cxSplit / 2;	// the editor starts right of the splitter, not under it
+		} else {
+			ShowWindow(hwndSidebarSplitter, SW_HIDE);
+		}
 	}
 
 	// the preview docks on the right, the editor gets what is left
@@ -7748,6 +7868,12 @@ void LoadSettings() noexcept {
 	pt.x = section.GetInt(L"WindowPosX", 0);
 	pt.y = section.GetInt(L"WindowPosY", 0);
 
+	// sidebar width is stored in 96 dpi units so it survives monitor changes
+	iValue = section.GetInt(L"SidebarWidth", 220);
+	if (iValue >= SidebarMinWidth96 && iValue <= SidebarMaxWidth96) {
+		iSidebarWidth96 = iValue;
+	}
+
 	iValue = section.GetInt(L"SaveRecentFiles", MRU_MAXITEMS << 1);
 	bSaveRecentFiles = iValue & true;
 	iMaxRecentFiles = max(iValue >> 1, MRU_MAXITEMS);
@@ -8151,6 +8277,7 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetBoolEx(L"ResetFileWatching", bResetFileWatching, false);
 	section.SetIntEx(L"AutoSaveOption", iAutoSaveOption, AutoSaveOption_Default);
 	section.SetIntEx(L"AutoSavePeriod", dwAutoSavePeriod, AutoSaveDefaultPeriod);
+	section.SetIntEx(L"SidebarWidth", iSidebarWidth96, 220);
 
 	section.SetIntEx(L"EscFunction", static_cast<int>(iEscFunction), EscFunction_None);
 	section.SetBoolEx(L"AlwaysOnTop", bAlwaysOnTop, false);
@@ -10868,5 +10995,377 @@ void AutoSave_DoWork(FileSaveFlag saveFlag) noexcept {
 		DeleteFile(tchPath);
 	}
 }
+
+
+//=============================================================================
+//
+// Crash recovery (P0-4)
+//
+// While the program runs, every dirty tab is snapshotted into
+// %LOCALAPPDATA%\Notepad5\Recover.  A marker file named after the process id
+// says the session is alive, so a marker still there on the next start means
+// the program died without reaching WM_DESTROY, and the snapshots are offered
+// back.  A clean exit removes both the marker and this process snapshots.
+//
+//=============================================================================
+#define NP2_RECOVER_PERIOD	30000	// snapshot interval in ms
+#define NP2_RECOVER_MAX		16		// documents offered in one recovery
+
+static bool bRecoverSession = false;
+static int iRecoverSnapTab = -1;
+static DWORD dwRecoverSnapReversion = 0;
+
+static LPCWSTR Recover_GetFolder() noexcept {
+	static WCHAR szFolder[MAX_PATH];
+	if (StrIsEmpty(szFolder)) {
+		WCHAR szParent[MAX_PATH];
+		lstrcpyn(szParent, AutoSave_GetDefaultFolder(), COUNTOF(szParent));
+		PathRemoveFileSpec(szParent);
+		PathCombine(szFolder, szParent, L"Recover");
+	}
+	const DWORD dwFileAttributes = GetFileAttributes(szFolder);
+	if (dwFileAttributes == INVALID_FILE_ATTRIBUTES) {
+		SHCreateDirectoryEx(nullptr, szFolder, nullptr);
+	}
+	return szFolder;
+}
+
+static void Recover_PathFor(UINT pid, int iTab, LPCWSTR pszExt, LPWSTR pszPath, int cchPath) noexcept {
+	UNREFERENCED_PARAMETER(cchPath);
+	WCHAR tchName[64];
+	wsprintf(tchName, L"%u_%d%s", pid, iTab, pszExt);
+	PathCombine(pszPath, Recover_GetFolder(), tchName);
+}
+
+static void Recover_DeleteTabFiles(UINT pid, int iTab) noexcept {
+	WCHAR tchPath[MAX_PATH];
+	for (int i = 0; i < 2; i++) {
+		Recover_PathFor(pid, iTab, (i == 0) ? L".bin" : L".meta", tchPath, COUNTOF(tchPath));
+		SetFileAttributes(tchPath, FILE_ATTRIBUTE_NORMAL);
+		DeleteFile(tchPath);
+	}
+}
+
+static bool Recover_WriteFile(LPCWSTR pszPath, const void *pData, size_t cbData) noexcept {
+	HANDLE hFile = CreateFile(pszPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+		FILE_ATTRIBUTE_HIDDEN, nullptr);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return false;
+	}
+	DWORD cbWritten = 0;
+	const BOOL bSuccess = (cbData > 0)
+		? WriteFile(hFile, pData, static_cast<DWORD>(cbData), &cbWritten, nullptr)
+		: TRUE;
+	CloseHandle(hFile);
+	return bSuccess == TRUE;
+}
+
+static char *Recover_ReadFile(LPCWSTR pszPath, DWORD *pcbData) noexcept {
+	*pcbData = 0;
+	HANDLE hFile = CreateFile(pszPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+		nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return nullptr;
+	}
+	const DWORD cbFile = GetFileSize(hFile, nullptr);
+	if (cbFile == INVALID_FILE_SIZE || cbFile == 0) {
+		CloseHandle(hFile);
+		return nullptr;
+	}
+	char *pszData = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(cbFile) + 1));
+	DWORD cbRead = 0;
+	if (pszData == nullptr || !ReadFile(hFile, pszData, cbFile, &cbRead, nullptr)) {
+		NP2HeapFree(pszData);
+		CloseHandle(hFile);
+		return nullptr;
+	}
+	pszData[cbRead] = '\0';
+	*pcbData = cbRead;
+	CloseHandle(hFile);
+	return pszData;
+}
+
+// document text as UTF-8, whatever code page the document currently uses
+static char *Recover_GetTextUtf8(DWORD *pcbData) noexcept {
+	*pcbData = 0;
+	const DWORD cbData = static_cast<DWORD>(SciCall_GetLength());
+	if (cbData == 0) {
+		return nullptr;
+	}
+	char *pszRaw = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(cbData) + 1));
+	if (pszRaw == nullptr) {
+		return nullptr;
+	}
+	SciCall_GetText(cbData + 1, pszRaw);
+	pszRaw[cbData] = '\0';
+	const int iCp = SciCall_GetCodePage();
+	if (iCp == SC_CP_UTF8 || iCp == 0) {
+		*pcbData = cbData;
+		return pszRaw;
+	}
+	const int cchWide = MultiByteToWideChar(iCp, 0, pszRaw, cbData, nullptr, 0);
+	if (cchWide <= 0) {
+		*pcbData = cbData;	// unknown code page, keep the bytes as they are
+		return pszRaw;
+	}
+	LPWSTR pszWide = static_cast<LPWSTR>(NP2HeapAlloc((static_cast<size_t>(cchWide) + 1) * sizeof(WCHAR)));
+	if (pszWide == nullptr) {
+		*pcbData = cbData;
+		return pszRaw;
+	}
+	MultiByteToWideChar(iCp, 0, pszRaw, cbData, pszWide, cchWide);
+	const int cbUtf8 = WideCharToMultiByte(CP_UTF8, 0, pszWide, cchWide, nullptr, 0, nullptr, nullptr);
+	char *pszUtf8 = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(cbUtf8) + 1));
+	if (pszUtf8 != nullptr) {
+		WideCharToMultiByte(CP_UTF8, 0, pszWide, cchWide, pszUtf8, cbUtf8, nullptr, nullptr);
+		pszUtf8[cbUtf8] = '\0';
+		*pcbData = cbUtf8;
+	} else {
+		*pcbData = cbData;
+		pszUtf8 = pszRaw;
+		NP2HeapFree(pszWide);
+		return pszUtf8;
+	}
+	NP2HeapFree(pszWide);
+	NP2HeapFree(pszRaw);
+	return pszUtf8;
+}
+
+static bool Recover_IsProcessAlive(UINT pid) noexcept {
+	if (pid == 0) {
+		return false;
+	}
+	HANDLE hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+	if (hProcess == nullptr) {
+		// access denied still means the process exists
+		return GetLastError() == ERROR_ACCESS_DENIED;
+	}
+	DWORD dwExitCode = 0;
+	const bool bAlive = GetExitCodeProcess(hProcess, &dwExitCode) && dwExitCode == STILL_ACTIVE;
+	CloseHandle(hProcess);
+	return bAlive;
+}
+
+// process id is the leading number of the snapshot file name
+static UINT Recover_ParsePid(LPCWSTR pszName) noexcept {
+	UINT pid = 0;
+	for (int i = 0; pszName[i] >= L'0' && pszName[i] <= L'9'; i++) {
+		pid = pid * 10 + static_cast<UINT>(pszName[i] - L'0');
+	}
+	return pid;
+}
+
+void Recover_StartSession() noexcept {
+	const UINT pid = GetCurrentProcessId();
+	WCHAR tchPath[MAX_PATH];
+	WCHAR tchName[32];
+	wsprintf(tchName, L"%u.mark", pid);
+	PathCombine(tchPath, Recover_GetFolder(), tchName);
+	Recover_WriteFile(tchPath, "1", 1);
+	bRecoverSession = true;
+	SetTimer(hwndMain, ID_RECOVERTIMER, NP2_RECOVER_PERIOD, nullptr);
+}
+
+void Recover_EndSession() noexcept {
+	if (!bRecoverSession) {
+		return;
+	}
+	bRecoverSession = false;
+	KillTimer(hwndMain, ID_RECOVERTIMER);
+	const UINT pid = GetCurrentProcessId();
+	WCHAR tchPath[MAX_PATH];
+	WCHAR tchName[32];
+	wsprintf(tchName, L"%u.mark", pid);
+	PathCombine(tchPath, Recover_GetFolder(), tchName);
+	SetFileAttributes(tchPath, FILE_ATTRIBUTE_NORMAL);
+	DeleteFile(tchPath);
+	for (int i = 0; i < 2; i++) {
+		WCHAR tchPattern[MAX_PATH];
+		wsprintf(tchName, L"%u_*.%s", pid, (i == 0) ? L"bin" : L"meta");
+		PathCombine(tchPattern, Recover_GetFolder(), tchName);
+		WIN32_FIND_DATA fd{};
+		HANDLE hFind = FindFirstFile(tchPattern, &fd);
+		if (hFind == INVALID_HANDLE_VALUE) {
+			continue;
+		}
+		do {
+			WCHAR tchFull[MAX_PATH];
+			PathCombine(tchFull, Recover_GetFolder(), fd.cFileName);
+			SetFileAttributes(tchFull, FILE_ATTRIBUTE_NORMAL);
+			DeleteFile(tchFull);
+		} while (FindNextFile(hFind, &fd));
+		FindClose(hFind);
+	}
+}
+
+void Recover_SnapshotActive() noexcept {
+	if (!bRecoverSession || s_iTabCount == 0) {
+		return;
+	}
+	const int iTab = s_iTabActive;
+	const UINT pid = GetCurrentProcessId();
+	const DWORD cbData = static_cast<DWORD>(SciCall_GetLength());
+	// a saved or empty document has nothing worth restoring
+	if (!IsDocumentModified() || cbData == 0) {
+		Recover_DeleteTabFiles(pid, iTab);
+		return;
+	}
+	// skip the write when nothing changed since the last snapshot of this tab
+	if (iTab == iRecoverSnapTab && dwCurrentDocReversion == dwRecoverSnapReversion) {
+		return;
+	}
+	DWORD cbUtf8 = 0;
+	char *pszData = Recover_GetTextUtf8(&cbUtf8);
+	if (pszData == nullptr) {
+		return;
+	}
+	WCHAR tchBin[MAX_PATH];
+	WCHAR tchMeta[MAX_PATH];
+	Recover_PathFor(pid, iTab, L".bin", tchBin, COUNTOF(tchBin));
+	Recover_PathFor(pid, iTab, L".meta", tchMeta, COUNTOF(tchMeta));
+	if (Recover_WriteFile(tchBin, pszData, cbUtf8)) {
+		// the original path travels beside the text, as UTF-16
+		Recover_WriteFile(tchMeta, szCurFile, (lstrlen(szCurFile) + 1) * sizeof(WCHAR));
+		iRecoverSnapTab = iTab;
+		dwRecoverSnapReversion = dwCurrentDocReversion;
+	}
+	NP2HeapFree(pszData);
+}
+
+static void Recover_DeletePidFiles(UINT pid) noexcept {
+	WCHAR tchName[32];
+	WCHAR tchPath[MAX_PATH];
+	for (int i = 0; i < 3; i++) {
+		WCHAR tchPattern[MAX_PATH];
+		LPCWSTR pszExt = (i == 0) ? L"mark" : ((i == 1) ? L"bin" : L"meta");
+		wsprintf(tchName, L"%u%s%s", pid, (i == 0) ? L"." : L"_*.", pszExt);
+		PathCombine(tchPattern, Recover_GetFolder(), tchName);
+		WIN32_FIND_DATA fd{};
+		HANDLE hFind = FindFirstFile(tchPattern, &fd);
+		if (hFind == INVALID_HANDLE_VALUE) {
+			continue;
+		}
+		do {
+			PathCombine(tchPath, Recover_GetFolder(), fd.cFileName);
+			SetFileAttributes(tchPath, FILE_ATTRIBUTE_NORMAL);
+			DeleteFile(tchPath);
+		} while (FindNextFile(hFind, &fd));
+		FindClose(hFind);
+	}
+}
+
+// load one snapshot into a tab, keeping the original path and the dirty flag
+static bool Recover_RestoreItem(LPCWSTR pszBin, LPCWSTR pszOrig) noexcept {
+	DWORD cbData = 0;
+	char *pszData = Recover_ReadFile(pszBin, &cbData);
+	if (pszData == nullptr) {
+		return false;
+	}
+	WCHAR tchTemp[MAX_PATH];
+	PathCombine(tchTemp, Recover_GetFolder(), L"restore.tmp.txt");
+	// a byte order mark makes the loader pick UTF-8 without guessing
+	static const char bom[3] = { '\xEF', '\xBB', '\xBF' };
+	HANDLE hFile = CreateFile(tchTemp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL, nullptr);
+	bool bWritten = false;
+	if (hFile != INVALID_HANDLE_VALUE) {
+		DWORD cbWritten = 0;
+		bWritten = WriteFile(hFile, bom, 3, &cbWritten, nullptr)
+			&& WriteFile(hFile, pszData, cbData, &cbWritten, nullptr)
+			&& cbWritten == cbData;
+		CloseHandle(hFile);
+	}
+	NP2HeapFree(pszData);
+	if (!bWritten) {
+		return false;
+	}
+	const bool bLoaded = FileLoad(FileLoadFlag_Default, tchTemp);
+	if (bLoaded) {
+		lstrcpyn(szCurFile, pszOrig, COUNTOF(szCurFile));
+		SetDlgItemText(hwndMain, IDC_FILENAME, szCurFile);
+		Style_SetLexerFromFile(szCurFile);
+		// recovered text is not in the file yet, so the tab must ask to be saved
+		bDocumentModified = true;
+		UpdateDocumentModificationStatus();
+		TabSaveState();
+		UpdateWindowTitle();
+		TabUpdateLabels();
+	}
+	SetFileAttributes(tchTemp, FILE_ATTRIBUTE_NORMAL);
+	DeleteFile(tchTemp);
+	return bLoaded;
+}
+
+void Recover_RestoreSession() noexcept {
+	WCHAR tchPattern[MAX_PATH];
+	PathCombine(tchPattern, Recover_GetFolder(), L"*.meta");
+	WIN32_FIND_DATA fd{};
+	HANDLE hFind = FindFirstFile(tchPattern, &fd);
+	if (hFind == INVALID_HANDLE_VALUE) {
+		return;
+	}
+	static WCHAR s_tchBin[NP2_RECOVER_MAX][MAX_PATH];
+	static WCHAR s_tchOrig[NP2_RECOVER_MAX][MAX_PATH];
+	static UINT s_rgPid[NP2_RECOVER_MAX];
+	int cItems = 0;
+	int cPids = 0;
+	do {
+		if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 || cItems >= NP2_RECOVER_MAX) {
+			continue;
+		}
+		const UINT pid = Recover_ParsePid(fd.cFileName);
+		if (pid == 0 || Recover_IsProcessAlive(pid)) {
+			continue;	// another instance is still running
+		}
+		WCHAR tchMeta[MAX_PATH];
+		WCHAR tchBin[MAX_PATH];
+		PathCombine(tchMeta, Recover_GetFolder(), fd.cFileName);
+		lstrcpyn(tchBin, tchMeta, COUNTOF(tchBin));
+		// swap the extension: <pid>_<tab>.meta -> <pid>_<tab>.bin
+		LPWSTR pszDot = PathFindExtension(tchBin);
+		if (!StrIsEmpty(pszDot)) {
+			lstrcpy(pszDot, L".bin");
+		}
+		if (GetFileAttributes(tchBin) == INVALID_FILE_ATTRIBUTES) {
+			continue;
+		}
+		DWORD cbMeta = 0;
+		WCHAR *pszOrig = reinterpret_cast<WCHAR *>(Recover_ReadFile(tchMeta, &cbMeta));
+		if (pszOrig == nullptr) {
+			continue;
+		}
+		lstrcpyn(s_tchOrig[cItems], pszOrig, COUNTOF(s_tchOrig[cItems]));
+		NP2HeapFree(pszOrig);
+		lstrcpyn(s_tchBin[cItems], tchBin, COUNTOF(s_tchBin[cItems]));
+		int k = 0;
+		while (k < cPids && s_rgPid[k] != pid) {
+			k++;
+		}
+		if (k == cPids && cPids < NP2_RECOVER_MAX) {
+			s_rgPid[cPids++] = pid;
+		}
+		cItems++;
+	} while (FindNextFile(hFind, &fd));
+	FindClose(hFind);
+
+	if (cItems > 0) {
+		WCHAR tchFormat[512] = L"Notepad5 did not shut down normally.\n%d unsaved document snapshot(s) were kept.\n\nRestore them now?";
+		GetString(IDS_RECOVER_PROMPT, tchFormat, COUNTOF(tchFormat));
+		WCHAR tchMessage[640];
+		wsprintf(tchMessage, tchFormat, cItems);
+		const int iAnswer = MessageBox(hwndMain, tchMessage, WC_Notepad5,
+			MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON1);
+		if (iAnswer == IDYES) {
+			for (int i = 0; i < cItems; i++) {
+				Recover_RestoreItem(s_tchBin[i], s_tchOrig[i]);
+			}
+		}
+	}
+	// the snapshots are consumed either way, a stale one would only ask again
+	for (int i = 0; i < cPids; i++) {
+		Recover_DeletePidFiles(s_rgPid[i]);
+	}
+}
+
 
 

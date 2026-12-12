@@ -1875,6 +1875,7 @@ BEGIN
     IDS_TAB_FIND_ALL        "Najdenih %s ujemanj v %s zavihkih."
     IDS_FIND_RESULTS        "Rezultati iskanja: %s ujemanj v %s zavihkih"
     IDS_FIND_FILES_RESULTS  "Find results: %s match(es) in %s file(s)"
+    IDS_RECOVER_PROMPT  "Notepad5 did not shut down normally.\n%d unsaved document snapshot(s) were kept.\n\nRestore them now?"
     IDS_TAB_REPLACE_ALL     "Zamenjanih %s pojavitev v %s zavihkih."
     IDS_ASK_ENCODING        "Switching the file encoding from ANSI to non-ANSI (and vice versa) may replace unsupported text with default characters, and the undo history will be cleared. Continue?"
     IDS_ASK_ENCODING2       "You are about to change the encoding of an empty file from ANSI to non-ANSI. Note that this will clear the undo history, as it can't be synchronized with the new encoding. Continue?"

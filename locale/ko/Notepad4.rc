@@ -1875,6 +1875,7 @@ BEGIN
     IDS_TAB_FIND_ALL        "%s개 일치(%s개 탭)."
     IDS_FIND_RESULTS        "검색 결과: %s개 일치(%s개 탭)"
     IDS_FIND_FILES_RESULTS  "Find results: %s match(es) in %s file(s)"
+    IDS_RECOVER_PROMPT  "Notepad5 did not shut down normally.\n%d unsaved document snapshot(s) were kept.\n\nRestore them now?"
     IDS_TAB_REPLACE_ALL     "%s개 바꿈(%s개 탭)."
     IDS_ASK_ENCODING        "파일 인코딩을 ANSI에서 비 ANSI로 (또는 그 반대로) 전환하면 지원되지 않는 텍스트가 기본 문자로 대체될 수 있으며 실행 취소 기록이 지워집니다. 계속하시겠습니까?"
     IDS_ASK_ENCODING2       "빈 파일의 인코딩을 ANSI에서 비 ANSI로 변경하려고합니다. 새 인코딩과 동기화할 수 없으므로 실행 취소 기록이 지워집니다. 계속하시셌습니까?"

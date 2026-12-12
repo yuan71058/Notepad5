@@ -1815,6 +1815,7 @@ BEGIN
     IDS_TAB_FIND_ALL        "找到 %s 处匹配，分布在 %s 个标签中。"
     IDS_FIND_RESULTS        "查找结果：%s 处，%s 个标签"
     IDS_FIND_FILES_RESULTS  "查找结果：%s 处，%s 个文件"
+    IDS_RECOVER_PROMPT  "上次运行没有正常退出。\n检测到 %d 个未保存的文档内容，是否现在恢复？"
     IDS_TAB_REPLACE_ALL     "替换了 %s 处，涉及 %s 个标签。"
     IDS_FILTER_ALL          "所有文件(*.*)|*.*|"
     IDS_FILTER_EXE          "可执行文件(*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|所有文件(*.*)|*.*|"
