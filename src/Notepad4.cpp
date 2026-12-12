@@ -256,6 +256,14 @@ void Recover_StartSession() noexcept;
 void Recover_EndSession() noexcept;
 void Recover_SnapshotActive() noexcept;
 void Recover_RestoreSession() noexcept;
+// Session restore (P0-3): the open documents and the active tab of the last run
+void Session_Save() noexcept;
+void Session_Restore() noexcept;
+// docked panes, defined with the tab code further down
+static bool bSidebarVisibleInit;
+static bool bPreviewVisibleInit;
+static void SidebarShow(bool bShow) noexcept;
+static void PreviewShow(bool bShow) noexcept;
 
 static Sci_Line iInitialLine;
 static Sci_Position iInitialColumn;
@@ -1013,6 +1021,15 @@ void InitInstance(HINSTANCE hInstance, int nCmdShow) {
 		ToggleFullScreenMode();
 	}
 
+	// bring back the docked panes and the documents of the last session before
+	// the crash recovery prompt gets a chance to add tabs of its own
+	if (bSidebarVisibleInit) {
+		SidebarShow(true);
+	}
+	if (bPreviewVisibleInit) {
+		PreviewShow(true);
+	}
+	Session_Restore();
 	// offer the snapshots left behind by an unclean exit, then start the session
 	// marker that makes the next unclean exit detectable
 	Recover_RestoreSession();
@@ -1195,6 +1212,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 			AutoSave_Stop(TRUE);
 			// a normal exit drops the crash recovery marker and the snapshots
 			Recover_EndSession();
+			// remember the open documents before the tabs go away
+			Session_Save();
 			// Terminate file watching
 			InstallFileWatching(true);
 
@@ -1778,16 +1797,15 @@ static int iSidebarWidth = 0;
 // the requested width in 96 dpi units, the pane width above is that scaled to the monitor
 static int iSidebarWidth96 = 220;
 static HWND hwndSidebarSplitter = nullptr;
-static bool bSidebarDragging = false;
-static int iSidebarDragOffset = 0;
-static void SidebarDragTo(int xScreen) noexcept;
-static void SidebarEndDrag() noexcept;
+static void SidebarCreateSplitter() noexcept;
 static void SidebarRefresh() noexcept;
 static void SidebarShow(bool bShow) noexcept;
 // markdown preview (right docked, read only Scintilla window)
 static HWND hwndPreview = nullptr;
 static bool bPreviewVisible = false;
 static int iPreviewWidth = 0;
+static int iPreviewWidth96 = 460;
+static HWND hwndPreviewSplitter = nullptr;
 static void PreviewRender() noexcept;
 static void PreviewShow(bool bShow) noexcept;
 // index of the tab under the mouse, or -1; the tab control does not report hot
@@ -2877,14 +2895,78 @@ void TabSearchFindInFiles(EditFindReplace &efr, LPCWSTR pszFolder, LPCWSTR pszFi
 //
 static constexpr int SidebarMaxItems = 2048;
 static LPWSTR s_pSidebarPath[SidebarMaxItems];
-// width limits of the pane, in 96 dpi units
+// width limits of the docked panes, in 96 dpi units
 static constexpr int SidebarMinWidth96 = 120;
 static constexpr int SidebarMaxWidth96 = 600;
+static constexpr int PreviewMinWidth96 = 200;
+static constexpr int PreviewMaxWidth96 = 900;
 
-// Splitter between the sidebar and the editor: a thin, cursor shaping child
-// window instead of hit testing inside the editor, which would steal the
-// clicks meant for text selection.
-static LRESULT CALLBACK SidebarSplitterProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept {
+// Splitter between two docked panes: a thin, cursor shaping child window
+// instead of hit testing inside the editor, which would steal the clicks
+// meant for text selection.  The pane it resizes is recorded in its window id.
+static HWND hwndPaneDragging = nullptr;
+static int iPaneDragOffset = 0;
+
+// which pane a splitter resizes: its window id is the control id of that pane
+static bool PaneIsSidebar(HWND hwndSplitter) noexcept {
+	return GetWindowLongPtr(hwndSplitter, GWLP_ID) == IDC_SIDEBAR;
+}
+
+static void PaneSetWidth(HWND hwndSplitter, int cxWanted) noexcept {
+	RECT rcClient{};
+	GetClientRect(hwndMain, &rcClient);
+	const int cxClient = static_cast<int>(rcClient.right);
+	const UINT dpi = GetWindowDPI(hwndMain);
+	const int cxMinEditor = MulDiv(160, static_cast<int>(dpi), 96);
+	const bool bSidebar = PaneIsSidebar(hwndSplitter);
+	const int cxOther = bSidebar ? (bPreviewVisible ? iPreviewWidth : 0) : (bSidebarVisible ? iSidebarWidth : 0);
+	int cxMax = cxClient - cxOther - cxMinEditor;
+	if (bSidebar) {
+		cxMax = min(cxMax, MulDiv(SidebarMaxWidth96, static_cast<int>(dpi), 96));
+		cxWanted = clamp(cxWanted, MulDiv(SidebarMinWidth96, static_cast<int>(dpi), 96), max(cxMax, MulDiv(SidebarMinWidth96, static_cast<int>(dpi), 96)));
+		iSidebarWidth = cxWanted;
+		iSidebarWidth96 = MulDiv(cxWanted, 96, static_cast<int>(dpi));
+	} else {
+		cxMax = min(cxMax, MulDiv(PreviewMaxWidth96, static_cast<int>(dpi), 96));
+		cxWanted = clamp(cxWanted, MulDiv(PreviewMinWidth96, static_cast<int>(dpi), 96), max(cxMax, MulDiv(PreviewMinWidth96, static_cast<int>(dpi), 96)));
+		iPreviewWidth = cxWanted;
+		iPreviewWidth96 = MulDiv(cxWanted, 96, static_cast<int>(dpi));
+	}
+	MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(cxClient, static_cast<int>(rcClient.bottom)));
+}
+
+static void PaneBeginDrag(HWND hwndSplitter, int xClient) noexcept {
+	RECT rcClient{};
+	GetClientRect(hwndMain, &rcClient);
+	hwndPaneDragging = hwndSplitter;
+	const int xEdge = PaneIsSidebar(hwndSplitter) ? iSidebarWidth : (static_cast<int>(rcClient.right) - iPreviewWidth);
+	iPaneDragOffset = xEdge - xClient;
+}
+
+static void PaneDragTo(HWND hwndSplitter, int xClient) noexcept {
+	RECT rcClient{};
+	GetClientRect(hwndMain, &rcClient);
+	const int xEdge = xClient + iPaneDragOffset;
+	if (PaneIsSidebar(hwndSplitter)) {
+		PaneSetWidth(hwndSplitter, xEdge);
+	} else {
+		PaneSetWidth(hwndSplitter, static_cast<int>(rcClient.right) - xEdge);
+	}
+}
+
+static void PaneEndDrag(HWND hwndSplitter) noexcept {
+	hwndPaneDragging = nullptr;
+	if (GetCapture() == hwndSplitter) {
+		ReleaseCapture();
+	}
+	if (PaneIsSidebar(hwndSplitter)) {
+		IniSetInt(INI_SECTION_NAME_SETTINGS, L"SidebarWidth", iSidebarWidth96);
+	} else {
+		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewWidth", iPreviewWidth96);
+	}
+}
+
+static LRESULT CALLBACK PaneSplitterProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept {
 	switch (umsg) {
 	case WM_SETCURSOR:
 		SetCursor(LoadCursor(nullptr, IDC_SIZEWE));
@@ -2894,72 +2976,48 @@ static LRESULT CALLBACK SidebarSplitterProc(HWND hwnd, UINT umsg, WPARAM wParam,
 		POINT ptDown{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		ClientToScreen(hwnd, &ptDown);
 		ScreenToClient(hwndMain, &ptDown);
-		bSidebarDragging = true;
-		iSidebarDragOffset = iSidebarWidth - ptDown.x;
+		PaneBeginDrag(hwnd, ptDown.x);
 		SetCapture(hwnd);
 		return 0;
 	}
 	case WM_MOUSEMOVE:
-		if (bSidebarDragging) {
+		if (GetCapture() == hwnd) {
 			POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 			ClientToScreen(hwnd, &pt);
-			SidebarDragTo(pt.x + iSidebarDragOffset);
+			ScreenToClient(hwndMain, &pt);
+			PaneDragTo(hwnd, pt.x);
 			return 0;
 		}
 		break;
 	case WM_LBUTTONUP:
-		if (bSidebarDragging) {
-			SidebarEndDrag();
+		if (GetCapture() == hwnd) {
+			PaneEndDrag(hwnd);
 			return 0;
 		}
-		break;
-	case WM_CAPTURECHANGED:
-		bSidebarDragging = false;
 		break;
 	}
 	return DefWindowProcW(hwnd, umsg, wParam, lParam);
 }
 
-static void SidebarCreateSplitter() noexcept {
-	if (hwndSidebarSplitter != nullptr) {
-		return;
+static HWND PaneCreateSplitter(HWND *phwndSplitter, int idPane) noexcept {
+	if (*phwndSplitter != nullptr) {
+		return *phwndSplitter;
 	}
 	const HINSTANCE hInstance = GetWindowInstance(hwndMain);
 	WNDCLASSEX wc{};
 	wc.cbSize = sizeof(WNDCLASSEX);
-	wc.lpfnWndProc = SidebarSplitterProc;
+	wc.lpfnWndProc = PaneSplitterProc;
 	wc.hInstance = hInstance;
 	wc.hCursor = LoadCursor(nullptr, IDC_SIZEWE);
-	wc.lpszClassName = L"Notepad5SidebarSplitter";
-	RegisterClassExW(&wc);	// returns an error when it is already registered, which is fine
-	hwndSidebarSplitter = CreateWindowExW(0, L"Notepad5SidebarSplitter", L"", WS_CHILD,
-		0, 0, 0, 0, hwndMain, nullptr, hInstance, nullptr);
+	wc.lpszClassName = L"Notepad5PaneSplitter";
+	RegisterClassExW(&wc);	// fails when it is already registered, which is fine
+	*phwndSplitter = CreateWindowExW(0, L"Notepad5PaneSplitter", L"", WS_CHILD,
+		0, 0, 0, 0, hwndMain, reinterpret_cast<HMENU>(static_cast<INT_PTR>(idPane)), hInstance, nullptr);
+	return *phwndSplitter;
 }
 
-static void SidebarDragTo(int xScreen) noexcept {
-	RECT rcMain{};
-	GetWindowRect(hwndMain, &rcMain);
-	const UINT dpi = GetWindowDPI(hwndMain);
-	int cx = xScreen - rcMain.left;
-	cx = max(cx, MulDiv(SidebarMinWidth96, static_cast<int>(dpi), 96));
-	RECT rcClient{};
-	GetClientRect(hwndMain, &rcClient);
-	const int cxMinEditor = MulDiv(160, static_cast<int>(dpi), 96);
-	const int cxMax = min(MulDiv(SidebarMaxWidth96, static_cast<int>(dpi), 96), static_cast<int>(rcClient.right) - cxMinEditor);
-	if (cx > cxMax) {
-		cx = cxMax;
-	}
-	iSidebarWidth = cx;
-	iSidebarWidth96 = MulDiv(cx, 96, static_cast<int>(dpi));
-	MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rcClient.right), static_cast<int>(rcClient.bottom)));
-}
-
-static void SidebarEndDrag() noexcept {
-	bSidebarDragging = false;
-	if (GetCapture() == hwndSidebarSplitter) {
-		ReleaseCapture();
-	}
-	IniSetInt(INI_SECTION_NAME_SETTINGS, L"SidebarWidth", iSidebarWidth96);
+static void SidebarCreateSplitter() noexcept {
+	PaneCreateSplitter(&hwndSidebarSplitter, IDC_SIDEBAR);
 }
 
 static void SidebarClearItems() noexcept {
@@ -3086,10 +3144,12 @@ static void SidebarShow(bool bShow) noexcept {
 			return;
 		}
 		bSidebarVisible = true;
+		IniSetInt(INI_SECTION_NAME_SETTINGS, L"SidebarVisible", 1);
 		SidebarRefresh();
 		ShowWindow(hwndSidebar, SW_SHOWNA);
 	} else {
 		bSidebarVisible = false;
+		IniSetInt(INI_SECTION_NAME_SETTINGS, L"SidebarVisible", 0);
 		if (hwndSidebar != nullptr) {
 			ShowWindow(hwndSidebar, SW_HIDE);
 		}
@@ -3294,7 +3354,7 @@ static bool PreviewEnsureWindow() noexcept {
 		return true;
 	}
 	const UINT dpi = g_uCurrentDPI;
-	iPreviewWidth = MulDiv(460, static_cast<int>(dpi), 96);
+	iPreviewWidth = MulDiv(iPreviewWidth96, static_cast<int>(dpi), 96);
 	hwndPreview = CreateWindowEx(0, L"Scintilla", L"", WS_CHILD | WS_CLIPCHILDREN,
 		0, 0, 0, 0, hwndMain,
 		reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_MDPREVIEW)), GetWindowInstance(hwndMain), nullptr);
@@ -3316,6 +3376,7 @@ static bool PreviewEnsureWindow() noexcept {
 	SendMessage(hwndPreview, SCI_SETCARETSTYLE, CARETSTYLE_INVISIBLE, 0);
 	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
 	PreviewSetupStyles();
+	PaneCreateSplitter(&hwndPreviewSplitter, IDC_MDPREVIEW);
 	return true;
 }
 
@@ -3487,11 +3548,13 @@ static void PreviewShow(bool bShow) noexcept {
 			return;
 		}
 		bPreviewVisible = true;
+		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 1);
 		PreviewSetupStyles();
 		PreviewRender();
 		ShowWindow(hwndPreview, SW_SHOWNA);
 	} else {
 		bPreviewVisible = false;
+		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 0);
 		if (hwndPreview != nullptr) {
 			ShowWindow(hwndPreview, SW_HIDE);
 		}
@@ -4719,6 +4782,7 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	}
 
 	// the sidebar takes its slice off the editor, on the left
+	const int cxSplit = MulDiv(6, static_cast<int>(g_uCurrentDPI), 96);
 	int cxSidebar = 0;
 	if (hwndSidebar != nullptr && bSidebarVisible) {
 		const int cxMinEditor = MulDiv(160, static_cast<int>(g_uCurrentDPI), 96);
@@ -4730,18 +4794,19 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 			cxSidebar = 0;
 		}
 	}
+	int cxSidebarTotal = 0;
 	if (cxSidebar > 0) {
 		SetWindowPos(hwndSidebar, nullptr, x, y, cxSidebar, cy, SWP_NOZORDER | SWP_NOACTIVATE);
+		cxSidebarTotal = cxSidebar + cxSplit / 2;
 	} else {
 		cxSidebar = 0;
+		cxSidebarTotal = 0;
 	}
 	if (hwndSidebarSplitter != nullptr) {
-		if (cxSidebar > 0) {
-			const int cxSplit = MulDiv(6, static_cast<int>(g_uCurrentDPI), 96);
+		if (cxSidebarTotal > 0) {
 			SetWindowPos(hwndSidebarSplitter, HWND_TOP, x + cxSidebar - cxSplit / 2, y, cxSplit, cy,
 				SWP_NOACTIVATE);
 			ShowWindow(hwndSidebarSplitter, SW_SHOWNA);
-			cxSidebar += cxSplit / 2;	// the editor starts right of the splitter, not under it
 		} else {
 			ShowWindow(hwndSidebarSplitter, SW_HIDE);
 		}
@@ -4752,20 +4817,31 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	if (hwndPreview != nullptr && bPreviewVisible) {
 		const int cxMinEditor = MulDiv(160, static_cast<int>(g_uCurrentDPI), 96);
 		cxPreview = iPreviewWidth;
-		if (cxPreview > cx - cxSidebar - cxMinEditor) {
-			cxPreview = cx - cxSidebar - cxMinEditor;
+		if (cxPreview > cx - cxSidebarTotal - cxMinEditor) {
+			cxPreview = cx - cxSidebarTotal - cxMinEditor;
 		}
 		if (cxPreview < 0) {
 			cxPreview = 0;
 		}
 	}
-
-	SetWindowPos(hwndEdit, nullptr, x + cxSidebar, y, cx - cxSidebar - cxPreview, cy,
-		SWP_NOZORDER | SWP_NOACTIVATE);
+	int cxPreviewTotal = 0;
 	if (cxPreview > 0) {
 		SetWindowPos(hwndPreview, nullptr, x + cx - cxPreview, y, cxPreview, cy,
 			SWP_NOZORDER | SWP_NOACTIVATE);
+		cxPreviewTotal = cxPreview + cxSplit / 2;
 	}
+	if (hwndPreviewSplitter != nullptr) {
+		if (cxPreviewTotal > 0) {
+			SetWindowPos(hwndPreviewSplitter, HWND_TOP, x + cx - cxPreview - cxSplit / 2, y, cxSplit, cy,
+				SWP_NOACTIVATE);
+			ShowWindow(hwndPreviewSplitter, SW_SHOWNA);
+		} else {
+			ShowWindow(hwndPreviewSplitter, SW_HIDE);
+		}
+	}
+
+	SetWindowPos(hwndEdit, nullptr, x + cxSidebarTotal, y, cx - cxSidebarTotal - cxPreviewTotal, cy,
+		SWP_NOZORDER | SWP_NOACTIVATE);
 
 	// resize Statusbar items
 	UpdateStatusbar();
@@ -7873,6 +7949,13 @@ void LoadSettings() noexcept {
 	if (iValue >= SidebarMinWidth96 && iValue <= SidebarMaxWidth96) {
 		iSidebarWidth96 = iValue;
 	}
+	iValue = section.GetInt(L"PreviewWidth", 460);
+	if (iValue >= PreviewMinWidth96 && iValue <= PreviewMaxWidth96) {
+		iPreviewWidth96 = iValue;
+	}
+	// the docked panes come back with the window, the handles exist by then
+	bSidebarVisibleInit = section.GetBool(L"SidebarVisible", false);
+	bPreviewVisibleInit = section.GetBool(L"PreviewVisible", false);
 
 	iValue = section.GetInt(L"SaveRecentFiles", MRU_MAXITEMS << 1);
 	bSaveRecentFiles = iValue & true;
@@ -8278,6 +8361,9 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetIntEx(L"AutoSaveOption", iAutoSaveOption, AutoSaveOption_Default);
 	section.SetIntEx(L"AutoSavePeriod", dwAutoSavePeriod, AutoSaveDefaultPeriod);
 	section.SetIntEx(L"SidebarWidth", iSidebarWidth96, 220);
+	section.SetIntEx(L"PreviewWidth", iPreviewWidth96, 460);
+	section.SetBoolEx(L"SidebarVisible", bSidebarVisible, false);
+	section.SetBoolEx(L"PreviewVisible", bPreviewVisible, false);
 
 	section.SetIntEx(L"EscFunction", static_cast<int>(iEscFunction), EscFunction_None);
 	section.SetBoolEx(L"AlwaysOnTop", bAlwaysOnTop, false);
@@ -11364,6 +11450,144 @@ void Recover_RestoreSession() noexcept {
 	// the snapshots are consumed either way, a stale one would only ask again
 	for (int i = 0; i < cPids; i++) {
 		Recover_DeletePidFiles(s_rgPid[i]);
+	}
+}
+
+
+//=============================================================================
+//
+// Session restore (P0-3)
+//
+// The window geometry is already kept in the settings by SaveWindowPosition(),
+// this adds the open documents, the active tab and the docked panes, so the
+// next start looks like the one that was just closed.  Only documents with a
+// path are listed; unsaved content lives in the crash recovery snapshots.
+//
+//=============================================================================
+static LPCWSTR Session_GetFilePath(LPWSTR pszPath, int cchPath) noexcept {
+	WCHAR szFolder[MAX_PATH];
+	lstrcpyn(szFolder, AutoSave_GetDefaultFolder(), COUNTOF(szFolder));
+	PathRemoveFileSpec(szFolder);
+	PathCombine(szFolder, szFolder, L"Session");
+	const DWORD dwFileAttributes = GetFileAttributes(szFolder);
+	if (dwFileAttributes == INVALID_FILE_ATTRIBUTES) {
+		SHCreateDirectoryEx(nullptr, szFolder, nullptr);
+	}
+	PathCombine(pszPath, szFolder, L"session.txt");
+	return pszPath;
+}
+
+void Session_Save() noexcept {
+	if (s_iTabCount == 0) {
+		return;
+	}
+	TabSaveState();
+	WCHAR tchPath[MAX_PATH];
+	Session_GetFilePath(tchPath, COUNTOF(tchPath));
+
+	// one line per document, UTF-8 so that non ASCII paths survive
+	const size_t cbLine = (MAX_PATH + 16) * 4;
+	const size_t cbBuffer = (static_cast<size_t>(NP2_TAB_MAX) + 4) * cbLine;
+	char *pszBuffer = static_cast<char *>(NP2HeapAlloc(cbBuffer));
+	if (pszBuffer == nullptr) {
+		return;
+	}
+	size_t cbUsed = 0;
+	cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "active=%d\n", s_iTabActive));
+	int cFiles = 0;
+	for (int i = 0; i < s_iTabCount && i < NP2_TAB_MAX; i++) {
+		if (StrIsEmpty(s_tab[i].szFile)) {
+			continue;
+		}
+		const int cbUtf8 = WideCharToMultiByte(CP_UTF8, 0, s_tab[i].szFile, -1, nullptr, 0, nullptr, nullptr);
+		if (cbUtf8 <= 1 || cbUsed + static_cast<size_t>(cbUtf8) + 8 > cbBuffer) {
+			continue;
+		}
+		cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "file="));
+		WideCharToMultiByte(CP_UTF8, 0, s_tab[i].szFile, -1, pszBuffer + cbUsed,
+			static_cast<int>(cbBuffer - cbUsed), nullptr, nullptr);
+		cbUsed += static_cast<size_t>(cbUtf8) - 1;	// the terminator is replaced by the newline
+		pszBuffer[cbUsed++] = '\n';
+		cFiles++;
+	}
+	// count last so that a truncated write can be recognized
+	const size_t cbTail = static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "count=%d\n", cFiles));
+	cbUsed += cbTail;
+
+	HANDLE hFile = CreateFile(tchPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (hFile != INVALID_HANDLE_VALUE) {
+		DWORD cbWritten = 0;
+		WriteFile(hFile, pszBuffer, static_cast<DWORD>(cbUsed), &cbWritten, nullptr);
+		CloseHandle(hFile);
+	}
+	NP2HeapFree(pszBuffer);
+}
+
+static bool Session_StartsWith(LPCWSTR pszText, LPCWSTR pszPrefix) noexcept {
+	while (*pszPrefix != L'\0') {
+		if (towlower(*pszText) != towlower(*pszPrefix)) {
+			return false;
+		}
+		pszText++;
+		pszPrefix++;
+	}
+	return true;
+}
+
+void Session_Restore() noexcept {
+	// a document was named on the command line, the user asked for that one
+	if (!StrIsEmpty(szCurFile) || SciCall_GetLength() != 0 || flagNewFromClipboard) {
+		return;
+	}
+	WCHAR tchPath[MAX_PATH];
+	Session_GetFilePath(tchPath, COUNTOF(tchPath));
+	DWORD cbData = 0;
+	char *pszData = Recover_ReadFile(tchPath, &cbData);
+	if (pszData == nullptr) {
+		return;
+	}
+	const int cchData = MultiByteToWideChar(CP_UTF8, 0, pszData, static_cast<int>(cbData), nullptr, 0);
+	LPWSTR pszText = static_cast<LPWSTR>(NP2HeapAlloc((static_cast<size_t>(cchData) + 1) * sizeof(WCHAR)));
+	if (cchData <= 0 || pszText == nullptr) {
+		NP2HeapFree(pszData);
+		NP2HeapFree(pszText);
+		return;
+	}
+	MultiByteToWideChar(CP_UTF8, 0, pszData, static_cast<int>(cbData), pszText, cchData + 1);
+	pszText[cchData] = L'\0';
+	NP2HeapFree(pszData);
+
+	int iActive = 0;
+	int cOpened = 0;
+	LPWSTR pszLine = pszText;
+	while (!StrIsEmpty(pszLine)) {
+		LPWSTR pszEnd = StrChr(pszLine, L'\n');
+		if (pszEnd != nullptr) {
+			*pszEnd = L'\0';
+		}
+		if (Session_StartsWith(pszLine, L"active=")) {
+			int iValue = 0;
+			if (CRTStrToInt(pszLine + 7, &iValue)) {
+				iActive = iValue;
+			}
+		} else if (Session_StartsWith(pszLine, L"file=") && cOpened < NP2_TAB_MAX) {
+			LPCWSTR pszPath = pszLine + 5;
+			if (GetFileAttributes(pszPath) != INVALID_FILE_ATTRIBUTES) {
+				if (FileLoad(FileLoadFlag_Default, pszPath)) {
+					cOpened++;
+				}
+			}
+		}
+		if (pszEnd == nullptr) {
+			break;
+		}
+		pszLine = pszEnd + 1;
+	}
+	NP2HeapFree(pszText);
+
+	if (iActive > 0 && iActive < s_iTabCount) {
+		TabSwitchTo(iActive);
 	}
 }
 
