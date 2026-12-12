@@ -8,9 +8,9 @@
 
 ## 中文说明
 
-发布日期：2026-12-12
-
 这一版把今天的改动一次性收口，并且从这一版起，发布包按界面语言拆开：**中文单文件、英文单文件、中文目录版、英文目录版**四个包，各自是纯粹的单一语言，不再靠"系统语言碰运气"。四套包出自同一份源码，只在编译期宏（是否内嵌中文 DLL、默认界面语言）上不同。
+
+发布后同日又修掉了 Vim 的 `/`、`?` 搜索，**四套包已用修正后的代码重出**（版本号不变，早先那批包作废）。
 
 ### 今天的改动汇总
 
@@ -22,8 +22,9 @@
 - 预览跟随编辑器滚动（`PreviewSyncScroll()`）与缩放（`PreviewSyncZoom()`）。
 - 明暗主题切换时侧栏、面板标题条、预览一起换色；浅色主题的激活标签改回系统色。
 - "使用大工具栏"从三态改成两态，一次点击一个来回。
-- Vim 模式落地（`src\VimMode.h/.cpp`）：模态、移动、操作符、文本对象、寄存器、撤销、`. `重复、`:` 命令、`/`/`?` 搜索，Normal 下自动解绑输入法。
+- Vim 模式落地（`src\VimMode.h/.cpp`）：模态、移动、操作符、文本对象、寄存器、撤销、`. `重复、`:` 命令、`/` `?` 搜索（绕回 + 全部命中高亮 + `*` `#` + `:noh`），Normal 下自动解绑输入法。
 - 关标签后预览/侧栏跟到接替上来的文档。
+- 发布后同日修掉 Vim 的 `/`、`?` 搜索失效（根因是目标区间与搜索长度两个参数都传错），四套包按修正后的代码重出。
 
 ### 新增功能
 
@@ -65,8 +66,8 @@
 - **文本对象**：iw aw、i( a(、i[ a[、i{ a{、i" a"、i' a'。
 - **寄存器**：`"a`…`"z` 命名寄存器。
 - **撤销/重复**：u 撤销、Ctrl+R 重做；`.` 重复上一次变更。
-- **搜索**：/ 与 ? 跳到首个匹配，n N 前后跳（本版实测仍有缺陷，见已知限制）。
-- **命令**：`:w` 保存、`:q` 关闭、`:wq` / `:x` 保存并关闭。
+- **搜索**：`/` 与 `?` 跳到匹配、`n` / `N` 前后跳并带计数，`*` / `#` 搜光标下的词，命中默认绕回（`wrapscan`），全部命中带高亮，`:noh` 取消高亮。
+- **命令**：`:w` 保存、`:q` 关闭、`:wq` / `:x` 保存并关闭、`:noh` 取消搜索高亮。
 
 刻意不做的：Vimscript、`:map`、autocmd、插件体系，以及 `:!cmd`、`:terminal`、`:make`、netrw 这类要拉起外部进程的东西。
 
@@ -85,6 +86,11 @@
 
 ### 修复
 
+#### v26.20.6392（Vim 搜索）
+- **`/`、`?` 回车不跳转、`n`/`N` 没反应（根因，两个叠在一起）**：`SearchOnce()` 里用 `Sci(SCI_SETTARGETEND, len)` 把目标区间的**结尾当成了 wParam**，而 `SCI_SETTARGETEND` 要的是 wParam，结果目标区间一直停在 `0..0`，任何搜索都命中不了；`FindForward()` 又把"区间长度"（如 46）当成 `SCI_SEARCHINTARGET` 的 wParam 传进去，而这条消息要的是**模式串长度**（如 7），于是即使区间正确也会拿一个 46 字符的串去比对。现在统一走 `SciCall_SetTargetRange(start, end)`（start 在 wParam、end 在 lParam），搜索长度一律取 `strlen(pattern)`。
+- **补齐 vim 的搜索行为**：命中默认绕回（`wrapscan`），`?` 在光标前找不到时绕到文档末尾；`n`/`N` 支持计数（`3n`）；新增 `*` / `#` 搜光标下的词；全部命中用指示器 11 画高亮框（深浅主题各一套颜色），`:noh` 取消；`/`、`?` 直接回车重复上一次搜索；命令角标由固定的 `:` 改成实际输入的 `/`、`?`。
+- **实测**（`Folder_x64_zh`，46 字节样本文档，三处 `English`）：`/English` → 选中 6..13；`n` → 19..26、`n` → 33..40、`n` 绕回 6..13；`N` → 33..40、19..26；`?alpha` → 0..5；`/zzz` 无匹配时选区保持不动；`:noh` 后指示器清零；`w` 到 `English` 上按 `*` → 跳到下一处 19..26 并高亮。日志里 `target=0..46`、`hit=6`，链路不再是"设了区间但搜不到"。
+
 #### v26.20.6392（发布打包）
 - **单文件版无法按语言拆分**：`build\singlefile_build.ps1` 原先直接拒绝 `-Layout embedded -UILanguage zh|en`。现在放开，输出目录按语言分成 `SingleFile_<arch>_zh/_en`、`Folder_<arch>_zh/_en`；`embed.rc` 在英文变体里只嵌 201（`matepath.exe`），中文变体才嵌 202/203（中文 DLL）；英文单文件额外编译 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0`，连"去共享目录找中文 DLL"的回退一并编掉。
 - **`pack_release.ps1` 打不出四个语言包**：`-Layout` 新增 `embedded-zh` / `embedded-en` / `langs`，`langs` 一次展开成四个包；包名后缀改为 `-zh-single` / `-en-single` / `-zh-folder` / `-en-folder`，包内 `说明.md` / `README.md` 分别注入对应语言的单文件版说明（释放路径、语言行为、搬家注意事项）。
@@ -92,7 +98,7 @@
 
 #### r6406
 - **工具栏上找不到 Vim 开关**：新增第 31 个按钮（`IDT_VIEW_VIM_MODE 40629`），图标 `29-vim.svg`（V 形加底部横条），放在"面板"组里侧栏、预览之后，可勾选，Vim 开着即按下态；菜单项、快捷键与按钮共用同一个 toggle。
-- **Vim 功能复测**：`G`/`gg`/`$`/`0`/`w`/`b`、`dd`+`u`、`yyp`+`u`、`diw`+`u`、`ciw`→Insert→Esc、`x`+`u`、`D`+`u`、`5dd`+`u`、`.` 重复均符合预期；`:w`/`:q`/`:wq`/`:x` 正常。`/` 与 `?` 本版仍未生效，记入已知限制。
+- **Vim 功能复测**：`G`/`gg`/`$`/`0`/`w`/`b`、`dd`+`u`、`yyp`+`u`、`diw`+`u`、`ciw`→Insert→Esc、`x`+`u`、`D`+`u`、`5dd`+`u`、`.` 重复均符合预期；`:w`/`:q`/`:wq`/`:x` 正常。`/` 与 `?` 当时未生效，已由上一条的搜索修复解决。
 
 #### r6405
 - **关掉一个标签后，预览还停在刚关掉的文档上**：`TabCloseActive()` 的两条路径（邻居接替、最后一个标签复位成空文档）都补上 `SidebarRefresh()` 与 `PreviewRender()`；关闭「其他标签」「全部标签」走同一处，一并修好。
@@ -158,16 +164,16 @@
 - Vim 模式没有撤销树：`u` 走 Scintilla 线性撤销栈，`:earlier`/`:later`、undofile 做不到。
 - Normal 下用 overwrite 模式换来块状光标，状态栏会显示 OVR；切回 Insert 即恢复。
 - 文本对象 `it`（标签内）与 `ip`（段落）暂未实现。
-- `/` 与 `?` 搜索本版仍未生效：回车后不跳转、不选中，`n`/`N` 无反应；`:` 命令正常。
+- Vim 的搜索按字面匹配（`SCFIND_NONE`），不支持正则、`\c`/`\C` 与 `incsearch` 逐字预览。
 
 ### 下载
 
 | 压缩包 | 说明 | 包内项数 | 主程序大小 | zip 大小 |
 |--|--|--|--|--|
-| Notepad5-v26.20.6392-win64-zh-single.zip | x64 中文单文件版（中文 DLL 与 matepath 内嵌） | 5 | 5,307,904 | 1,791,954 |
-| Notepad5-v26.20.6392-win64-en-single.zip | x64 英文单文件版（只内嵌 matepath） | 5 | 4,947,456 | 1,696,551 |
-| Notepad5-v26.20.6392-win64-zh-folder.zip | x64 中文目录版（`locale\zh-Hans\` 在 exe 旁） | 8 | 4,130,816 | 1,792,278 |
-| Notepad5-v26.20.6392-win64-en-folder.zip | x64 英文目录版（不带 locale 目录） | 6 | 4,130,816 | 1,696,781 |
+| Notepad5-v26.20.6392-win64-zh-single.zip | x64 中文单文件版（中文 DLL 与 matepath 内嵌） | 5 | 5,312,000 | 1,793,677 |
+| Notepad5-v26.20.6392-win64-en-single.zip | x64 英文单文件版（只内嵌 matepath） | 5 | 4,951,040 | 1,697,904 |
+| Notepad5-v26.20.6392-win64-zh-folder.zip | x64 中文目录版（`locale\zh-Hans\` 在 exe 旁） | 8 | 4,134,400 | 1,793,533 |
+| Notepad5-v26.20.6392-win64-en-folder.zip | x64 英文目录版（不带 locale 目录） | 6 | 4,134,400 | 1,698,016 |
 
 英文单文件版比中文单文件版小约 360 KB，差值就是那两只中文 DLL 的体积。
 
@@ -193,6 +199,8 @@ Released 2026-12-12
 
 This release closes out everything done today, and from here on the packages are split by UI language: **Chinese single-file, English single-file, Chinese folder, English folder** — four packages, each one language only, no more "whatever the system language happens to be". All four come from the same sources and differ only in compile-time macros (embedded Chinese DLLs, default UI language).
 
+The same day also fixed Vim's `/` and `?` search, and **all four packages were rebuilt from the corrected tree** (same version number; the earlier uploads are superseded).
+
 ### What changed today
 
 - Toolbar icons redrawn as a Lucide linear set (30 icons), rendered 3× supersampled into 16/24/32/40/48 bitmaps — no more jagged, mismatched strokes; transparency now rides the alpha channel, so neither light nor dark theme shows black/white boxes.
@@ -203,8 +211,9 @@ This release closes out everything done today, and from here on the packages are
 - Preview follows the editor's scrolling (`PreviewSyncScroll()`) and zoom (`PreviewSyncZoom()`).
 - Theme switches repaint sidebar, panel headers and preview together; the active tab in the light theme uses system colours again.
 - "Use large toolbar" became a real two-state toggle — one click, one trip.
-- Vim mode lands (`src\VimMode.h/.cpp`): modes, motions, operators, text objects, registers, undo, `.` repeat, `:` commands, `/` and `?` search, IME released in Normal.
+- Vim mode lands (`src\VimMode.h/.cpp`): modes, motions, operators, text objects, registers, undo, `.` repeat, `:` commands, `/` and `?` search with wrap, match highlighting, `*` / `#`, `:noh`; IME released in Normal.
 - Closing a tab now moves the preview and sidebar to the document that takes over.
+- `/` and `?` search, broken in the first build, fixed the same day — see Fixes; the four packages were rebuilt.
 
 ### Features
 
@@ -246,8 +255,8 @@ View → Vim mode (Ctrl+Alt+V), or the toolbar V button; a mode badge appears at
 - **Text objects**: iw aw, i( a(, i[ a[, i{ a{, i" a", i' a'.
 - **Registers**: `"a` … `"z`.
 - **Undo/repeat**: u, Ctrl+R, `.` repeats the last change.
-- **Search**: `/` and `?` jump to the first match, n N walk matches (still defective this release, see limitations).
-- **Commands**: `:w`, `:q`, `:wq` / `:x`.
+- **Search**: `/` and `?` jump to a match, `n` / `N` walk matches (with counts), `*` / `#` search the word under the caret, matches wrap by default (`wrapscan`), all hits are highlighted, `:noh` clears the highlight.
+- **Commands**: `:w`, `:q`, `:wq` / `:x`, `:noh`.
 
 Deliberately out of scope: Vimscript, `:map`, autocmd, the plugin system, and anything that spawns processes (`:!cmd`, `:terminal`, `:make`, netrw).
 
@@ -266,6 +275,11 @@ Deliberately out of scope: Vimscript, `:map`, autocmd, the plugin system, and an
 
 ### Fixes
 
+#### v26.20.6392 (Vim search)
+- **`/` and `?` never moved the caret and `n` / `N` did nothing — two bugs stacked**: `SearchOnce()` sent the target-range end as `Sci(SCI_SETTARGETEND, len)`, i.e. as wParam, while that message reads its end from wParam too — but the value landed in the wrong slot for the pair, leaving the target at `0..0`, so no search could ever hit. `FindForward()` then passed the *range length* (46) as `SCI_SEARCHINTARGET`'s wParam, which expects the *pattern length* (7), so even a valid range compared a 46-character string. Both now go through `SciCall_SetTargetRange(start, end)` (start in wParam, end in lParam) and always pass `strlen(pattern)`.
+- **The rest of vim's search behaviour**: matches wrap by default (`wrapscan`), and `?` with nothing before the caret wraps to the last match in the buffer; `n` / `N` accept counts (`3n`); `*` / `#` search the word under the caret; all hits are boxed with indicator 11 (one colour per theme) and `:noh` clears them; a bare `/` + Enter or `?` + Enter repeats the last search; the mode badge now shows the real `/` or `?` instead of a hardcoded `:`.
+- **Verified** (`Folder_x64_zh`, 46-byte sample, three `English`): `/English` selects 6..13; `n` → 19..26, `n` → 33..40, `n` wraps to 6..13; `N` → 33..40 then 19..26; `?alpha` → 0..5; `/zzz` with no match leaves the selection alone; `:noh` clears the indicator; `w` onto `English` then `*` jumps to 19..26 and highlights.
+
 #### v26.20.6392 (packaging)
 - **Single-file builds could not be split by language**: `build\singlefile_build.ps1` used to reject `-Layout embedded -UILanguage zh|en`. It now accepts them, writes `SingleFile_<arch>_zh/_en` and `Folder_<arch>_zh/_en`, and `embed.rc` keeps only 201 (`matepath.exe`) for the English variants while the Chinese ones also embed 202/203 (the Chinese DLLs). The English single-file build additionally passes `-DNP2_ENABLE_EMBED_LOCALE_DLL=0` so even the lookup fallback is compiled out.
 - **`pack_release.ps1` could not produce four language packages**: `-Layout` gained `embedded-zh`, `embedded-en` and `langs` (which expands to all four); suffixes became `-zh-single`, `-en-single`, `-zh-folder`, `-en-folder`, and each package gets its own single-file/folder note in `说明.md` / `README.md` (unpack path, language behaviour, move-the-whole-folder advice).
@@ -273,7 +287,7 @@ Deliberately out of scope: Vimscript, `:map`, autocmd, the plugin system, and an
 
 #### r6406
 - **No Vim switch on the toolbar**: added button 31 (`IDT_VIEW_VIM_MODE 40629`) with `29-vim.svg` (a V with a bar underneath) inside the Panels group after sidebar and preview, as a check button that stays pressed while Vim is on; the menu item, shortcut and button share one toggle.
-- **Vim retest**: `G`/`gg`/`$`/`0`/`w`/`b`, `dd`+`u`, `yyp`+`u`, `diw`+`u`, `ciw`→Insert→Esc, `x`+`u`, `D`+`u`, `5dd`+`u`, `.` repeat all behaved; `:w`/`:q`/`:wq`/`:x` fine. `/` and `?` still do nothing this release — listed under limitations.
+- **Vim retest**: `G`/`gg`/`$`/`0`/`w`/`b`, `dd`+`u`, `yyp`+`u`, `diw`+`u`, `ciw`→Insert→Esc, `x`+`u`, `D`+`u`, `5dd`+`u`, `.` repeat all behaved; `:w`/`:q`/`:wq`/`:x` fine. `/` and `?` did nothing at that point and are fixed in the search entry above.
 
 #### r6405
 - **Preview stayed on the tab that was just closed**: both paths of `TabCloseActive()` (neighbour takes over, last tab resets to an empty document) now call `SidebarRefresh()` and `PreviewRender()`; "close others" and "close all" go through the same code.
@@ -339,16 +353,16 @@ Deliberately out of scope: Vimscript, `:map`, autocmd, the plugin system, and an
 - No undo tree: `u` uses Scintilla's linear stack, so `:earlier`/`:later` and undofile are out.
 - Normal mode uses overwrite mode to get a block caret, so the status bar shows OVR; Insert restores it.
 - Text objects `it` (inside tag) and `ip` (paragraph) are not implemented.
-- `/` and `?` still fail: Enter neither jumps nor selects, so n/N do nothing. `:` commands are fine.
+- Vim search matches literally (`SCFIND_NONE`): no regex, no `\c`/`\C`, no `incsearch` preview.
 
 ### Downloads
 
 | Archive | Description | Entries | Main exe | zip |
 |--|--|--|--|--|
-| Notepad5-v26.20.6392-win64-zh-single.zip | x64 Chinese single-file (Chinese DLLs and matepath embedded) | 5 | 5,307,904 | 1,791,954 |
-| Notepad5-v26.20.6392-win64-en-single.zip | x64 English single-file (matepath only) | 5 | 4,947,456 | 1,696,551 |
-| Notepad5-v26.20.6392-win64-zh-folder.zip | x64 Chinese folder (`locale\zh-Hans\` beside the exe) | 8 | 4,130,816 | 1,792,278 |
-| Notepad5-v26.20.6392-win64-en-folder.zip | x64 English folder (no locale folder) | 6 | 4,130,816 | 1,696,781 |
+| Notepad5-v26.20.6392-win64-zh-single.zip | x64 Chinese single-file (Chinese DLLs and matepath embedded) | 5 | 5,312,000 | 1,793,677 |
+| Notepad5-v26.20.6392-win64-en-single.zip | x64 English single-file (matepath only) | 5 | 4,951,040 | 1,697,904 |
+| Notepad5-v26.20.6392-win64-zh-folder.zip | x64 Chinese folder (`locale\zh-Hans\` beside the exe) | 8 | 4,134,400 | 1,793,533 |
+| Notepad5-v26.20.6392-win64-en-folder.zip | x64 English folder (no locale folder) | 6 | 4,134,400 | 1,698,016 |
 
 The English single-file build is about 360 KB smaller; that is exactly the two Chinese DLLs it leaves out.
 

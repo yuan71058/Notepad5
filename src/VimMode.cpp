@@ -552,47 +552,136 @@ static void ApplyOperatorMotion(int op, int motionKey, int count, Sci_Position f
 // ':' command line + search
 // ---------------------------------------------------------------------------
 
+// Highlight of every hit ('hlsearch'). Indicator 11 is free: 0..7 belong to
+// the lexers, 8..10 to MarkOccurrence / MatchBrace, 32..35 to the IME.
+static const int kVimSearchIndicator = 11;
+
+static void SearchHighlightAll(const char *pattern) noexcept {
+	const Sci_Position plen = (Sci_Position)strlen(pattern);
+	const Sci_Position len = DocLength();
+	SciCall_SetIndicatorCurrent(kVimSearchIndicator);
+	SciCall_IndicatorClearRange(0, len);
+	if (plen <= 0 || len <= 0) return;
+	const bool dark = DarkMode_IsActive();
+	SciCall_IndicSetStyle(kVimSearchIndicator, INDIC_ROUNDBOX);
+	SciCall_IndicSetFore(kVimSearchIndicator, dark ? RGB(0x7A, 0xA2, 0xF7) : RGB(0x25, 0x63, 0xEB));
+	SciCall_IndicSetAlpha(kVimSearchIndicator, 110);
+	SciCall_IndicSetOutlineAlpha(kVimSearchIndicator, 180);
+	Sci_Position pos = 0;
+	const Sci_Position plenFound = (Sci_Position)strlen(pattern);
+	while (pos < len) {
+		SciCall_SetTargetRange(pos, len);
+		const Sci_Position hit = SciCall_SearchInTarget(plenFound, pattern);
+		if (hit < 0) break;
+		SciCall_IndicatorFillRange(hit, plen);
+		pos = hit + plen;
+	}
+}
+
+static void SearchClearHighlight() noexcept {
+	SciCall_SetIndicatorCurrent(kVimSearchIndicator);
+	SciCall_IndicatorClearRange(0, DocLength());
+}
+
+// First hit inside [from, to).
+// Two traps live here, both of which made / and ? silently do nothing:
+//   - SCI_SEARCHINTARGET's wParam is the length of the *pattern*, not of the range.
+//   - the target range must be set through SCI_SETTARGETRANGE (start in wParam, end
+//     in lParam); the bare SCI_SETTARGETEND wants its end in wParam, and passing it
+//     as lParam leaves the target at 0..0.
+static Sci_Position FindForward(Sci_Position from, Sci_Position to, const char *pattern) noexcept {
+	if (to <= from) return -1;
+	SciCall_SetTargetRange(from, to);
+	return SciCall_SearchInTarget((Sci_Position)strlen(pattern), pattern);
+}
+
+static Sci_Position FindLastBefore(Sci_Position from, Sci_Position to, const char *pattern) noexcept {
+	Sci_Position last = -1;
+	Sci_Position pos = from;
+	const Sci_Position plen = (Sci_Position)strlen(pattern);
+	while (pos < to) {
+		SciCall_SetTargetRange(pos, to);
+		const Sci_Position hit = SciCall_SearchInTarget(plen, pattern);
+		if (hit < 0) break;
+		last = hit;
+		pos = hit + 1;
+	}
+	return last;
+}
+
+static bool SearchSelectHit(Sci_Position hit, Sci_Position plen) noexcept {
+	if (hit < 0) return false;
+	Sci(SCI_SETSEL, (WPARAM)hit, (LPARAM)(hit + plen));
+	Sci(SCI_SCROLLCARET);
+	return true;
+}
+
 static bool SearchOnce(const char *pattern, bool forward, bool includeCaret) noexcept {
 	const Sci_Position len = DocLength();
 	const Sci_Position caret = Caret();
 	const Sci_Position plen = (Sci_Position)strlen(pattern);
-	if (plen <= 0) return false;
+	if (plen <= 0 || plen > len) return false;
 	Sci(SCI_SETSEARCHFLAGS, 0);
 	if (forward) {
 		Sci_Position from = includeCaret ? caret : SciCall_PositionAfter(caret);
 		if (from > len) from = len;
-		Sci(SCI_SETTARGETSTART, (WPARAM)from);
-		Sci(SCI_SETTARGETEND, (LPARAM)len);
-		const Sci_Position hit = SciCall_SearchInTarget(len - from, pattern);
-		if (hit >= 0) {
-			Sci(SCI_SETSEL, (WPARAM)hit, (LPARAM)(hit + plen));
-			Sci(SCI_SCROLLCARET);
-			return true;
-		}
-	} else {
-		Sci_Position last = -1;
-		Sci_Position from = 0;
-		while (from < len) {
-			Sci(SCI_SETTARGETSTART, (WPARAM)from);
-			Sci(SCI_SETTARGETEND, (LPARAM)caret);
-			if (caret <= from) break;
-			const Sci_Position hit = SciCall_SearchInTarget(caret - from, pattern);
-			if (hit < 0) break;
-			last = hit;
-			from = hit + 1;
-		}
-		if (last >= 0) {
-			Sci(SCI_SETSEL, (WPARAM)last, (LPARAM)(last + plen));
-			Sci(SCI_SCROLLCARET);
-			return true;
-		}
+		Sci_Position hit = FindForward(from, len, pattern);
+		// 'wrapscan' is on in vim by default: run off the end, continue at the top.
+		if (hit < 0) hit = FindForward(0, from, pattern);
+		return SearchSelectHit(hit, plen);
 	}
-	return false;
+	Sci_Position before = includeCaret ? caret : SciCall_PositionBefore(caret);
+	if (before > len) before = len;
+	Sci_Position hit = FindLastBefore(0, before, pattern);
+	if (hit < 0) hit = FindLastBefore(before, len, pattern);
+	return SearchSelectHit(hit, plen);
 }
 
-static void SearchRun(bool first) noexcept {
-	if (s_szLastSearch[0] == '\0') return;
-	SearchOnce(s_szLastSearch, s_iLastSearchDir > 0, first);
+static bool SearchRun(bool first) noexcept {
+	if (s_szLastSearch[0] == '\0') return false;
+	return SearchOnce(s_szLastSearch, s_iLastSearchDir > 0, first);
+}
+
+static bool IsKeywordByte(int c) noexcept {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+		c == '_' || c >= 0x80;
+}
+
+// '*' and '#': take the word under the caret as the pattern and jump to its
+// next / previous occurrence, the way vim does.
+static bool SearchWordUnderCursor(bool forward) noexcept {
+	const Sci_Position caret = Caret();
+	const Sci_Position len = DocLength();
+	Sci_Position start = caret;
+	Sci_Position end = caret;
+	if (IsKeywordByte(CharAt(caret))) {
+		while (start > 0 && IsKeywordByte(CharAt(start)) &&
+			IsKeywordByte(CharAt(SciCall_PositionBefore(start)))) {
+			start = SciCall_PositionBefore(start);
+		}
+		while (end < len && IsKeywordByte(CharAt(end))) end = SciCall_PositionAfter(end);
+	} else if (caret > 0) {
+		// Insert-mode caret or the end of a word: use the word just before it.
+		start = SciCall_PositionBefore(caret);
+		while (start > 0 && IsKeywordByte(CharAt(start)) &&
+			IsKeywordByte(CharAt(SciCall_PositionBefore(start)))) {
+			start = SciCall_PositionBefore(start);
+		}
+	}
+	if (end <= start) return false;
+	char pat[128];
+	const int n = GetText(start, end, pat, (int)sizeof(pat));
+	if (n <= 0) return false;
+	memcpy(s_szLastSearch, pat, (size_t)n);
+	s_szLastSearch[n >= (int)sizeof(s_szLastSearch) ? (int)sizeof(s_szLastSearch) - 1 : n] = '\0';
+	s_iLastSearchDir = forward ? 1 : -1;
+	SearchHighlightAll(s_szLastSearch);
+	if (forward) {
+		SetCaret(end);
+		return SearchOnce(s_szLastSearch, true, false);
+	}
+	SetCaret(start);
+	return SearchOnce(s_szLastSearch, false, true);
 }
 
 static void RunExCommand(const char *cmd) noexcept {
@@ -604,6 +693,8 @@ static void RunExCommand(const char *cmd) noexcept {
 	} else if (strcmp(cmd, "wq") == 0 || strcmp(cmd, "x") == 0) {
 		SendMessage(hwndMain, WM_COMMAND, IDM_FILE_SAVE, 0);
 		SendMessage(hwndMain, WM_COMMAND, IDM_FILE_CLOSE, 0);
+	} else if (strcmp(cmd, "noh") == 0 || strcmp(cmd, "nohlsearch") == 0) {
+		SearchClearHighlight();
 	}
 }
 
@@ -625,7 +716,7 @@ static LRESULT CALLBACK BadgeProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 
 		WCHAR text[96];
 		if (s_iMode == vmCmd) {
-			text[0] = L':';
+			text[0] = (WCHAR)(s_iCmdType ? s_iCmdType : ':');
 			int i = 0;
 			for (; i < s_iCmdLen && i < 60; ++i) text[1 + i] = (WCHAR)s_szCmd[i];
 			text[1 + i] = L'\0';
@@ -1059,16 +1150,28 @@ static bool HandleNormalKey(int key) noexcept {
 		s_iCmdType = ':';
 		SetMode(vmCmd);
 		return true;
-	case 'n':
-		SearchRun(false);
+	case 'n': {
+		const int count = s_iCount > 0 ? s_iCount : 1;
+		s_iCount = 0;
+		for (int i = 0; i < count; ++i) {
+			if (!SearchRun(false)) break;
+		}
 		return true;
+	}
 	case 'N': {
+		const int count = s_iCount > 0 ? s_iCount : 1;
+		s_iCount = 0;
 		const int dir = s_iLastSearchDir;
 		s_iLastSearchDir = -dir;
-		SearchRun(false);
+		for (int i = 0; i < count; ++i) {
+			if (!SearchRun(false)) break;
+		}
 		s_iLastSearchDir = dir;
 		return true;
 	}
+	case '*': case '#':
+		SearchWordUnderCursor(key == '*');
+		return true;
 	default:
 		return false;
 	}
@@ -1092,11 +1195,19 @@ static bool OnChar(WCHAR ch) noexcept {
 			SetMode(vmNormal);
 			if (type == ':') {
 				RunExCommand(buf);
-			} else if (buf[0]) {
-				memcpy(s_szLastSearch, buf, sizeof(s_szLastSearch) - 1);
-				s_szLastSearch[sizeof(s_szLastSearch) - 1] = '\0';
-				s_iLastSearchDir = (type == '/') ? 1 : -1;
-				SearchRun(true);
+			} else {
+				const bool forward = (type == '/');
+				if (buf[0]) {
+					memcpy(s_szLastSearch, buf, sizeof(s_szLastSearch) - 1);
+					s_szLastSearch[sizeof(s_szLastSearch) - 1] = '\0';
+					s_iLastSearchDir = forward ? 1 : -1;
+					SearchRun(true);
+					SearchHighlightAll(s_szLastSearch);
+				} else if (s_szLastSearch[0]) {
+					// bare /<Enter> or ?<Enter> repeats the previous search
+					s_iLastSearchDir = forward ? 1 : -1;
+					SearchRun(false);
+				}
 			}
 			return true;
 		}
@@ -1230,6 +1341,7 @@ void VimSetEnabled(bool bEnable) noexcept {
 		s_iMode = vmInsert;
 		ImeToggle(true);
 		if (s_hEdit) {
+			SearchClearHighlight();
 			Sci(SCI_SETOVERTYPE, 0);
 			Sci(SCI_SETCARETSTYLE, CARETSTYLE_LINE);
 		}
