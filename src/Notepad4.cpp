@@ -3040,6 +3040,150 @@ static void SidebarCreateSplitter() noexcept {
 	PaneCreateSplitter(&hwndSidebarSplitter, IDC_SIDEBAR);
 }
 
+//-------------------------------------------------------------------------
+// A caption strip above each docked pane: the pane name on the left and a
+// close glyph on the right.  It is painted by hand so it follows the theme
+// without pulling in a themed control, and clicking the glyph is the same
+// thing as unchecking the pane in the View menu.
+static HWND hwndSidebarHeader = nullptr;
+static HWND hwndPreviewHeader = nullptr;
+// which header the cursor is over, so the close glyph can light up
+static HWND hwndPaneHeaderHot = nullptr;
+
+static int PaneHeaderHeight() noexcept {
+	return MulDiv(24, static_cast<int>(GetWindowDPI(hwndMain)), 96);
+}
+
+static void PaneHeaderCloseRect(HWND hwnd, RECT *prcClose) noexcept {
+	RECT rc{};
+	GetClientRect(hwnd, &rc);
+	const int dpi = static_cast<int>(GetWindowDPI(hwnd));
+	const int size = MulDiv(18, dpi, 96);
+	prcClose->right = rc.right - MulDiv(4, dpi, 96);
+	prcClose->left = prcClose->right - size;
+	const int mid = (rc.top + rc.bottom) / 2;
+	prcClose->top = mid - size / 2;
+	prcClose->bottom = prcClose->top + size;
+}
+
+static void PaneHeaderPaint(HWND hwnd, HDC hdc) noexcept {
+	RECT rc{};
+	GetClientRect(hwnd, &rc);
+	const int dpi = static_cast<int>(GetWindowDPI(hwnd));
+	const bool bDark = DarkMode_IsActive() != FALSE;
+	const COLORREF crBack = bDark ? RGB(0x2D, 0x2D, 0x2D) : GetSysColor(COLOR_BTNFACE);
+	const COLORREF crText = bDark ? RGB(0xD6, 0xD6, 0xD6) : GetSysColor(COLOR_BTNTEXT);
+	const COLORREF crLine = bDark ? RGB(0x3F, 0x3F, 0x3F) : GetSysColor(COLOR_BTNSHADOW);
+
+	{
+		HBRUSH hbr = CreateSolidBrush(crBack);
+		FillRect(hdc, &rc, hbr);
+		DeleteObject(hbr);
+	}
+	{
+		// hairline under the caption, matching the splitter colour family
+		RECT rcLine{ rc.left, rc.bottom - 1, rc.right, rc.bottom };
+		HBRUSH hbr = CreateSolidBrush(crLine);
+		FillRect(hdc, &rcLine, hbr);
+		DeleteObject(hbr);
+	}
+
+	const int idPane = static_cast<int>(GetWindowLongPtr(hwnd, GWLP_ID));
+	WCHAR szTitle[64] = L"";
+	lstrcpy(szTitle, (idPane == IDC_SIDEBAR) ? L"Explorer" : L"Preview");
+	GetString((idPane == IDC_SIDEBAR) ? IDS_PANE_SIDEBAR_TITLE : IDS_PANE_PREVIEW_TITLE, szTitle, COUNTOF(szTitle));
+
+	SetBkMode(hdc, TRANSPARENT);
+	SetTextColor(hdc, crText);
+	HFONT hfont = (s_hTabFont != nullptr) ? s_hTabFont : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+	HGDIOBJ hOldFont = SelectObject(hdc, hfont);
+	RECT rcText{ rc.left + MulDiv(10, dpi, 96), rc.top, rc.right - MulDiv(28, dpi, 96), rc.bottom - 1 };
+	DrawTextW(hdc, szTitle, -1, &rcText, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+	RECT rcClose{};
+	PaneHeaderCloseRect(hwnd, &rcClose);
+	if (hwndPaneHeaderHot == hwnd) {
+		HBRUSH hbr = CreateSolidBrush(bDark ? RGB(0x3E, 0x3E, 0x3E) : GetSysColor(COLOR_HIGHLIGHT));
+		FillRect(hdc, &rcClose, hbr);
+		DeleteObject(hbr);
+		SetTextColor(hdc, bDark ? RGB(0xEE, 0xEE, 0xEE) : GetSysColor(COLOR_HIGHLIGHTTEXT));
+	}
+	SetTextColor(hdc, (bDark && hwndPaneHeaderHot == hwnd) ? RGB(0xEE, 0xEE, 0xEE) : crText);
+	DrawTextW(hdc, L"\u00D7", -1, &rcClose, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+	SelectObject(hdc, hOldFont);
+}
+
+static LRESULT CALLBACK PaneHeaderProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept {
+	switch (umsg) {
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT: {
+		PAINTSTRUCT ps{};
+		HDC hdc = BeginPaint(hwnd, &ps);
+		if (hdc != nullptr) {
+			PaneHeaderPaint(hwnd, hdc);
+		}
+		EndPaint(hwnd, &ps);
+		return 0;
+	}
+	case WM_SETTINGCHANGE:
+	case WM_SYSCOLORCHANGE:
+		InvalidateRect(hwnd, nullptr, TRUE);
+		break;
+	case WM_MOUSEMOVE: {
+		// ask for a leave notification so the glyph highlight can be dropped again
+		TRACKMOUSEEVENT tme{};
+		tme.dwFlags = TME_LEAVE;
+		tme.hwndTrack = hwnd;
+		TrackMouseEvent(&tme);
+		if (hwndPaneHeaderHot != hwnd) {
+			hwndPaneHeaderHot = hwnd;
+			InvalidateRect(hwnd, nullptr, TRUE);
+		}
+		break;
+	}
+	case WM_MOUSELEAVE: {
+		if (hwndPaneHeaderHot == hwnd) {
+			hwndPaneHeaderHot = nullptr;
+			InvalidateRect(hwnd, nullptr, TRUE);
+		}
+		break;
+	}
+	case WM_LBUTTONDOWN: {
+		RECT rcClose{};
+		PaneHeaderCloseRect(hwnd, &rcClose);
+		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+		if (PtInRect(&rcClose, pt)) {
+			const int idPane = static_cast<int>(GetWindowLongPtr(hwnd, GWLP_ID));
+			SendMessage(hwndMain, WM_COMMAND,
+						MAKEWPARAM((idPane == IDC_SIDEBAR) ? IDM_VIEW_SIDEBAR : IDM_VIEW_MARKDOWN_PREVIEW, 0), 0);
+		}
+		return 0;
+	}
+	case WM_SETCURSOR:
+		SetCursor(LoadCursor(nullptr, IDC_ARROW));
+		return TRUE;
+	}
+	return DefWindowProcW(hwnd, umsg, wParam, lParam);
+}
+
+static HWND PaneCreateHeader(HWND *phwndHeader, int idPane) noexcept {
+	if (*phwndHeader != nullptr) {
+		return *phwndHeader;
+	}
+	const HINSTANCE hInstance = GetWindowInstance(hwndMain);
+	WNDCLASSEX wc{};
+	wc.cbSize = sizeof(WNDCLASSEX);
+	wc.lpfnWndProc = PaneHeaderProc;
+	wc.hInstance = hInstance;
+	wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+	wc.lpszClassName = L"Notepad5PaneHeader";
+	RegisterClassExW(&wc);	// already registered is fine
+	*phwndHeader = CreateWindowExW(0, L"Notepad5PaneHeader", L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwndMain,
+		reinterpret_cast<HMENU>(static_cast<INT_PTR>(idPane)), hInstance, nullptr);
+	return *phwndHeader;
+}
+
 static void SidebarClearItems() noexcept {
 	for (int i = 0; i < SidebarMaxItems; i++) {
 		if (s_pSidebarPath[i] != nullptr) {
@@ -3093,6 +3237,7 @@ static bool SidebarEnsureWindow() noexcept {
 	column.pszText = const_cast<LPWSTR>(L"");
 	SendMessage(hwndSidebar, LVM_INSERTCOLUMN, 0, AsInteger<LPARAM>(&column));
 	SidebarCreateSplitter();
+	PaneCreateHeader(&hwndSidebarHeader, IDC_SIDEBAR);
 	return true;
 }
 
@@ -3187,11 +3332,17 @@ static void SidebarShow(bool bShow) noexcept {
 		IniSetInt(INI_SECTION_NAME_SETTINGS, L"SidebarVisible", 1);
 		SidebarRefresh();
 		ShowWindow(hwndSidebar, SW_SHOWNA);
+		if (hwndSidebarHeader != nullptr) {
+			ShowWindow(hwndSidebarHeader, SW_SHOWNA);
+		}
 	} else {
 		bSidebarVisible = false;
 		IniSetInt(INI_SECTION_NAME_SETTINGS, L"SidebarVisible", 0);
 		if (hwndSidebar != nullptr) {
 			ShowWindow(hwndSidebar, SW_HIDE);
+		}
+		if (hwndSidebarHeader != nullptr) {
+			ShowWindow(hwndSidebarHeader, SW_HIDE);
 		}
 	}
 	RECT rc{};
@@ -3520,6 +3671,7 @@ static bool PreviewEnsureWindow() noexcept {
 	SetWindowSubclass(hwndPreview, PreviewSubclassProc, 2, 0);
 	PreviewSetupStyles();
 	PaneCreateSplitter(&hwndPreviewSplitter, IDC_MDPREVIEW);
+	PaneCreateHeader(&hwndPreviewHeader, IDC_MDPREVIEW);
 	return true;
 }
 
@@ -3725,11 +3877,17 @@ static void PreviewShow(bool bShow) noexcept {
 		PreviewSetupStyles();
 		PreviewRender();
 		ShowWindow(hwndPreview, SW_SHOWNA);
+		if (hwndPreviewHeader != nullptr) {
+			ShowWindow(hwndPreviewHeader, SW_SHOWNA);
+		}
 	} else {
 		bPreviewVisible = false;
 		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 0);
 		if (hwndPreview != nullptr) {
 			ShowWindow(hwndPreview, SW_HIDE);
+		}
+		if (hwndPreviewHeader != nullptr) {
+			ShowWindow(hwndPreviewHeader, SW_HIDE);
 		}
 	}
 	RECT rc{};
@@ -4944,17 +5102,9 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		cy -= (rc.bottom - rc.top);
 	}
 
-	if (hwndTab != nullptr && IsWindowVisible(hwndTab)) {
-		const int cyTab = cyTabStrip;
-		SetWindowPos(hwndTab, nullptr, x, y, cx, cyTab, SWP_NOZORDER | SWP_NOACTIVATE);
-		// fixed owner draw items take their size from here; the control ignores it
-		// while its own window is still 0x0, so re-apply it after every resize
-		TabApplyItemWidth();
-		y += cyTab;
-		cy -= cyTab;
-	}
-
-	// the sidebar takes its slice off the editor, on the left
+	// the docked panes take their slices off the editor, on the left and on the
+	// right; their widths are worked out first so the tab strip can be kept
+	// between them instead of running across the pane captions
 	const int cxSplit = MulDiv(6, static_cast<int>(g_uCurrentDPI), 96);
 	const int cxMinEditor = max(MulDiv(160, static_cast<int>(g_uCurrentDPI), 96), cx / 4);
 	int cxSidebar = 0;
@@ -4967,25 +5117,8 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 			cxSidebar = 0;
 		}
 	}
-	int cxSidebarTotal = 0;
-	if (cxSidebar > 0) {
-		SetWindowPos(hwndSidebar, nullptr, x, y, cxSidebar, cy, SWP_NOZORDER | SWP_NOACTIVATE);
-		cxSidebarTotal = cxSidebar + cxSplit / 2;
-	} else {
-		cxSidebar = 0;
-		cxSidebarTotal = 0;
-	}
-	if (hwndSidebarSplitter != nullptr) {
-		if (cxSidebarTotal > 0) {
-			SetWindowPos(hwndSidebarSplitter, HWND_TOP, x + cxSidebar - cxSplit / 2, y, cxSplit, cy,
-				SWP_NOACTIVATE);
-			ShowWindow(hwndSidebarSplitter, SW_SHOWNA);
-		} else {
-			ShowWindow(hwndSidebarSplitter, SW_HIDE);
-		}
-	}
+	const int cxSidebarTotal = (cxSidebar > 0) ? cxSidebar + cxSplit / 2 : 0;
 
-	// the preview docks on the right, the editor gets what is left
 	int cxPreview = 0;
 	if (hwndPreview != nullptr && bPreviewVisible) {
 		cxPreview = iPreviewWidth;
@@ -4996,15 +5129,58 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 			cxPreview = 0;
 		}
 	}
-	int cxPreviewTotal = 0;
-	if (cxPreview > 0) {
-		SetWindowPos(hwndPreview, nullptr, x + cx - cxPreview, y, cxPreview, cy,
+	const int cxPreviewTotal = (cxPreview > 0) ? cxPreview + cxSplit / 2 : 0;
+
+	// the panes start right under the toolbar and use the full height, the tab
+	// strip is only laid out over the editor in between
+	const int yPanes = y;
+	const int cyPanes = cy;
+
+	if (hwndTab != nullptr && IsWindowVisible(hwndTab)) {
+		const int cyTab = cyTabStrip;
+		const int cxTab = max(cx - cxSidebarTotal - cxPreviewTotal, 0);
+		SetWindowPos(hwndTab, nullptr, x + cxSidebarTotal, y, cxTab, cyTab, SWP_NOZORDER | SWP_NOACTIVATE);
+		// fixed owner draw items take their size from here; the control ignores it
+		// while its own window is still 0x0, so re-apply it after every resize
+		TabApplyItemWidth();
+		y += cyTab;
+		cy -= cyTab;
+	}
+
+	const int cyHeader = PaneHeaderHeight();
+	if (cxSidebar > 0) {
+		if (hwndSidebarHeader != nullptr) {
+			SetWindowPos(hwndSidebarHeader, HWND_TOP, x, yPanes, cxSidebar, cyHeader, SWP_NOACTIVATE);
+			ShowWindow(hwndSidebarHeader, SW_SHOWNA);
+		}
+		SetWindowPos(hwndSidebar, nullptr, x, yPanes + cyHeader, cxSidebar, max(cyPanes - cyHeader, 0),
 			SWP_NOZORDER | SWP_NOACTIVATE);
-		cxPreviewTotal = cxPreview + cxSplit / 2;
+	} else {
+		cxSidebar = 0;
+	}
+	if (hwndSidebarSplitter != nullptr) {
+		if (cxSidebarTotal > 0) {
+			SetWindowPos(hwndSidebarSplitter, HWND_TOP, x + cxSidebar - cxSplit / 2, yPanes, cxSplit, cyPanes,
+				SWP_NOACTIVATE);
+			ShowWindow(hwndSidebarSplitter, SW_SHOWNA);
+		} else {
+			ShowWindow(hwndSidebarSplitter, SW_HIDE);
+		}
+	}
+
+	if (cxPreview > 0) {
+		if (hwndPreviewHeader != nullptr) {
+			SetWindowPos(hwndPreviewHeader, HWND_TOP, x + cx - cxPreview, yPanes, cxPreview, cyHeader, SWP_NOACTIVATE);
+			ShowWindow(hwndPreviewHeader, SW_SHOWNA);
+		}
+		SetWindowPos(hwndPreview, nullptr, x + cx - cxPreview, yPanes + cyHeader, cxPreview,
+			max(cyPanes - cyHeader, 0), SWP_NOZORDER | SWP_NOACTIVATE);
+	} else {
+		cxPreview = 0;
 	}
 	if (hwndPreviewSplitter != nullptr) {
 		if (cxPreviewTotal > 0) {
-			SetWindowPos(hwndPreviewSplitter, HWND_TOP, x + cx - cxPreview - cxSplit / 2, y, cxSplit, cy,
+			SetWindowPos(hwndPreviewSplitter, HWND_TOP, x + cx - cxPreview - cxSplit / 2, yPanes, cxSplit, cyPanes,
 				SWP_NOACTIVATE);
 			ShowWindow(hwndPreviewSplitter, SW_SHOWNA);
 		} else {

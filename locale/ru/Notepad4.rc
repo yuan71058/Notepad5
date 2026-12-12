@@ -1883,6 +1883,8 @@ BEGIN
     IDS_PREVIEW_ZOOM_IN  "Larger Text"
     IDS_PREVIEW_ZOOM_OUT  "Smaller Text"
     IDS_PREVIEW_CLOSE  "Close Preview"
+    IDS_PANE_SIDEBAR_TITLE  "Explorer"
+    IDS_PANE_PREVIEW_TITLE  "Markdown Preview"
     IDS_TAB_REPLACE_ALL     "Заменено %s совпадений в %s вкладках."
     IDS_ASK_ENCODING        "Переключение кодировки файла с ANSI на не-ANSI (и наоборот) может привести к замене неподдерживаемого текста символами по умолчанию, и журнал отмен будет удалён. Продолжить?"
     IDS_ASK_ENCODING2       "Вы собираетесь изменить кодировку пустого файла с ANSI на не-ANSI. Обратите внимание, что при этом будет удалена история отмен, поскольку её невозможно синхронизировать с новой кодировкой. Продолжить?"

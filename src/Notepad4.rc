@@ -1822,6 +1822,8 @@ BEGIN
     IDS_PREVIEW_ZOOM_IN  "Larger Text"
     IDS_PREVIEW_ZOOM_OUT  "Smaller Text"
     IDS_PREVIEW_CLOSE  "Close Preview"
+    IDS_PANE_SIDEBAR_TITLE  "Explorer"
+    IDS_PANE_PREVIEW_TITLE  "Markdown Preview"
     IDS_TAB_REPLACE_ALL     "Replaced %s occurrences in %s tab(s)."
     IDS_FILTER_ALL          "All Files (*.*)|*.*|"
     IDS_FILTER_EXE          "Executable Files (*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|All Files (*.*)|*.*|"

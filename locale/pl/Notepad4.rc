@@ -1882,6 +1882,8 @@ BEGIN
     IDS_PREVIEW_ZOOM_IN  "Larger Text"
     IDS_PREVIEW_ZOOM_OUT  "Smaller Text"
     IDS_PREVIEW_CLOSE  "Close Preview"
+    IDS_PANE_SIDEBAR_TITLE  "Explorer"
+    IDS_PANE_PREVIEW_TITLE  "Markdown Preview"
     IDS_TAB_REPLACE_ALL     "Zastąpiono %s wystąpień w %s kartach."
     IDS_ASK_ENCODING        "Przełączanie kodowania pliku z ANSI do innego (i odwrotnie) może spowodować utratę niektórych znaków, a historia zmian zostanie wyczyszczona. Kontynuować?"
     IDS_ASK_ENCODING2       "Zamierzasz zmienić kodowanie pustego pliku z ANSI na inne. Historia zmian zostanie wyczyszczona, gdyż nie można jej zsynchronizować z nowym kodowaniem. Kontynuować?"

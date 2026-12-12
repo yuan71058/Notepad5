@@ -1882,6 +1882,8 @@ BEGIN
     IDS_PREVIEW_ZOOM_IN  "Larger Text"
     IDS_PREVIEW_ZOOM_OUT  "Smaller Text"
     IDS_PREVIEW_CLOSE  "Close Preview"
+    IDS_PANE_SIDEBAR_TITLE  "Explorer"
+    IDS_PANE_PREVIEW_TITLE  "Markdown Preview"
     IDS_TAB_REPLACE_ALL     "Sostituite %s occorrenze in %s schede."
     IDS_ASK_ENCODING        "Il passaggio della codifica del file da ANSI a non ANSI (e viceversa) potrebbe sostituire il testo non supportato con caratteri predefiniti e la cronologia degli annullamenti verrà cancellata. Continuare?"
     IDS_ASK_ENCODING2       "Stai per modificare la codifica di un file vuoto da ANSI a non ANSI. Nota che questo cancellerà la cronologia degli annullamenti, poiché non può essere sincronizzata con la nuova codifica. Continuare?"

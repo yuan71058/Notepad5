@@ -1822,6 +1822,8 @@ BEGIN
     IDS_PREVIEW_ZOOM_IN  "放大字号"
     IDS_PREVIEW_ZOOM_OUT  "缩小字号"
     IDS_PREVIEW_CLOSE  "关闭预览"
+    IDS_PANE_SIDEBAR_TITLE  "目录"
+    IDS_PANE_PREVIEW_TITLE  "Markdown 预览"
     IDS_TAB_REPLACE_ALL     "替换了 %s 处，涉及 %s 个标签。"
     IDS_FILTER_ALL          "所有文件(*.*)|*.*|"
     IDS_FILTER_EXE          "可执行文件(*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|所有文件(*.*)|*.*|"

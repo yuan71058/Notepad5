@@ -1095,6 +1095,8 @@
 #define IDS_PREVIEW_ZOOM_IN			61230
 #define IDS_PREVIEW_ZOOM_OUT		61231
 #define IDS_PREVIEW_CLOSE			61232
+#define IDS_PANE_SIDEBAR_TITLE		61233
+#define IDS_PANE_PREVIEW_TITLE		61234
 // Lexer and Style 63000
 
 // Next default values for new objects

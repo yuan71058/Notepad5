@@ -1882,6 +1882,8 @@ BEGIN
     IDS_PREVIEW_ZOOM_IN  "Larger Text"
     IDS_PREVIEW_ZOOM_OUT  "Smaller Text"
     IDS_PREVIEW_CLOSE  "Close Preview"
+    IDS_PANE_SIDEBAR_TITLE  "Explorer"
+    IDS_PANE_PREVIEW_TITLE  "Markdown Preview"
     IDS_TAB_REPLACE_ALL     "%s 件置換（%s 個のタブ）。"
     IDS_ASK_ENCODING        "文字コードを ANSI から 非ANCI へと変換すると (その逆も)、未対応の文字は所定の文字に置換され、また「元に戻す」の履歴も消去されます。\n続行しますか？"
     IDS_ASK_ENCODING2       "空のファイルの文字コードを ANSI から 非ANCI へと変更しようとしています。引き継げないので「元に戻す」の履歴が消去されます。\n続行しますか？"
