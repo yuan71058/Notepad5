@@ -1808,6 +1808,12 @@ static int iPreviewWidth96 = 460;
 static HWND hwndPreviewSplitter = nullptr;
 static void PreviewRender() noexcept;
 static void PreviewShow(bool bShow) noexcept;
+// a document that just arrived through FileLoad() swaps the Scintilla document
+// without an edit notification, so the panes have to be told to catch up
+static void PanelsFollowDocument() noexcept {
+	SidebarRefresh();
+	PreviewRender();
+}
 // index of the tab under the mouse, or -1; the tab control does not report hot
 // tracking to an owner drawn item, so it is maintained here
 static int s_iTabHot = -1;
@@ -7689,7 +7695,11 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 			UpdateStatusBarCacheLineColumn();
 			AutoSave_Start(false);
 			if (hwndPreview != nullptr && bPreviewVisible) {
-				SetTimer(hwndMain, ID_PREVIEWTIMER, 250, nullptr);
+				// rendering reads the editor document, so it must not run inside this
+				// notification; a short timer keeps small documents (the usual Markdown
+				// note) feeling live while large ones still get a coarser debounce
+				const Sci_Position cchDoc = SciCall_GetLength();
+				SetTimer(hwndMain, ID_PREVIEWTIMER, (cchDoc < 256*1024) ? 30 : 250, nullptr);
 			}
 			break;
 
@@ -9685,6 +9695,7 @@ bool FileLoad(FileLoadFlag loadFlag, LPCWSTR lpszFile) {
 			iFileWatchingMode = FileWatchingMode_None;
 		}
 		InstallFileWatching(true);
+		PanelsFollowDocument();
 		return true;
 	}
 
@@ -9854,6 +9865,7 @@ bool FileLoad(FileLoadFlag loadFlag, LPCWSTR lpszFile) {
 		//DisableDelayedStatusBarRedraw(); // already set in MsgSize()
 		UpdateStatusbar();
 		UpdateWindowTitle();
+		PanelsFollowDocument();
 		if (hDlgWarnLineEnding) {
 			EndDialog(hDlgWarnLineEnding, IDCANCEL);
 			hDlgWarnLineEnding = nullptr;
