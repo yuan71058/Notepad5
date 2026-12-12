@@ -70,7 +70,7 @@ static HICON hTrayIcon = nullptr;
 static UINT uTrayIconDPI = 0;
 
 #define TOOLBAR_COMMAND_BASE	IDT_FILE_NEW
-#define DefaultToolbarButtons	L"22 3 0 1 27 2 0 4 18 19 0 5 6 0 7 8 9 20 0 10 11 0 12 0 24 0 13 14 0 15 16 0 17 28"
+#define DefaultToolbarButtons	L"22 3 0 1 27 2 0 4 18 19 0 5 6 0 7 8 9 20 0 10 11 0 12 0 24 0 13 14 0 15 16 0 17 29 28"
 // NOLINTBEGIN(readability-redundant-zero-initializer)
 #if NP2_ENABLE_CUSTOMIZE_TOOLBAR_LABELS
 static TBBUTTON tbbMainWnd[] =
@@ -107,6 +107,7 @@ static const TBBUTTON tbbMainWnd[] =
 	{25, 	IDT_VIEW_ALWAYSONTOP, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 	{26, 	IDT_FILE_NEWWINDOW, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 	{27, 	IDT_VIEW_PREVIEW, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
+	{28, 	IDT_VIEW_SIDEBAR, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 };
 // NOLINTEND(readability-redundant-zero-initializer)
 
@@ -3538,6 +3539,41 @@ static void PreviewSyncLineHeight() noexcept {
 	}
 }
 
+// The pane must also follow the editor's zoom level. It used to keep its own
+// 100%, so a document viewed at 130% had a preview that looked one size smaller
+// no matter what font the settings said.
+static void PreviewSyncZoom() noexcept {
+	static int s_iZoomApplied = -1;
+	const int iZoom = SciCall_GetZoom();
+	if (iZoom <= 0 || iZoom == s_iZoomApplied) {
+		return;
+	}
+	s_iZoomApplied = iZoom;
+	SendMessage(hwndPreview, SCI_SETZOOM, iZoom, 0);
+}
+
+// Keep the pane in step with the editor while scrolling. The mapping has to be
+// proportional: the preview is a re-rendered, re-flowed document, so line 100 on
+// the left and line 100 on the right are not the same content.
+static bool s_bPreviewSyncScroll = true;
+
+static void PreviewSyncScroll() noexcept {
+	if (hwndPreview == nullptr || !bPreviewVisible || !s_bPreviewSyncScroll) {
+		return;
+	}
+	const int iLines = static_cast<int>(SendMessage(hwndEdit, SCI_GETLINECOUNT, 0, 0));
+	const int iPrevLines = static_cast<int>(SendMessage(hwndPreview, SCI_GETLINECOUNT, 0, 0));
+	if (iLines <= 1 || iPrevLines <= 1) {
+		return;
+	}
+	const int iFirst = static_cast<int>(SendMessage(hwndEdit, SCI_GETFIRSTVISIBLELINE, 0, 0));
+	const long long iTarget = static_cast<long long>(iFirst) * iPrevLines / iLines;
+	const int iPrevFirst = iTarget >= iPrevLines - 1 ? iPrevLines - 1 : static_cast<int>(iTarget);
+	if (iPrevFirst != static_cast<int>(SendMessage(hwndPreview, SCI_GETFIRSTVISIBLELINE, 0, 0))) {
+		SendMessage(hwndPreview, SCI_SETFIRSTVISIBLELINE, iPrevFirst, 0);
+	}
+}
+
 static void PreviewSetStyle(int iStyle, int iPt, bool bBold, bool bItalic,
 	COLORREF crFore, COLORREF crBack, const char *pszFont, bool bUnderline = false) noexcept {
 	SendMessage(hwndPreview, SCI_STYLESETFONT, iStyle, AsInteger<LPARAM>(pszFont));
@@ -3586,8 +3622,7 @@ static bool PreviewFaceHasCjk(const WCHAR *pszFace) noexcept {
 static void PreviewSetupStyles() noexcept {
 	if (hwndPreview == nullptr || hwndEdit == nullptr) {
 		return;
-	}
-	// Take the font from the style the editor actually paints the text with, not
+	}	// Take the font from the style the editor actually paints the text with, not
 	// just from STYLE_DEFAULT: the current lexer may override it, and the "Default
 	// Code Font" dialog rewrites the lexer styles rather than the default one.
 	WCHAR szFace[LF_FACESIZE] = L"";
@@ -3643,7 +3678,8 @@ static void PreviewSetupStyles() noexcept {
 	static bool s_bApplied = false;
 	if (s_bApplied && s_iPtApplied == iPt && s_iCharsetApplied == s_iPreviewCharset
 			&& s_bDarkApplied == bDark && StrCmpW(s_szFaceApplied, szFace) == 0) {
-		// the style table is already in place, only the pitch may have moved on
+		// the style table is already in place, only zoom and pitch may have moved on
+		PreviewSyncZoom();
 		PreviewSyncLineHeight();
 		return;
 	}
@@ -3682,7 +3718,8 @@ static void PreviewSetupStyles() noexcept {
 	PreviewSetStyle(PreviewStyle_Link, iPt, false, false, crLink, crBack, szFaceUtf8, true);
 	PreviewSetStyle(PreviewStyle_Dim, iPtDim, false, false, crQuote, crBack, szFaceUtf8);
 
-	// Match the editor's line pitch now that every style is in place.
+	// Match the editor's zoom and line pitch now that every style is in place.
+	PreviewSyncZoom();
 	PreviewSyncLineHeight();
 }
 
@@ -3993,6 +4030,8 @@ static void PreviewRender() noexcept {
 	}
 	SendMessage(hwndPreview, SCI_SETSEL, 0, 0);
 	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+	// the text was rebuilt from scratch, so restore the editor-relative position
+	PreviewSyncScroll();
 }
 
 static void PreviewShow(bool bShow) noexcept {
@@ -4248,12 +4287,15 @@ static TabBarColors GetTabBarColors() noexcept {
 			RGB(0x46, 0x46, 0x46)
 		};
 	}
-	// light theme: the active tab takes the editor colours so both surfaces join
+	// light theme: the active tab takes the window colours so both surfaces join.
+	// Reading them from SciCall_StyleGetBack(STYLE_DEFAULT) looked right in theory,
+	// but that style can still hold the colours of a dark scheme while the lexer
+	// paints the text on white, which left a black active tab in a light window.
 	return {
 		DarkMode_GetRebarBackColor(),
 		RGB(0xE2, 0xE2, 0xE2), RGB(0xEE, 0xEE, 0xEE), RGB(0xCF, 0xCF, 0xCF),
-		SciCall_StyleGetBack(STYLE_DEFAULT), RGB(0xC8, 0xC8, 0xC8),
-		GetSysColor(COLOR_BTNTEXT), SciCall_StyleGetFore(STYLE_DEFAULT),
+		GetSysColor(COLOR_WINDOW), RGB(0xC8, 0xC8, 0xC8),
+		GetSysColor(COLOR_BTNTEXT), GetSysColor(COLOR_WINDOWTEXT),
 		GetSysColor(COLOR_GRAYTEXT), GetSysColor(COLOR_BTNTEXT),
 		RGB(32, 32, 32), RGB(0xD6, 0xD6, 0xD6),
 		RGB(0, 120, 215),
@@ -7088,6 +7130,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		break;
 
 	case IDM_VIEW_SIDEBAR:
+	case IDT_VIEW_SIDEBAR:
 		SidebarShow(!bSidebarVisible);
 		break;
 
@@ -8080,6 +8123,10 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		switch (pnmh->code) {
 		case SCN_UPDATEUI: {
 			const unsigned updated = scn->updated;
+			if (updated & SC_UPDATE_V_SCROLL) {
+				// scroll the pane along with the editor
+				PreviewSyncScroll();
+			}
 			if (updated & ~(SC_UPDATE_V_SCROLL | SC_UPDATE_H_SCROLL)) {
 				UpdateToolbar();
 				if (updated & SC_UPDATE_LINE_COUNT) {
@@ -9911,6 +9958,7 @@ void UpdateToolbar() noexcept {
 	CheckTool(IDT_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	CheckTool(IDT_VIEW_ALWAYSONTOP, IsTopMost());
 	CheckTool(IDT_VIEW_PREVIEW, bPreviewVisible);
+	CheckTool(IDT_VIEW_SIDEBAR, bSidebarVisible);
 }
 
 //=============================================================================
