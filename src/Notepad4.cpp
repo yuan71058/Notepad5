@@ -40,6 +40,7 @@
 #include "Styles.h"
 #include "Dialogs.h"
 #include "resource.h"
+#include "VimMode.h"
 
 //! show code folding level and state on line number margin
 #define NP2_DEBUG_CODE_FOLDING		0
@@ -264,6 +265,7 @@ void Session_Restore() noexcept;
 // docked panes, defined with the tab code further down
 static bool bSidebarVisibleInit;
 static bool bPreviewVisibleInit;
+static bool bVimModeInit;
 static void SidebarShow(bool bShow) noexcept;
 static void PreviewShow(bool bShow) noexcept;
 
@@ -4797,6 +4799,10 @@ void EditCreate(HWND hwndParent) noexcept {
 						  nullptr);
 	hwndEdit = hwnd;
 	InitScintillaHandle(hwnd);
+	VimInstall(hwnd);
+	if (bVimModeInit) {
+		VimSetEnabled(true);
+	}
 	//SciInitThemes(hwnd);
 	if (DarkMode_IsActive()) {
 		DarkMode_UseDarkScrollBar(hwnd);
@@ -5349,6 +5355,7 @@ void MsgThemeChanged(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	SendMessage(hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(rc.right, rc.bottom));
 	UpdateToolbar();
 	UpdateStatusbar();
+	VimRefreshTheme();
 
 	// owner drawn tab items pick their colours from the theme; repaint the strip
 	if (hwndTab != nullptr) {
@@ -5949,6 +5956,7 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 	CheckCmd(hmenu, IDM_VIEW_SIDEBAR, bSidebarVisible);
 	CheckCmd(hmenu, IDM_VIEW_MARKDOWN_PREVIEW, bPreviewVisible);
+	CheckCmd(hmenu, IDM_VIEW_VIM_MODE, VimIsEnabled());
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
 	CheckMenuRadioItem(hmenu, IDM_VIEW_FONTQUALITY_DEFAULT, IDM_VIEW_FONTQUALITY_CLEARTYPE, i, MF_BYCOMMAND);
@@ -7133,6 +7141,13 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDT_VIEW_SIDEBAR:
 		SidebarShow(!bSidebarVisible);
 		break;
+
+	case IDM_VIEW_VIM_MODE: {
+		const bool bEnableVim = !VimIsEnabled();
+		VimSetEnabled(bEnableVim);
+		IniSetInt(INI_SECTION_NAME_SETTINGS, L"VimMode", bEnableVim ? 1 : 0);
+		break;
+	}
 
 	case IDM_EDIT_FINDINFILES:
 		EditFindInFilesDlg(hwnd);
@@ -8642,6 +8657,7 @@ void LoadSettings() noexcept {
 	// the docked panes come back with the window, the handles exist by then
 	bSidebarVisibleInit = section.GetBool(L"SidebarVisible", false);
 	bPreviewVisibleInit = section.GetBool(L"PreviewVisible", false);
+	bVimModeInit = section.GetBool(L"VimMode", false);
 
 	iValue = section.GetInt(L"SaveRecentFiles", MRU_MAXITEMS << 1);
 	bSaveRecentFiles = iValue & true;
@@ -9050,6 +9066,7 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetIntEx(L"PreviewWidth", iPreviewWidth96, 460);
 	section.SetBoolEx(L"SidebarVisible", bSidebarVisible, false);
 	section.SetBoolEx(L"PreviewVisible", bPreviewVisible, false);
+	section.SetBoolEx(L"VimMode", VimIsEnabled(), false);
 
 	section.SetIntEx(L"EscFunction", static_cast<int>(iEscFunction), EscFunction_None);
 	section.SetBoolEx(L"AlwaysOnTop", bAlwaysOnTop, false);

@@ -755,6 +755,7 @@
 #define IDM_EDIT_BASE64_DECODE_AS_HEX			40498
 #define IDM_VIEW_SIDEBAR						40499	// Ctrl+Alt+D
 #define IDM_VIEW_MARKDOWN_PREVIEW				40542	// Ctrl+Alt+M
+#define IDM_VIEW_VIM_MODE						40543	// Ctrl+Alt+V
 
 #define IDM_HELP_ABOUT					40500	// F1
 #define IDM_CMDLINE_HELP				40501

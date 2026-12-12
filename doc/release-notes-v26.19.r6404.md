@@ -1,4 +1,4 @@
-# Notepad5 v26.19.r6403 发布说明
+# Notepad5 v26.19.r6404 发布说明
 
 发布日期：2026-12-12
 
@@ -35,6 +35,21 @@
 - 文档为空时显示一段浅色提示而不是一片空白；不含 Markdown 语法的普通文本按纯文本呈现。
 - 渲染是行级近似排版：表格不按列宽对齐，也不支持脚注、任务列表等 GFM 扩展。
 
+### Vim 模式（基础功能）
+
+视图 → Vim 模式（Ctrl+Alt+V）打开，编辑区右下角出现模式角标，当前模式一眼可见；状态随 ini 的 `VimMode` 记住。
+
+- **模态**：Normal / Insert / Visual / Visual-Line / Replace，Esc 回 Normal（Insert 下 Esc 顺手把光标左移一格）。Normal 下输入法自动解绑，切回 Insert 自动挂回，中文输入法不再吃掉 hjkl。
+- **移动**：hjkl、w W b B e E、0 ^ $、gg G、f F t T ; ,、% （括号配对用 Scintilla 的 `SCI_BRACEMATCH`）、{ }（按空行跳段）。
+- **操作符**：d c y 可与任意移动、计数、文本对象组合；dd cc yy、D C Y、x s S、r、J、~、p P 都在。
+- **文本对象**：iw aw、i( a( 、i[ a[ 、i{ a{ 、i" a" 、i' a'。
+- **寄存器**：`"a`…`"z` 命名寄存器，删除/复制同时写入无名寄存器。
+- **撤销**：u 撤销，Ctrl+R 重做；一次 d/c/x 是一次撤销单元。
+- **重复**：`.` 重复上一次操作符+移动或 x ~ J p。
+- **搜索**：/ 与 ? 输入后回车跳到首个匹配，n N 前后跳。
+- **命令**：`:w` 保存、`:q` 关闭、`:wq` / `:x` 保存并关闭。
+
+刻意不做的：Vimscript、`:map`、autocmd、插件体系，以及 `:!cmd`、`:terminal`、`:make`、netrw 这类要拉起外部进程的东西。
 ## 修复
 
 ### r6403
@@ -96,14 +111,19 @@
 - 工具栏图标是 24 单位网格的线性图标（Lucide，笔画 2），在 150% 缩放（144 DPI）下用 24 px 那一套原样绘制；如果系统缩放不是 100/150/200% 这类整数比，Windows 会挑最接近的一套再缩放，边缘会比原生尺寸略软。
 - 崩溃快照恢复后按 Ctrl+S 会直接覆盖原文件，需要另存为的话请先"另存为"。
 
+- Vim 模式不含 Vimscript、`:map`、autocmd 与插件体系，` :!cmd`、`:terminal`、`:make`、netrw 一律没有；要做这些等于在 5 MB 的 exe 里再塞一个脚本运行时。
+- Vim 模式没有 Visual-Block（Ctrl+V 仍是系统粘贴），v 是字符级、V 是行级。
+- Vim 模式没有撤销树：`u` 走 Scintilla 的线性撤销栈，`:earlier`/`:later`、undofile 这类做不到。
+- Normal 下用 overwrite 模式换来块状光标，状态栏因此会显示 OVR；切回 Insert 即恢复。
+- 文本对象 `it`（标签内）与 `ip`（段落）暂未实现。
 ## 下载
 
 | 压缩包 | 说明 | 解压后主程序 |
 |--|--|--|
-| Notepad5-v26.19.6403-win64-folder.zip | x64，folder 版（locale\ 与 matepath.exe 在 exe 旁边，包内 8 项） | 4,086,784 字节 |
-| Notepad5-v26.19.6403-win64.zip | x64，单文件版（语言资源与 matepath 内嵌，包内 5 项） | 5,263,360 字节 |
-| Notepad5-v26.19.6403-win32-folder.zip | 32 位，folder 版 | 4,183,552 字节 |
-| Notepad5-v26.19.6403-win32.zip | 32 位，单文件版 | 5,463,040 字节 |
+| Notepad5-v26.19.6404-win64-folder.zip | x64，folder 版（locale\ 与 matepath.exe 在 exe 旁边，包内 8 项） | 4,107,776 字节 |
+| Notepad5-v26.19.6404-win64.zip | x64，单文件版（语言资源与 matepath 内嵌，包内 5 项） | 5,284,864 字节 |
+| Notepad5-v26.19.6404-win32-folder.zip | 32 位，folder 版 | 4,207,104 字节 |
+| Notepad5-v26.19.6404-win32.zip | 32 位，单文件版 | 5,486,592 字节 |
 
 四套均为 MinGW 静态链接；x64 与 win32 的 folder 包体积差约 100 KB，来自 32 位指令编码与对齐差异。
 
