@@ -92,6 +92,10 @@
 #define IDC_SAVEPOSITION				128
 #define IDC_RESETPOSITION				129
 #define IDC_FINDALLTABS					138
+#define IDC_FINDINFILES_DIR				158
+#define IDC_FINDINFILES_BROWSE			159
+#define IDC_FINDINFILES_FILTER			160
+#define IDC_FINDINFILES_SUBDIR			161
 // IDR_ACCFINDREPLACE
 #define IDACC_FIND						130
 #define IDACC_REPLACE					131
@@ -374,6 +378,7 @@
 #define IDC_CSV_QUALIFIER_NONE			112
 // File Associations
 #define IDD_FILE_ASSOC					134
+#define IDD_FINDINFILES					135
 #define IDC_ASSOC_BASE					3210
 #define IDC_ASSOC_SELECTALL				3240
 #define IDC_ASSOC_CLEARALL				3241
@@ -610,6 +615,7 @@
 
 #define IDM_EDIT_FINDMATCHINGBRACE		40362	// Ctrl+B
 #define IDM_EDIT_SELTOMATCHINGBRACE		40363	// Ctrl+Shift+B
+#define IDM_EDIT_FINDINFILES			40360	// Find in Files
 #define IDM_EDIT_FIND					40364	// Ctrl+F
 #define IDM_EDIT_SAVEFIND				40365	// Alt+F3
 #define IDM_EDIT_FINDNEXT				40366	// F3
@@ -1076,6 +1082,7 @@
 #define IDS_TAB_FIND_ALL				61222
 #define IDS_TAB_REPLACE_ALL				61223
 #define IDS_FIND_RESULTS				61224
+#define IDS_FIND_FILES_RESULTS		61225
 // Lexer and Style 63000
 
 // Next default values for new objects

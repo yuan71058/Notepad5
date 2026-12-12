@@ -24,6 +24,7 @@
 #include <shellapi.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <shlobj.h>
 #if 0
 #include <uxtheme.h>
 #include <vssym32.h>
@@ -5218,6 +5219,144 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 	}
 
 	return FALSE;
+}
+
+//=============================================================================
+//
+// Find in Files
+//
+// A one-shot dialog: it collects the query, the folder, the file types and the
+// usual match options, closes itself, and the hits land in the result list that
+// "find all over all tabs" already uses.
+//
+static WCHAR s_szFindInFilesFolder[MAX_PATH] = L"";
+static WCHAR s_szFindInFilesFilter[128] = L"*.*";
+static bool s_bFindInFilesSubDir = true;
+
+static void FindInFilesBrowseFolder(HWND hwnd, HWND hwndEdit) noexcept {
+	WCHAR szDir[MAX_PATH];
+	GetWindowText(hwndEdit, szDir, COUNTOF(szDir));
+
+	BROWSEINFOW bi{};
+	bi.hwndOwner = hwnd;
+	bi.lpszTitle = L"";
+	bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+	if (StrNotEmpty(szDir)) {
+		bi.pszDisplayName = szDir;
+	}
+	LPITEMIDLIST pidl = SHBrowseForFolder(&bi);
+	if (pidl) {
+		WCHAR szPath[MAX_PATH];
+		if (SHGetPathFromIDList(reinterpret_cast<PCIDLIST_ABSOLUTE>(pidl), szPath)) {
+			SetWindowText(hwndEdit, szPath);
+		}
+		CoTaskMemFree(pidl);
+	}
+}
+
+static INT_PTR CALLBACK FindInFilesDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept {
+	switch (umsg) {
+	case WM_INITDIALOG: {
+		if (StrIsEmpty(s_szFindInFilesFolder)) {
+			WCHAR szPath[MAX_PATH];
+			if (TabGetActiveFilePath(szPath, COUNTOF(szPath))) {
+				PathRemoveFileSpec(szPath);
+				lstrcpyn(s_szFindInFilesFolder, szPath, COUNTOF(s_szFindInFilesFolder));
+			} else {
+				GetCurrentDirectory(COUNTOF(s_szFindInFilesFolder), s_szFindInFilesFolder);
+			}
+		}
+		if (StrIsEmpty(s_szFindInFilesFilter)) {
+			lstrcpyn(s_szFindInFilesFilter, L"*.*", COUNTOF(s_szFindInFilesFilter));
+		}
+
+		// start from the selection when there is one
+		HWND hwndFind = GetDlgItem(hwnd, IDC_FINDTEXT);
+		const Sci_Position iSelLength = SciCall_GetSelTextLength();
+		if (iSelLength > 0 && iSelLength < 512) {
+			char *pszSel = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(iSelLength) + 1));
+			if (pszSel) {
+				SciCall_GetSelText(pszSel);
+				pszSel[iSelLength] = '\0';
+				WCHAR szWide[512] = L"";
+				const int cchWide = MultiByteToWideChar(SciCall_GetCodePage(), 0, pszSel,
+					static_cast<int>(iSelLength), szWide, COUNTOF(szWide) - 1);
+				if (cchWide > 0) {
+					szWide[cchWide] = L'\0';
+					SetWindowText(hwndFind, szWide);
+				}
+				NP2HeapFree(pszSel);
+			}
+		}
+
+		DarkMode_InitDialog(hwnd, DialogRefData_DefaultPosition);
+		CenterDlgInParent(hwnd);
+
+		// the theme hook runs a child pass over the dialog; fill the fields after it
+		SetDlgItemText(hwnd, IDC_FINDINFILES_DIR, s_szFindInFilesFolder);
+		SetDlgItemText(hwnd, IDC_FINDINFILES_FILTER, s_szFindInFilesFilter);
+		CheckDlgButton(hwnd, IDC_FINDINFILES_SUBDIR, s_bFindInFilesSubDir ? BST_CHECKED : BST_UNCHECKED);
+		PostMessage(hwnd, WM_NEXTDLGCTL, AsInteger<WPARAM>(hwndFind), TRUE);
+	}
+	return TRUE;
+
+	case WM_COMMAND:
+		switch (LOWORD(wParam)) {
+		case IDOK: {
+			WCHAR szFind[512];
+			GetDlgItemText(hwnd, IDC_FINDTEXT, szFind, COUNTOF(szFind));
+			GetDlgItemText(hwnd, IDC_FINDINFILES_DIR, s_szFindInFilesFolder, COUNTOF(s_szFindInFilesFolder));
+			GetDlgItemText(hwnd, IDC_FINDINFILES_FILTER, s_szFindInFilesFilter, COUNTOF(s_szFindInFilesFilter));
+			s_bFindInFilesSubDir = IsButtonChecked(hwnd, IDC_FINDINFILES_SUBDIR);
+
+			UINT mask = 0;
+			if (IsButtonChecked(hwnd, IDC_FINDCASE)) {
+				mask |= SCFIND_MATCHCASE;
+			}
+			if (IsButtonChecked(hwnd, IDC_FINDWORD)) {
+				mask |= SCFIND_WHOLEWORD;
+			}
+			if (IsButtonChecked(hwnd, IDC_FINDREGEXP)) {
+				mask |= SCFIND_REGEXP;
+				mask |= IsButtonChecked(hwnd, IDC_FIND_CXXREGEX) ? SCFIND_CXX11REGEX : SCFIND_POSIX;
+				if (IsButtonChecked(hwnd, IDC_FIND_DOTALL)) {
+					mask |= SCFIND_REGEX_DOT_ALL;
+				}
+			}
+
+			EditFindReplace efr{};
+			efr.wszFind = szFind;
+			efr.fuFlags = mask;
+			efr.option = FindReplaceOption_None;
+			efr.status = FindReplaceStatus_HasFindText | FindReplaceStatus_FindUpdated;
+
+			TabSearchFindInFiles(efr, s_szFindInFilesFolder, s_szFindInFilesFilter, s_bFindInFilesSubDir);
+			// no destructor in the struct, the prepared pattern is ours to free
+			NP2HeapFree(efr.szFind);
+
+			DestroyWindow(hwnd);
+			return TRUE;
+		}
+
+		case IDC_FINDINFILES_BROWSE:
+			FindInFilesBrowseFolder(hwnd, GetDlgItem(hwnd, IDC_FINDINFILES_DIR));
+			return TRUE;
+
+		case IDCANCEL:
+			DestroyWindow(hwnd);
+			return TRUE;
+		}
+		break;
+
+	case WM_CLOSE:
+		DestroyWindow(hwnd);
+		return TRUE;
+	}
+	return FALSE;
+}
+
+void EditFindInFilesDlg(HWND hwndOwner) noexcept {
+	CreateThemedDialogParam(g_hInstance, MAKEINTRESOURCE(IDD_FINDINFILES), hwndOwner, FindInFilesDlgProc, 0);
 }
 
 //=============================================================================

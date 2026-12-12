@@ -263,12 +263,17 @@ Sci_Position EditReplaceAllSilent(EditFindReplace &efr) noexcept;
 void	TabSearchFind(EditFindReplace &efr, bool bForward, bool bExtendSelection) noexcept;
 void	TabSearchFindAll(EditFindReplace &efr) noexcept;
 void	TabSearchReplaceAll(EditFindReplace &efr) noexcept;
+// scan a folder for the pattern, the hits go into the same result list
+void	TabSearchFindInFiles(EditFindReplace &efr, LPCWSTR pszFolder, LPCWSTR pszFilter, bool bRecurse) noexcept;
+// path of the active document, used as the default folder of "find in files"
+bool	TabGetActiveFilePath(LPWSTR pszPath, int cchPath) noexcept;
 // result list of "find all" over all tabs, implemented next to the tab bar
 void	TabSearchHitAdd(int iTab, Sci_Position cpMin, Sci_Position cpMax) noexcept;
 void	TabSearchResultsClear() noexcept;
 void	TabSearchResultsShow(Sci_Position iTotal, int iFiles) noexcept;
 void	TabSearchResultsClose() noexcept;
 bool	EditLineNumDlg(HWND hwndOwner) noexcept;
+void	EditFindInFilesDlg(HWND hwndOwner) noexcept;
 void	EditModifyLinesDlg(HWND hwnd) noexcept;
 void	EditEncloseSelectionDlg(HWND hwnd) noexcept;
 void	EditInsertTagDlg(HWND hwnd) noexcept;

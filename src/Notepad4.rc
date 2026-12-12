@@ -370,6 +370,7 @@ BEGIN
 	POPUP "&Search"
 	BEGIN
 		MENUITEM "&Find...\tCtrl+F",				IDM_EDIT_FIND
+		MENUITEM "Find in Files...",			IDM_EDIT_FINDINFILES
 		MENUITEM "Sa&ve Find Text\tAlt+F3",			IDM_EDIT_SAVEFIND
 		MENUITEM "Find &Next\tF3",					IDM_EDIT_FINDNEXT
 		MENUITEM "Find &Previous\tShift+F3",		IDM_EDIT_FINDPREV
@@ -1093,6 +1094,28 @@ BEGIN
     LTEXT           "Gitee repository:",IDC_STATIC,142,100,180,8
     CONTROL         "",IDC_GITEE_LINK,"SysLink",WS_TABSTOP,142,108,180,10
 END
+IDD_FINDINFILES DIALOGEX 0, 0, 300, 132
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find in Files"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "Search Strin&g:",IDC_STATIC,7,7,67,8
+    COMBOBOX        IDC_FINDTEXT,7,17,286,96,CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Fold&er:",IDC_STATIC,7,41,38,8
+    EDITTEXT        IDC_FINDINFILES_DIR,47,40,225,13,ES_AUTOHSCROLL | WS_TABSTOP
+    PUSHBUTTON      "&...",IDC_FINDINFILES_BROWSE,277,40,16,13
+    LTEXT           "File t&ypes:",IDC_STATIC,7,59,44,8
+    EDITTEXT        IDC_FINDINFILES_FILTER,47,58,246,13,ES_AUTOHSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "Include sub&folders",IDC_FINDINFILES_SUBDIR,47,77,90,10,WS_TABSTOP
+    AUTOCHECKBOX    "Match &case",IDC_FINDCASE,140,77,63,10,WS_TABSTOP
+    AUTOCHECKBOX    "&Whole word",IDC_FINDWORD,206,77,80,10,WS_TABSTOP
+    AUTOCHECKBOX    "Regular &expressions",IDC_FINDREGEXP,47,91,96,10,WS_TABSTOP
+    AUTOCHECKBOX    "Dot (.) matc&hes newline",IDC_FIND_DOTALL,146,91,140,10,WS_TABSTOP
+    AUTOCHECKBOX    "Use &Boost Regex",IDC_FIND_CXXREGEX,47,105,110,10,WS_TABSTOP
+    DEFPUSHBUTTON   "&Find",IDOK,180,114,55,14
+    PUSHBUTTON      "Cancel",IDCANCEL,238,114,55,14
+END
+
 
 IDD_FIND DIALOGEX 0, 0, 290, 138
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
@@ -1786,6 +1809,7 @@ BEGIN
     IDS_TAB_CLOSE_ALL       "Close &All Tabs"
     IDS_TAB_FIND_ALL        "Found %s matches in %s tab(s)."
     IDS_FIND_RESULTS        "Find results: %s match(es) in %s tab(s)"
+    IDS_FIND_FILES_RESULTS  "Find results: %s match(es) in %s file(s)"
     IDS_TAB_REPLACE_ALL     "Replaced %s occurrences in %s tab(s)."
     IDS_FILTER_ALL          "All Files (*.*)|*.*|"
     IDS_FILTER_EXE          "Executable Files (*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|All Files (*.*)|*.*|"

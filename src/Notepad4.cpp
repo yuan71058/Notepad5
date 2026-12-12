@@ -2131,7 +2131,9 @@ void TabSearchReplaceAll(EditFindReplace &efr) noexcept {
 // owner window with a single list view, so no dialog resource is involved.
 //
 struct TabSearchHit {
-	int iTab;
+	int iTab;				// >= 0: a hit in an opened tab; -1: a hit in a file found on disk
+	LPWSTR pszPath;			// owned copy of the file for iTab < 0, nullptr otherwise
+	int iLine;				// 0-based line of a file hit
 	Sci_Position cpMin;
 	Sci_Position cpMax;
 };
@@ -2150,12 +2152,65 @@ static HWND hwndSearchResultsList = nullptr;
 
 static bool SearchResultsEnsureWindow() noexcept;
 
+// pattern of the last "find in files" scan, UTF-8, used to place the caret on
+// the match when the list row only knows its file and line
+static char *s_pFindInFilesPattern = nullptr;
+static int s_iFindInFilesMask = 0;
+
+// jump to a line of the active document, selecting the match when it is still there
+static void SearchResultsGotoLine(int iLine) noexcept {
+	const int iLineCount = static_cast<int>(SciCall_GetLineCount());
+	if (iLineCount <= 0) {
+		return;
+	}
+	if (iLine < 0) {
+		iLine = 0;
+	}
+	if (iLine >= iLineCount) {
+		iLine = iLineCount - 1;
+	}
+	const Sci_Position iStart = SciCall_PositionFromLine(iLine);
+	const Sci_Position iEnd = SciCall_GetLineEndPosition(iLine);
+	if (s_pFindInFilesPattern && iEnd > iStart) {
+		SciCall_SetTargetRange(iStart, iEnd);
+		const Sci_Position iFound = SciCall_SearchInTarget(lstrlenA(s_pFindInFilesPattern), s_pFindInFilesPattern);
+		if (iFound >= 0) {
+			EditSelectEx(SciCall_GetTargetStart(), SciCall_GetTargetEnd());
+			EditEnsureSelectionVisible();
+			return;
+		}
+	}
+	// the document was edited since the scan: fall back to the whole line
+	EditSelectEx(iStart, iEnd);
+	EditEnsureSelectionVisible();
+}
+
 // jump to the hit behind the given row: switch to its tab and select it
 static void SearchResultsJump(int iItem) noexcept {
 	if (s_pSearchHit == nullptr || iItem < 0 || iItem >= s_iSearchHitCount) {
 		return;
 	}
 	const TabSearchHit &hit = s_pSearchHit[iItem];
+	if (hit.pszPath) {
+		// a file found on disk: reuse its tab when it happens to be open already
+		int iTab = -1;
+		for (int i = 0; i < s_iTabCount; i++) {
+			if (StrNotEmpty(s_tab[i].szFile) && StrCmpIW(s_tab[i].szFile, hit.pszPath) == 0) {
+				iTab = i;
+				break;
+			}
+		}
+		if (iTab < 0) {
+			if (!FileLoad(FileLoadFlag_Default, hit.pszPath)) {
+				return;
+			}
+		} else if (iTab != s_iTabActive && !TabSwitchTo(iTab)) {
+			return;
+		}
+		SearchResultsGotoLine(hit.iLine);
+		SetForegroundWindow(hwndMain);
+		return;
+	}
 	if (hit.iTab >= s_iTabCount) {
 		return;
 	}
@@ -2270,6 +2325,11 @@ static bool SearchResultsEnsureWindow() noexcept {
 // start a new list: empty it, and make sure the window exists, because the
 // rows are inserted while the tabs are still being scanned
 void TabSearchResultsClear() noexcept {
+	for (int i = 0; i < s_iSearchHitCount; i++) {
+		if (s_pSearchHit[i].pszPath) {
+			NP2HeapFree(s_pSearchHit[i].pszPath);
+		}
+	}
 	s_iSearchHitCount = 0;
 	s_iSearchHitRows = 0;
 	if (hwndSearchResultsList) {
@@ -2280,8 +2340,17 @@ void TabSearchResultsClear() noexcept {
 
 void TabSearchResultsClose() noexcept {
 	// drop the hits and the window; the indexes all shift when a tab goes away
+	for (int i = 0; i < s_iSearchHitCount; i++) {
+		if (s_pSearchHit[i].pszPath) {
+			NP2HeapFree(s_pSearchHit[i].pszPath);
+		}
+	}
 	s_iSearchHitCount = 0;
 	s_iSearchHitRows = 0;
+	if (s_pFindInFilesPattern) {
+		NP2HeapFree(s_pFindInFilesPattern);
+		s_pFindInFilesPattern = nullptr;
+	}
 	if (hwndSearchResults) {
 		DestroyWindow(hwndSearchResults);
 	}
@@ -2309,6 +2378,8 @@ void TabSearchHitAdd(int iTab, Sci_Position cpMin, Sci_Position cpMax) noexcept 
 	}
 	TabSearchHit &hit = s_pSearchHit[s_iSearchHitCount++];
 	hit.iTab = iTab;
+	hit.pszPath = nullptr;
+	hit.iLine = 0;
 	hit.cpMin = cpMin;
 	hit.cpMax = cpMax;
 
@@ -2386,6 +2457,371 @@ void TabSearchResultsShow(Sci_Position iTotal, int iFiles) noexcept {
 	}
 	SetWindowPos(hwndSearchResults, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 	ShowWindow(hwndSearchResults, SW_SHOWNA);
+}
+
+// the same list, but the count is files instead of tabs
+static void TabSearchResultsShowFiles(Sci_Position iTotal, int iFiles) noexcept {
+	if (SearchResultsEnsureWindow() == false) {
+		return;
+	}
+	WCHAR tchTotal[32];
+	WCHAR tchFiles[32];
+	WCHAR szFormat[MAX_PATH];
+	WCHAR szTitle[MAX_PATH + 40];
+	FormatNumber(tchTotal, iTotal);
+	FormatNumber(tchFiles, iFiles);
+	GetString(IDS_FIND_FILES_RESULTS, szFormat, COUNTOF(szFormat));
+	wsprintf(szTitle, szFormat, tchTotal, tchFiles);
+	SetWindowText(hwndSearchResults, szTitle);
+
+	if (hwndSearchResultsList) {
+		ListView_SetItemState(hwndSearchResultsList, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+		ListView_EnsureVisible(hwndSearchResultsList, 0, FALSE);
+	}
+	SetWindowPos(hwndSearchResults, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+	ShowWindow(hwndSearchResults, SW_SHOWNA);
+}
+
+//
+// "find in files": scan a folder instead of the opened tabs
+//
+// The same list shows the hits. A file hit only stores its path and the line,
+// because the file is usually not open at scan time; the jump opens it as a tab
+// (or reuses the tab that already has it) and looks the pattern up again.
+//
+
+#define FIND_FILES_MAX_SIZE		(64*1024*1024)	// skip anything bigger than this
+#define FIND_FILES_MAX_FILES	20000			// stop walking after this many files
+
+static HWND s_hwndFindFilesScratch = nullptr;
+static Sci_Position s_cpFindFilesHits = 0;
+
+// a hidden Scintilla window, so the files are searched with exactly the same
+// engine and flags as the opened documents
+static HWND FindInFilesScratch() noexcept {
+	if (s_hwndFindFilesScratch == nullptr) {
+		s_hwndFindFilesScratch = CreateWindowEx(0, L"Scintilla", L"", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 1, 1,
+			hwndMain, nullptr, GetModuleHandle(nullptr), nullptr);
+		if (s_hwndFindFilesScratch) {
+			SendMessage(s_hwndFindFilesScratch, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
+		}
+	}
+	return s_hwndFindFilesScratch;
+}
+
+// read a file and hand back UTF-8 text; the caller frees the returned owner
+static char *FindInFilesReadUtf8(LPCWSTR pszFile, char **ppText, DWORD *pcbText) noexcept {
+	*ppText = nullptr;
+	*pcbText = 0;
+
+	HANDLE hFile = CreateFile(pszFile, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return nullptr;
+	}
+
+	LARGE_INTEGER size{};
+	if (GetFileSizeEx(hFile, &size) == FALSE || size.QuadPart <= 0 || size.QuadPart > FIND_FILES_MAX_SIZE) {
+		CloseHandle(hFile);
+		return nullptr;
+	}
+	const DWORD cbSize = static_cast<DWORD>(size.QuadPart);
+
+	char *lpData = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(cbSize) + NP2_ENCODING_DETECTION_PADDING * 2 + 8));
+	if (lpData == nullptr) {
+		CloseHandle(hFile);
+		return nullptr;
+	}
+	char *lpDataUTF8 = reinterpret_cast<char *>(NP2_align_up(reinterpret_cast<uintptr_t>(lpData), NP2_ENCODING_DETECTION_PADDING));
+	DWORD cbRead = 0;
+	const BOOL bRead = ReadFile(hFile, lpDataUTF8, cbSize, &cbRead, nullptr);
+	CloseHandle(hFile);
+	if (!bRead || cbRead == 0) {
+		NP2HeapFree(lpData);
+		return nullptr;
+	}
+	lpDataUTF8[cbRead] = '\0';
+
+	int encodingFlag = EncodingFlag_None;
+	const int iEncoding = EditDetermineEncoding(pszFile, lpDataUTF8, cbRead, &encodingFlag);
+	if (encodingFlag & (EncodingFlag_Binary | EncodingFlag_Invalid)) {
+		NP2HeapFree(lpData);
+		return nullptr;
+	}
+
+	const UINT uFlags = mEncoding[iEncoding].uFlags;
+	DWORD cbData = cbRead;
+	char *lpText = lpDataUTF8;
+
+	if (uFlags & NCP_UTF8) {
+		if (uFlags & NCP_UTF8_SIGN) {
+			lpText += 3;
+			cbData -= 3;
+		}
+	} else if (uFlags & NCP_UNICODE) {
+		LPCWSTR pszTextW = (uFlags & NCP_UNICODE_BOM) ? (reinterpret_cast<LPWSTR>(lpText) + 1) : reinterpret_cast<LPWSTR>(lpText);
+		const DWORD cchTextW = (uFlags & NCP_UNICODE_BOM) ? (cbData / sizeof(WCHAR) - 1) : (cbData / sizeof(WCHAR));
+		if ((uFlags & NCP_UNICODE_REVERSE) != 0 && encodingFlag != EncodingFlag_Reversed) {
+			_swab(lpText, lpText, static_cast<int>(cbData));
+		}
+		const DWORD cbAlloc = (cchTextW + 1) * 4;
+		char *lpNew = static_cast<char *>(NP2HeapAlloc(cbAlloc));
+		if (lpNew == nullptr) {
+			NP2HeapFree(lpData);
+			return nullptr;
+		}
+		cbData = WideCharToMultiByte(CP_UTF8, 0, pszTextW, static_cast<int>(cchTextW), lpNew, static_cast<int>(cbAlloc) - 1, nullptr, nullptr);
+		lpNew[cbData] = '\0';
+		NP2HeapFree(lpData);
+		lpData = lpNew;
+		lpText = lpNew;
+	} else if (uFlags & (NCP_8BIT | NCP_7BIT)) {
+		const UINT uCodePage = mEncoding[iEncoding].uCodePage;
+		char *lpNew = RecodeAsUTF8(lpText, &cbData, uCodePage, 0);
+		NP2HeapFree(lpData);
+		if (lpNew == nullptr) {
+			return nullptr;
+		}
+		lpData = lpNew;
+		lpText = lpNew;
+	}
+
+	*ppText = lpText;
+	*pcbText = cbData;
+	return lpData;
+}
+
+// append a hit of a file found on disk: the path and the line, plus its row
+static void TabSearchHitAddFile(LPCWSTR pszPath, int iLine) noexcept {
+	if (s_iSearchHitCount == s_iSearchHitCapacity) {
+		const int iCapacity = s_iSearchHitCapacity ? s_iSearchHitCapacity * 2 : 256;
+		TabSearchHit *p = static_cast<TabSearchHit *>(NP2HeapAlloc(static_cast<size_t>(iCapacity) * sizeof(TabSearchHit)));
+		if (p == nullptr) {
+			return;
+		}
+		if (s_pSearchHit) {
+			memcpy(p, s_pSearchHit, static_cast<size_t>(s_iSearchHitCount) * sizeof(TabSearchHit));
+			NP2HeapFree(s_pSearchHit);
+		}
+		s_pSearchHit = p;
+		s_iSearchHitCapacity = iCapacity;
+	}
+
+	WCHAR *pszDup = static_cast<WCHAR *>(NP2HeapAlloc((lstrlen(pszPath) + 1) * sizeof(WCHAR)));
+	if (pszDup == nullptr) {
+		return;
+	}
+	lstrcpy(pszDup, pszPath);
+
+	TabSearchHit &hit = s_pSearchHit[s_iSearchHitCount++];
+	hit.iTab = -1;
+	hit.pszPath = pszDup;
+	hit.iLine = iLine;
+	hit.cpMin = 0;
+	hit.cpMax = 0;
+
+	if (hwndSearchResultsList == nullptr || s_iSearchHitRows >= SEARCH_RESULTS_MAX_ROWS) {
+		return;
+	}
+
+	// the text of that line, read back from the scratch buffer
+	WCHAR szText[256] = L"";
+	if (s_hwndFindFilesScratch) {
+		const Sci_Position iLineStart = SendMessage(s_hwndFindFilesScratch, SCI_POSITIONFROMLINE, iLine, 0);
+		const Sci_Position iLineEnd = SendMessage(s_hwndFindFilesScratch, SCI_GETLINEENDPOSITION, iLine, 0);
+		const Sci_Position iLineLength = iLineEnd - iLineStart;
+		if (iLineLength > 0) {
+			char *pLine = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(iLineLength) + 1));
+			if (pLine) {
+				SendMessage(s_hwndFindFilesScratch, SCI_GETLINE, iLine, reinterpret_cast<LPARAM>(pLine));
+				pLine[iLineLength] = '\0';
+				const int cchWide = MultiByteToWideChar(CP_UTF8, 0, pLine,
+					static_cast<int>(min(iLineLength, static_cast<Sci_Position>(COUNTOF(szText) - 1))), szText, COUNTOF(szText) - 1);
+				if (cchWide > 0) {
+					szText[cchWide] = L'\0';
+					LPWSTR pszTrim = szText;
+					while (*pszTrim == L' ' || *pszTrim == L'\t') {
+						pszTrim++;
+					}
+					lstrcpyn(szText, pszTrim, COUNTOF(szText));
+				}
+				NP2HeapFree(pLine);
+			}
+		}
+	}
+	for (LPWSTR p = szText; *p; p++) {
+		if (*p == L'\t') {
+			*p = L' ';
+		}
+	}
+
+	const int cchItem = lstrlen(pszPath) + lstrlen(szText) + 40;
+	LPWSTR pszItem = static_cast<LPWSTR>(NP2HeapAlloc(static_cast<size_t>(cchItem) * sizeof(WCHAR)));
+	if (pszItem == nullptr) {
+		return;
+	}
+	wsprintf(pszItem, L"%s:%d  %s", pszPath, iLine + 1, szText);
+
+	LVITEM lvi{};
+	lvi.mask = LVIF_TEXT;
+	lvi.iItem = s_iSearchHitRows;
+	lvi.pszText = pszItem;
+	if (ListView_InsertItem(hwndSearchResultsList, &lvi) >= 0) {
+		s_iSearchHitRows++;
+	}
+	NP2HeapFree(pszItem);
+}
+
+// search the text currently in the scratch buffer, with the flags of the query
+static void FindInFilesScanText(LPCWSTR pszFile, const char *pszText, DWORD cbText,
+		const char *pszPattern, int iPatternLength, UINT uSearchFlags) noexcept {
+	HWND hwnd = s_hwndFindFilesScratch;
+	SendMessage(hwnd, SCI_CLEARALL, 0, 0);
+	SendMessage(hwnd, SCI_APPENDTEXT, cbText, reinterpret_cast<LPARAM>(pszText));
+	SendMessage(hwnd, SCI_SETSEARCHFLAGS, uSearchFlags, 0);
+
+	const Sci_Position iLength = SendMessage(hwnd, SCI_GETLENGTH, 0, 0);
+	Sci_Position cp = 0;
+	while (cp < iLength) {
+		SendMessage(hwnd, SCI_SETTARGETRANGE, cp, iLength);
+		const Sci_Position iFound = SendMessage(hwnd, SCI_SEARCHINTARGET, iPatternLength, reinterpret_cast<LPARAM>(pszPattern));
+		if (iFound < 0) {
+			break;
+		}
+		const Sci_Position iEnd = SendMessage(hwnd, SCI_GETTARGETEND, 0, 0);
+		const int iLine = static_cast<int>(SendMessage(hwnd, SCI_LINEFROMPOSITION, iFound, 0));
+		s_cpFindFilesHits++;
+		TabSearchHitAddFile(pszFile, iLine);
+		// an empty match (e.g. "^" or "a*") would otherwise spin forever
+		cp = (iEnd > iFound) ? iEnd : iFound + 1;
+	}
+}
+
+static void FindInFilesScanDir(LPCWSTR pszDir, LPCWSTR pszFilter, bool bRecurse,
+		const char *pszPattern, int iPatternLength, UINT uSearchFlags, int *piFiles, int *piScanned) noexcept {
+	WCHAR szPattern[MAX_PATH];
+	lstrcpyn(szPattern, pszDir, COUNTOF(szPattern));
+	PathAppend(szPattern, L"*");
+
+	WIN32_FIND_DATA fd;
+	HANDLE hFind = FindFirstFile(szPattern, &fd);
+	if (hFind == INVALID_HANDLE_VALUE) {
+		return;
+	}
+
+	do {
+		if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+			// do not descend into the stores of a version control system
+			if (bRecurse && fd.cFileName[0] != L'.') {
+				WCHAR szSubDir[MAX_PATH];
+				lstrcpyn(szSubDir, pszDir, COUNTOF(szSubDir));
+				PathAppend(szSubDir, fd.cFileName);
+				FindInFilesScanDir(szSubDir, pszFilter, bRecurse, pszPattern, iPatternLength, uSearchFlags, piFiles, piScanned);
+			}
+			continue;
+		}
+		if (*piScanned >= FIND_FILES_MAX_FILES) {
+			continue;
+		}
+		if (!PathMatchSpec(fd.cFileName, pszFilter)) {
+			continue;
+		}
+
+		WCHAR szFile[MAX_PATH];
+		lstrcpyn(szFile, pszDir, COUNTOF(szFile));
+		PathAppend(szFile, fd.cFileName);
+		(*piScanned)++;
+
+		char *pszText = nullptr;
+		DWORD cbText = 0;
+		char *lpOwner = FindInFilesReadUtf8(szFile, &pszText, &cbText);
+		if (lpOwner) {
+			const Sci_Position iBefore = s_cpFindFilesHits;
+			FindInFilesScanText(szFile, pszText, cbText, pszPattern, iPatternLength, uSearchFlags);
+			if (s_cpFindFilesHits > iBefore) {
+				(*piFiles)++;
+			}
+			NP2HeapFree(lpOwner);
+		}
+	} while (FindNextFile(hFind, &fd));
+	FindClose(hFind);
+}
+
+// path of the active document, used as the default folder of "find in files"
+bool TabGetActiveFilePath(LPWSTR pszPath, int cchPath) noexcept {
+	if (s_iTabActive < 0 || s_iTabActive >= s_iTabCount || StrIsEmpty(s_tab[s_iTabActive].szFile)) {
+		return false;
+	}
+	lstrcpyn(pszPath, s_tab[s_iTabActive].szFile, cchPath);
+	return true;
+}
+
+// the folder counterpart of TabSearchFindAll()
+void TabSearchFindInFiles(EditFindReplace &efr, LPCWSTR pszFolder, LPCWSTR pszFilter, bool bRecurse) noexcept {
+	if (FindInFilesScratch() == nullptr) {
+		return;
+	}
+	if (!efr.Prepare(FindReplaceStatus_FindUpdated)) {
+		return;
+	}
+	if (StrIsEmpty(pszFolder) || PathIsDirectory(pszFolder) == FALSE) {
+		return;
+	}
+
+	// the files are decoded to UTF-8, so the pattern has to be UTF-8 as well;
+	// Prepare() produced it in the codepage of the active document
+	if (s_pFindInFilesPattern) {
+		NP2HeapFree(s_pFindInFilesPattern);
+		s_pFindInFilesPattern = nullptr;
+	}
+	const UINT cpEdit = SciCall_GetCodePage();
+	WCHAR *pszWide = static_cast<WCHAR *>(NP2HeapAlloc((static_cast<size_t>(efr.findTextLength) + 1) * sizeof(WCHAR)));
+	if (pszWide == nullptr) {
+		return;
+	}
+	int cchWide;
+	if (cpEdit == SC_CP_UTF8) {
+		cchWide = MultiByteToWideChar(CP_UTF8, 0, efr.szFind, static_cast<int>(efr.findTextLength), pszWide, static_cast<int>(efr.findTextLength));
+	} else {
+		cchWide = MultiByteToWideChar(cpEdit, 0, efr.szFind, static_cast<int>(efr.findTextLength), pszWide, static_cast<int>(efr.findTextLength));
+	}
+	if (cchWide <= 0) {
+		NP2HeapFree(pszWide);
+		return;
+	}
+	pszWide[cchWide] = L'\0';
+	const int cbPattern = WideCharToMultiByte(CP_UTF8, 0, pszWide, cchWide, nullptr, 0, nullptr, nullptr);
+	s_pFindInFilesPattern = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(cbPattern) + 1));
+	if (s_pFindInFilesPattern == nullptr) {
+		NP2HeapFree(pszWide);
+		return;
+	}
+	WideCharToMultiByte(CP_UTF8, 0, pszWide, cchWide, s_pFindInFilesPattern, cbPattern, nullptr, nullptr);
+	s_pFindInFilesPattern[cbPattern] = '\0';
+	NP2HeapFree(pszWide);
+	s_iFindInFilesMask = static_cast<int>(efr.searchFlags);
+
+	WCHAR szFilter[MAX_PATH];
+	if (StrNotEmpty(pszFilter)) {
+		lstrcpyn(szFilter, pszFilter, COUNTOF(szFilter));
+	} else {
+		lstrcpy(szFilter, L"*.*");
+	}
+
+	TabSearchResultsClear();
+	s_cpFindFilesHits = 0;
+
+	int iFiles = 0;
+	int iScanned = 0;
+	const HCURSOR hcurOld = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+	FindInFilesScanDir(pszFolder, szFilter, bRecurse, s_pFindInFilesPattern, cbPattern, efr.searchFlags, &iFiles, &iScanned);
+	SetCursor(hcurOld);
+
+	if (s_cpFindFilesHits > 0) {
+		TabSearchResultsShowFiles(s_cpFindFilesHits, iFiles);
+	} else {
+		InfoBoxWarn(MB_OK, L"MsgNotFound", IDS_NOTFOUND);
+	}
 }
 
 // Tabs share the strip width: wide when few, narrower as more open
@@ -5219,6 +5655,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 	case IDT_EDIT_FIND:
 	case IDT_EDIT_REPLACE:
+	case IDM_EDIT_FINDINFILES:
+		EditFindInFilesDlg(hwnd);
+		break;
+
 	case IDM_EDIT_FIND:
 	case IDM_EDIT_REPLACE: {
 		const bool bReplace = (LOWORD(wParam) == IDM_EDIT_REPLACE) || (LOWORD(wParam) == IDT_EDIT_REPLACE);
