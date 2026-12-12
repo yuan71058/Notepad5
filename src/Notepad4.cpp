@@ -1751,6 +1751,13 @@ static int s_iTabActive = 0;
 // set when the last tab is reset in place, so "File > New" must not open a tab
 static bool s_bTabReuseForNew = false;
 static HWND hwndTab = nullptr;
+// directory sidebar (P0-2): left docked list of the files next to the active
+// document, created on first use so the editor keeps the whole width by default
+static HWND hwndSidebar = nullptr;
+static bool bSidebarVisible = false;
+static int iSidebarWidth = 0;
+static void SidebarRefresh() noexcept;
+static void SidebarShow(bool bShow) noexcept;
 // index of the tab under the mouse, or -1; the tab control does not report hot
 // tracking to an owner drawn item, so it is maintained here
 static int s_iTabHot = -1;
@@ -1889,6 +1896,7 @@ static bool TabSwitchTo(int index) noexcept {
 	if (hwndTab != nullptr) {
 		SendMessage(hwndTab, TCM_SETCURSEL, index, 0);
 	}
+	SidebarRefresh();
 	return true;
 }
 
@@ -2824,6 +2832,156 @@ void TabSearchFindInFiles(EditFindReplace &efr, LPCWSTR pszFolder, LPCWSTR pszFi
 	}
 }
 
+//=============================================================================
+//
+// Directory sidebar (P0-2)
+//
+// A left docked list of the files sitting next to the active document. It is a
+// plain child ListView owned by the main window, so hiding it gives the editor
+// the full width back and nothing else in the layout has to change.
+//
+static constexpr int SidebarMaxItems = 2048;
+static LPWSTR s_pSidebarPath[SidebarMaxItems];
+
+static void SidebarClearItems() noexcept {
+	for (int i = 0; i < SidebarMaxItems; i++) {
+		if (s_pSidebarPath[i] != nullptr) {
+			NP2HeapFree(s_pSidebarPath[i]);
+			s_pSidebarPath[i] = nullptr;
+		}
+	}
+	if (hwndSidebar != nullptr) {
+		SendMessage(hwndSidebar, LVM_DELETEALLITEMS, 0, 0);
+	}
+}
+
+static bool SidebarEnsureWindow() noexcept {
+	if (hwndSidebar != nullptr) {
+		return true;
+	}
+	const UINT dpi = GetWindowDPI(hwndMain);
+	iSidebarWidth = MulDiv(220, static_cast<int>(dpi), 96);
+	hwndSidebar = CreateWindowEx(0, WC_LISTVIEW, L"",
+		WS_CHILD | WS_CLIPCHILDREN | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL
+			| LVS_SHOWSELALWAYS | LVS_SORTASCENDING,
+		0, 0, 0, 0, hwndMain,
+		reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SIDEBAR)), GetWindowInstance(hwndMain), nullptr);
+	if (hwndSidebar == nullptr) {
+		return false;
+	}
+	ListView_SetExtendedListViewStyle(hwndSidebar, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+	LVCOLUMN column{};
+	column.mask = LVCF_WIDTH;
+	column.cx = MulDiv(200, static_cast<int>(dpi), 96);
+	SendMessage(hwndSidebar, LVM_INSERTCOLUMN, 0, AsInteger<LPARAM>(&column));
+	DarkMode_InitFileListView(hwndSidebar);
+	return true;
+}
+
+static void SidebarRefresh() noexcept {
+	if (hwndSidebar == nullptr || !bSidebarVisible) {
+		return;
+	}
+	SidebarClearItems();
+
+	WCHAR szPath[MAX_PATH];
+	if (!TabGetActiveFilePath(szPath, COUNTOF(szPath))) {
+		if (GetCurrentDirectory(COUNTOF(szPath), szPath) == 0) {
+			return;
+		}
+	} else {
+		PathRemoveFileSpec(szPath);
+	}
+	if (!PathIsDirectory(szPath)) {
+		return;
+	}
+
+	WCHAR szActive[MAX_PATH] = L"";
+	if (!TabGetActiveFilePath(szActive, COUNTOF(szActive))) {
+		szActive[0] = L'\0';
+	}
+
+	WCHAR szPattern[MAX_PATH];
+	lstrcpyn(szPattern, szPath, COUNTOF(szPattern));
+	PathAppend(szPattern, L"*");
+
+	WIN32_FIND_DATA fd{};
+	HANDLE hFind = FindFirstFile(szPattern, &fd);
+	int iItem = 0;
+	int iActiveItem = -1;
+	if (hFind != INVALID_HANDLE_VALUE) {
+		do {
+			if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+				continue;
+			}
+			if (iItem >= SidebarMaxItems) {
+				break;
+			}
+			LVITEM item{};
+			item.mask = LVIF_TEXT;
+			item.iItem = iItem;
+			item.pszText = fd.cFileName;
+			if (SendMessage(hwndSidebar, LVM_INSERTITEM, 0, AsInteger<LPARAM>(&item)) == static_cast<LRESULT>(-1)) {
+				break;
+			}
+			WCHAR szFull[MAX_PATH];
+			lstrcpyn(szFull, szPath, COUNTOF(szFull));
+			PathAppend(szFull, fd.cFileName);
+			const int cch = lstrlen(szFull) + 1;
+			LPWSTR pszCopy = static_cast<LPWSTR>(NP2HeapAlloc(static_cast<size_t>(cch) * sizeof(WCHAR)));
+			if (pszCopy == nullptr) {
+				break;
+			}
+			lstrcpyn(pszCopy, szFull, cch);
+			s_pSidebarPath[iItem] = pszCopy;
+			if (szActive[0] != L'\0' && StrCmpIW(szActive, szFull) == 0) {
+				iActiveItem = iItem;
+			}
+			iItem++;
+		} while (FindNextFile(hFind, &fd));
+		FindClose(hFind);
+	}
+
+	if (iActiveItem >= 0) {
+		ListView_SetItemState(hwndSidebar, iActiveItem, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+		SendMessage(hwndSidebar, LVM_ENSUREVISIBLE, iActiveItem, FALSE);
+	}
+}
+
+static void SidebarOpenSelected() noexcept {
+	if (hwndSidebar == nullptr) {
+		return;
+	}
+	const int iItem = ListView_GetNextItem(hwndSidebar, -1, LVNI_SELECTED);
+	if (iItem < 0 || iItem >= SidebarMaxItems || s_pSidebarPath[iItem] == nullptr) {
+		return;
+	}
+	FileLoad(FileLoadFlag_Default, s_pSidebarPath[iItem]);
+	SidebarRefresh();
+}
+
+static void SidebarShow(bool bShow) noexcept {
+	if (bShow) {
+		if (!SidebarEnsureWindow()) {
+			return;
+		}
+		bSidebarVisible = true;
+		SidebarRefresh();
+		ShowWindow(hwndSidebar, SW_SHOWNA);
+	} else {
+		bSidebarVisible = false;
+		if (hwndSidebar != nullptr) {
+			ShowWindow(hwndSidebar, SW_HIDE);
+		}
+	}
+	RECT rc{};
+	GetClientRect(hwndMain, &rc);
+	MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rc.right), static_cast<int>(rc.bottom)));
+	UpdateToolbar();
+	UpdateStatusbar();
+	InvalidateRect(hwndMain, nullptr, TRUE);
+}
+
 // Tabs share the strip width: wide when few, narrower as more open
 static int TabItemWidth() noexcept {
 	if (hwndTab == nullptr || s_iTabCount <= 0) {
@@ -3005,6 +3163,7 @@ static void TabUpdateVisibility(HWND hwnd) noexcept {
 	RECT rc;
 	GetClientRect(hwnd, &rc);
 	MsgSize(hwnd, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rc.right), static_cast<int>(rc.bottom)));
+	SidebarRefresh();
 }
 
 // Colours for the owner drawn tab strip, resolved from the active UI theme so
@@ -4036,7 +4195,25 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		cy -= cyTab;
 	}
 
-	SetWindowPos(hwndEdit, nullptr, x, y, cx, cy, SWP_NOZORDER | SWP_NOACTIVATE);
+	// the sidebar takes its slice off the editor, on the left
+	int cxSidebar = 0;
+	if (hwndSidebar != nullptr && bSidebarVisible) {
+		const int cxMinEditor = MulDiv(160, static_cast<int>(g_uCurrentDPI), 96);
+		cxSidebar = iSidebarWidth;
+		if (cxSidebar > cx - cxMinEditor) {
+			cxSidebar = cx - cxMinEditor;
+		}
+		if (cxSidebar < 0) {
+			cxSidebar = 0;
+		}
+	}
+	if (cxSidebar > 0) {
+		SetWindowPos(hwndSidebar, nullptr, x, y, cxSidebar, cy, SWP_NOZORDER | SWP_NOACTIVATE);
+	} else {
+		cxSidebar = 0;
+	}
+
+	SetWindowPos(hwndEdit, nullptr, x + cxSidebar, y, cx - cxSidebar, cy, SWP_NOZORDER | SWP_NOACTIVATE);
 
 	// resize Statusbar items
 	UpdateStatusbar();
@@ -4478,6 +4655,7 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	i = IDM_VIEW_STYLE_THEME_SYSTEM + 1 + styleThemeSetting;
 	CheckMenuRadioItem(hmenu, IDM_VIEW_STYLE_THEME_SYSTEM, IDM_VIEW_STYLE_THEME_DARK, i, MF_BYCOMMAND);
 
+	CheckCmd(hmenu, IDM_VIEW_SIDEBAR, bSidebarVisible);
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
 	CheckMenuRadioItem(hmenu, IDM_VIEW_FONTQUALITY_DEFAULT, IDM_VIEW_FONTQUALITY_CLEARTYPE, i, MF_BYCOMMAND);
@@ -5655,6 +5833,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 	case IDT_EDIT_FIND:
 	case IDT_EDIT_REPLACE:
+	case IDM_VIEW_SIDEBAR:
+		SidebarShow(!bSidebarVisible);
+		break;
+
 	case IDM_EDIT_FINDINFILES:
 		EditFindInFilesDlg(hwnd);
 		break;
@@ -6610,6 +6792,14 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	const SCNotification * const scn = AsPointer<SCNotification *>(lParam);
 
 	switch (pnmh->idFrom) {
+	case IDC_SIDEBAR:
+		if (pnmh->code == NM_DBLCLK
+			|| (pnmh->code == LVN_KEYDOWN && AsPointer<const NMLVKEYDOWN *>(lParam)->wVKey == VK_RETURN)) {
+			SidebarOpenSelected();
+			return TRUE;
+		}
+		break;
+
 	case IDC_TABS:
 		switch (pnmh->code) {
 		case TCN_SELCHANGE:

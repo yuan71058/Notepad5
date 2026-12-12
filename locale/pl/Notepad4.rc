@@ -464,6 +464,8 @@ BEGIN
 		MENUITEM "Znacznik &historii zmian",		IDM_VIEW_CHANGE_HISTORY_MARKER
 		MENUITEM SEPARATOR
 		MENUITEM "Pokazu&j składanie kodu\tCtrl+Shift+Alt+F",IDM_VIEW_SHOW_FOLDING
+	MENUITEM SEPARATOR
+	MENUITEM "Directory &Sidebar\tCtrl+Alt+P",				IDM_VIEW_SIDEBAR
 		POPUP "Pr&zełącz składanie kodu"
 		BEGIN
 			MENUITEM "&Domyślne poziomy\tShift+Alt+D",IDM_VIEW_FOLD_DEFAULT
@@ -933,6 +935,7 @@ BEGIN
     "p",            IDM_FILE_PRINT,             VIRTKEY, CONTROL, NOINVERT
     "P",            IDM_EDIT_PADWITHSPACES,     VIRTKEY, ALT, NOINVERT
     "P",            CMD_DEFAULTWINPOS,          VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "P",            IDM_VIEW_SIDEBAR,           VIRTKEY, CONTROL, ALT, NOINVERT
     "Q",            IDM_EDIT_ENCLOSESELECTION,  VIRTKEY, ALT, NOINVERT
     "Q",            IDM_EDIT_STREAMCOMMENT,     VIRTKEY, CONTROL, NOINVERT
     "R",            IDM_FILE_RUN,               VIRTKEY, CONTROL, NOINVERT
