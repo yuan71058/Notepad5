@@ -70,7 +70,7 @@ static HICON hTrayIcon = nullptr;
 static UINT uTrayIconDPI = 0;
 
 #define TOOLBAR_COMMAND_BASE	IDT_FILE_NEW
-#define DefaultToolbarButtons	L"22 3 0 1 27 2 0 4 18 19 0 5 6 0 7 8 9 20 0 10 11 0 12 0 24 0 13 14 0 15 16 0 17"
+#define DefaultToolbarButtons	L"22 3 0 1 27 2 0 4 18 19 0 5 6 0 7 8 9 20 0 10 11 0 12 0 24 0 13 14 0 15 16 0 17 28"
 // NOLINTBEGIN(readability-redundant-zero-initializer)
 #if NP2_ENABLE_CUSTOMIZE_TOOLBAR_LABELS
 static TBBUTTON tbbMainWnd[] =
@@ -106,6 +106,7 @@ static const TBBUTTON tbbMainWnd[] =
 	{24, 	IDT_FILE_LAUNCH, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 	{25, 	IDT_VIEW_ALWAYSONTOP, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 	{26, 	IDT_FILE_NEWWINDOW, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
+	{27, 	IDT_VIEW_PREVIEW, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 };
 // NOLINTEND(readability-redundant-zero-initializer)
 
@@ -3419,6 +3420,77 @@ static void PreviewSetupStyles() noexcept {
 	PreviewSetStyle(PreviewStyle_Dim, iPtDim, false, false, crQuote, crBack, szFace);
 }
 
+// The preview is read only, so its context menu only offers what makes sense
+// there: copy, select, zoom and closing the pane.
+static void PreviewShowContextMenu(HWND hwnd, POINT pt) noexcept {
+	HMENU hMenu = CreatePopupMenu();
+	if (hMenu == nullptr) {
+		return;
+	}
+	WCHAR szText[64];
+	const bool bSel = SendMessage(hwnd, SCI_GETSELECTIONSTART, 0, 0) != SendMessage(hwnd, SCI_GETSELECTIONEND, 0, 0);
+	GetString(IDS_PREVIEW_COPY_SEL, szText, COUNTOF(szText));
+	AppendMenuW(hMenu, MF_STRING | (bSel ? MF_ENABLED : MF_GRAYED), 1, szText);
+	GetString(IDS_PREVIEW_COPY_ALL, szText, COUNTOF(szText));
+	AppendMenuW(hMenu, MF_STRING, 2, szText);
+	GetString(IDS_PREVIEW_SELECT_ALL, szText, COUNTOF(szText));
+	AppendMenuW(hMenu, MF_STRING, 3, szText);
+	AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+	GetString(IDS_PREVIEW_ZOOM_IN, szText, COUNTOF(szText));
+	AppendMenuW(hMenu, MF_STRING, 4, szText);
+	GetString(IDS_PREVIEW_ZOOM_OUT, szText, COUNTOF(szText));
+	AppendMenuW(hMenu, MF_STRING, 5, szText);
+	AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+	GetString(IDS_PREVIEW_CLOSE, szText, COUNTOF(szText));
+	AppendMenuW(hMenu, MF_STRING, 6, szText);
+
+	const int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwndMain, nullptr);
+	DestroyMenu(hMenu);
+	switch (cmd) {
+	case 1:
+		SendMessage(hwnd, SCI_COPY, 0, 0);
+		break;
+	case 2: {
+		const Sci_Position iStart = SendMessage(hwnd, SCI_GETSELECTIONSTART, 0, 0);
+		const Sci_Position iEnd = SendMessage(hwnd, SCI_GETSELECTIONEND, 0, 0);
+		SendMessage(hwnd, SCI_SELECTALL, 0, 0);
+		SendMessage(hwnd, SCI_COPY, 0, 0);
+		SendMessage(hwnd, SCI_SETSEL, iStart, iEnd);
+		break;
+	}
+	case 3:
+		SendMessage(hwnd, SCI_SELECTALL, 0, 0);
+		break;
+	case 4:
+		SendMessage(hwnd, SCI_ZOOMIN, 0, 0);
+		break;
+	case 5:
+		SendMessage(hwnd, SCI_ZOOMOUT, 0, 0);
+		break;
+	case 6:
+		PostWMCommand(hwndMain, IDM_VIEW_MARKDOWN_PREVIEW);
+		break;
+	default:
+		break;
+	}
+}
+
+static LRESULT CALLBACK PreviewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) noexcept {
+	if (msg == WM_CONTEXTMENU) {
+		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+		if (pt.x == -1 && pt.y == -1) {
+			// keyboard invocation (Shift+F10): anchor it at the pane's top left
+			RECT rc{};
+			GetWindowRect(hwnd, &rc);
+			pt.x = rc.left + 8;
+			pt.y = rc.top + 8;
+		}
+		PreviewShowContextMenu(hwnd, pt);
+		return 0;
+	}
+	return DefSubclassProc(hwnd, msg, wParam, lParam);
+}
+
 static bool PreviewEnsureWindow() noexcept {
 	if (hwndPreview != nullptr) {
 		return true;
@@ -3445,6 +3517,7 @@ static bool PreviewEnsureWindow() noexcept {
 	SendMessage(hwndPreview, SCI_SETHSCROLLBAR, 0, 0);
 	SendMessage(hwndPreview, SCI_SETCARETSTYLE, CARETSTYLE_INVISIBLE, 0);
 	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+	SetWindowSubclass(hwndPreview, PreviewSubclassProc, 2, 0);
 	PreviewSetupStyles();
 	PaneCreateSplitter(&hwndPreviewSplitter, IDC_MDPREVIEW);
 	return true;
@@ -6559,8 +6632,7 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		SciCall_MarkerDeleteAll(MarkerNumber_Bookmark);
 		break;
 
-	case IDT_EDIT_FIND:
-	case IDT_EDIT_REPLACE:
+	case IDT_VIEW_PREVIEW:
 	case IDM_VIEW_MARKDOWN_PREVIEW:
 		PreviewShow(!bPreviewVisible);
 		break;
@@ -6573,6 +6645,8 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		EditFindInFilesDlg(hwnd);
 		break;
 
+	case IDT_EDIT_FIND:
+	case IDT_EDIT_REPLACE:
 	case IDM_EDIT_FIND:
 	case IDM_EDIT_REPLACE: {
 		const bool bReplace = (LOWORD(wParam) == IDM_EDIT_REPLACE) || (LOWORD(wParam) == IDT_EDIT_REPLACE);
@@ -9374,6 +9448,7 @@ void UpdateToolbar() noexcept {
 
 	CheckTool(IDT_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	CheckTool(IDT_VIEW_ALWAYSONTOP, IsTopMost());
+	CheckTool(IDT_VIEW_PREVIEW, bPreviewVisible);
 }
 
 //=============================================================================
