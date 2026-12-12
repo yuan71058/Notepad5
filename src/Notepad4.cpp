@@ -2014,6 +2014,9 @@ static bool TabCloseActive() noexcept {
 		TabSaveState();
 		TabUpdateLabels();
 		UpdateWindowTitle();
+		// the reused tab is now an empty document: the panes must not keep the old one
+		SidebarRefresh();
+		PreviewRender();
 		return closed;
 	}
 	if (!FileSave(FileSaveFlag_Ask)) {
@@ -2034,6 +2037,9 @@ static bool TabCloseActive() noexcept {
 	UpdateWindowTitle();
 	TabUpdateLabels();
 	TabUpdateVisibility(hwndMain);
+	// the neighbour that just became active is a different document
+	SidebarRefresh();
+	PreviewRender();
 	return true;
 }
 
