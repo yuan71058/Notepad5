@@ -36,4 +36,5 @@ build/release/
 build/icons/
 release/
 
-# agent workspace scratch.workbuddy/
+# agent workspace scratch
+.workbuddy/
