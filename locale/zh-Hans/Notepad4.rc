@@ -1914,6 +1914,9 @@ BEGIN
     IDT_FILE_LAUNCH         "运行文件"
     IDT_VIEW_ALWAYSONTOP    "始终置顶"
     IDT_FILE_NEWWINDOW      "新建窗口"
+    IDT_VIEW_PREVIEW        "Markdown 预览"
+    IDT_VIEW_SIDEBAR        "目录侧栏"
+    IDT_VIEW_VIM_MODE       "Vim 模式"
 END
 
 STRINGTABLE

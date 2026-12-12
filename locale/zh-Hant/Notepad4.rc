@@ -1858,6 +1858,9 @@ BEGIN
     IDT_FILE_LAUNCH         "執行檔案"
     IDT_VIEW_ALWAYSONTOP    "始終置頂"
     IDT_FILE_NEWWINDOW      "新增視窗"
+    IDT_VIEW_PREVIEW        "Markdown 預覽"
+    IDT_VIEW_SIDEBAR        "目錄側欄"
+    IDT_VIEW_VIM_MODE       "Vim 模式"
 END
 
 STRINGTABLE

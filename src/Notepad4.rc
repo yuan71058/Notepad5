@@ -1912,6 +1912,9 @@ BEGIN
     IDT_FILE_LAUNCH         "Execute Document"
     IDT_VIEW_ALWAYSONTOP    "Always On Top"
     IDT_FILE_NEWWINDOW      "New Window"
+    IDT_VIEW_PREVIEW        "Markdown Preview"
+    IDT_VIEW_SIDEBAR        "Directory Sidebar"
+    IDT_VIEW_VIM_MODE       "Vim Mode"
 END
 
 STRINGTABLE

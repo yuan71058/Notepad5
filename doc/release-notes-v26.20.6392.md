@@ -8,9 +8,9 @@
 
 ## 中文说明
 
-这一版把今天的改动一次性收口，并且从这一版起，发布包按界面语言拆开：**中文单文件、英文单文件、中文目录版、英文目录版**四个包，各自是纯粹的单一语言，不再靠"系统语言碰运气"。四套包出自同一份源码，只在编译期宏（是否内嵌中文 DLL、默认界面语言）上不同。
+这一版把今天的改动一次性收口。**单文件版中英文合在一个 exe 里**（首次跟随 Windows 语言，之后可在设置里切换）；目录版按界面语言分开，**中文目录版 / 英文目录版**各一个；x64 与 win32 各有同样三套，共 6 个包。所有包出自同一份源码。
 
-发布后同日又修掉了 Vim 的 `/`、`?` 搜索，**四套包已用修正后的代码重出**（版本号不变，早先那批包作废）。
+发布后同日又修掉了 Vim 的 `/`、`?` 搜索，**6 个包已用修正后的代码重出**（版本号不变，早先那批包作废）。
 
 ### 今天的改动汇总
 
@@ -24,6 +24,7 @@
 - "使用大工具栏"从三态改成两态，一次点击一个来回。
 - Vim 模式落地（`src\VimMode.h/.cpp`）：模态、移动、操作符、文本对象、寄存器、撤销、`. `重复、`:` 命令、`/` `?` 搜索（绕回 + 全部命中高亮 + `*` `#` + `:noh`），Normal 下自动解绑输入法。
 - 关标签后预览/侧栏跟到接替上来的文档。
+- 新增的三个工具栏按钮（预览 / 侧栏 / Vim）补上鼠标悬停提示：字符串资源里补 `IDT_VIEW_PREVIEW`、`IDT_VIEW_SIDEBAR`、`IDT_VIEW_VIM_MODE` 三条（英文基资源 + 简体 + 繁體），提示走和其余按钮同一条 `TTN_NEEDTEXT` → `GetString()` 路径，中文界面显示“Markdown 预览 / 目录侧栏 / Vim 模式”。
 - 发布后同日修掉 Vim 的 `/`、`?` 搜索失效（根因是目标区间与搜索长度两个参数都传错），四套包按修正后的代码重出。
 
 ### 新增功能
@@ -71,18 +72,20 @@
 
 刻意不做的：Vimscript、`:map`、autocmd、插件体系，以及 `:!cmd`、`:terminal`、`:make`、netrw 这类要拉起外部进程的东西。
 
-### 四套发布包的区别
+### 三套发布包的区别
+
+每种架构（x64 / win32）各出三套：
 
 | 包 | 界面语言 | 资源位置 | 适用 |
 |--|--|--|--|
-| `-zh-single` | 简体中文 | 中文 DLL 与 `matepath.exe` 内嵌在 exe 里，首次运行释放到 `%LOCALAPPDATA%\Notepad5\26.20.6392` | 只想拿一个 exe，且希望在任何 Windows 上都是中文 |
-| `-en-single` | 英文 | 只内嵌 `matepath.exe`，不嵌中文 DLL，也**不读**上面那个释放目录 | 只想拿一个 exe，且要确定是英文 |
-| `-zh-folder` | 简体中文 | `locale\zh-Hans\` 两个 DLL 与 `matepath.exe` 放在 exe 旁边，从程序目录读取 | 便携/绿色，喜欢目录版 |
-| `-en-folder` | 英文 | 不带 `locale\` 目录，`matepath.exe` 与 exe 同目录 | 便携/绿色，要确定是英文 |
+| `win64` / `win32`（无后缀） | **中英文合一** | 英文在 exe 自身资源里；中文 DLL 与 `matepath.exe` 内嵌，首次运行释放到 `%LOCALAPPDATA%\Notepad5\26.20.6392` | 只想拿一个 exe，语言跟系统走、也能随时切 |
+| `-zh-folder` | 简体中文 | `locale\zh-Hans\` 两个 DLL 与 `matepath.exe` 放在 exe 旁边，从程序目录读取 | 便携/绿色，且要确定是中文 |
+| `-en-folder` | 英文 | 不带 `locale\` 目录，`matepath.exe` 与 exe 同目录 | 便携/绿色，且要确定是英文 |
 
-- 中文包在任何语言的 Windows 上打开都是简体中文；设置 → 语言里仍可切到 English（要英文就换英文包更省事）。
-- 英文包不带中文 DLL，界面语言菜单里只有英文，选中文也只会回落英文——这是刻意的，避免"英文包变中文"的意外。
-- 英文单文件版特意关掉了"去 `%LOCALAPPDATA%` 找中文 DLL"的回退，所以即使这台机器之前跑过中文单文件版、目录里还留着中文 DLL，英文版也不会被它改成中文（本版已逐包实测菜单语言）。
+- 单文件版首次启动跟随 Windows 显示语言（中文系统就是中文、英文系统就是英文），之后「设置 → 语言」可随时切换 —— 中英文都在里面，不需要另装一个包。
+- 中文目录版在任何语言的 Windows 上打开都是简体中文；英文目录版不带中文 DLL，语言菜单里只有英文，选中文也只会回落英文，避免"英文包变中文"。
+- 目录版都不会往 `%LOCALAPPDATA%` 释放任何东西；单文件版释放到 `%LOCALAPPDATA%\Notepad5\26.20.6392`，删掉该目录下次运行会重新释放。
+- 每个包的 `说明.md` / `README.md` 开头会写明自己是哪一套、语言行为和搬家注意事项。
 
 ### 修复
 
@@ -92,9 +95,16 @@
 - **实测**（`Folder_x64_zh`，46 字节样本文档，三处 `English`）：`/English` → 选中 6..13；`n` → 19..26、`n` → 33..40、`n` 绕回 6..13；`N` → 33..40、19..26；`?alpha` → 0..5；`/zzz` 无匹配时选区保持不动；`:noh` 后指示器清零；`w` 到 `English` 上按 `*` → 跳到下一处 19..26 并高亮。日志里 `target=0..46`、`hit=6`，链路不再是"设了区间但搜不到"。
 
 #### v26.20.6392（发布打包）
-- **单文件版无法按语言拆分**：`build\singlefile_build.ps1` 原先直接拒绝 `-Layout embedded -UILanguage zh|en`。现在放开，输出目录按语言分成 `SingleFile_<arch>_zh/_en`、`Folder_<arch>_zh/_en`；`embed.rc` 在英文变体里只嵌 201（`matepath.exe`），中文变体才嵌 202/203（中文 DLL）；英文单文件额外编译 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0`，连"去共享目录找中文 DLL"的回退一并编掉。
-- **`pack_release.ps1` 打不出四个语言包**：`-Layout` 新增 `embedded-zh` / `embedded-en` / `langs`，`langs` 一次展开成四个包；包名后缀改为 `-zh-single` / `-en-single` / `-zh-folder` / `-en-folder`，包内 `说明.md` / `README.md` 分别注入对应语言的单文件版说明（释放路径、语言行为、搬家注意事项）。
-- **实测**：四套包各自启动读菜单栏文本——英文两包 `File|Edit|Search|…|Help`，中文两包 `文件|编辑|搜索|…|帮助`；且在中文单文件版已经把中文 DLL 释放到共享目录之后，英文单文件版仍是纯英文。
+- **单文件版本来就应该中英文合一**：`build\singlefile_build.ps1` 的 embedded 布局恢复原行为——一个 exe 里同时带英文（自身资源）与中文（内嵌的 `Notepad5.dll` / `matepath.dll`，连同 `matepath.exe` 一起作为 RCDATA 201/202/203），默认界面语言跟随系统（1024）；对 embedded 再传 `-UILanguage zh|en` 会直接报错提示改用目录版，避免再出现"半语言单文件"。
+- **多语言目录版**：`Folder_<arch>_zh` / `Folder_<arch>_en` 两套目录版，`pack_release.ps1` 的 `-Layout` 支持 `folder-zh` / `folder-en`，包名后缀 `-zh-folder` / `-en-folder`；英文目录版不铺 `locale\` 目录。
+- **补齐 x86**：`-Arch all` 一次出 win64 + win32，两个架构各三套；32 位用 `build\bin\Release_Win32\obj\libscintilla.a` 与 i686 工具链，产物 `Folder_win32_zh/_en`、`SingleFile_win32`。
+- **发布说明随包放进编译目录**：打包结束时把 `doc\release-notes-<版本>.md` 复制到 `build\release\发布说明-<版本>.md`，和 6 个 zip 放在一起。
+- **包内说明**：`说明.md` / `README.md` 开头按包型注入对应文案（单文件版说明"中英文都集成在里面、跟随系统语言、可随时切换"；中文/英文目录版各自说明语言行为与搬家注意事项）。
+- **实测菜单语言**：x64/win32 单文件版在中文系统下都是 `文件|编辑|…|帮助`（跟随系统）；目录版 `-zh-folder` 中文、`-en-folder` 英文，win32 两套同样验证。
+
+#### v26.20.6392（工具栏提示）
+- **新增的三个图标鼠标划过没提示**：提示文字走 `WM_NOTIFY` 的 `TTN_NEEDTEXT` → `GetString(idFrom)` 取字符串资源，而 `40627`/`40628`/`40629` 在字符串表里根本没有条目（老按钮的 `IDT_FILE_NEW`、`IDT_EDIT_UNDO` 等都有）。在 `src\Notepad4.rc`（英文基资源）与 `locale\zh-Hans`、`locale\zh-Hant` 三处补齐，中文界面显示“Markdown 预览 / 目录侧栏 / Vim 模式”。核验方式：`LoadLibraryEx` 按资源加载后 `LoadString`，单文件版 exe 返回英文三条，中文目录版的 `Notepad5.dll` 返回中文三条，与 `IDT_FILE_NEW`（New）等同源。
+- **顺带复查**：`tbbMainWnd[]` 的 `szText` 全为空不是 bug，提示一律由字符串资源提供，所以新按钮必须同时补资源 id，加按钮时不能只加图标。
 
 #### r6406
 - **工具栏上找不到 Vim 开关**：新增第 31 个按钮（`IDT_VIEW_VIM_MODE 40629`），图标 `29-vim.svg`（V 形加底部横条），放在"面板"组里侧栏、预览之后，可勾选，Vim 开着即按下态；菜单项、快捷键与按钮共用同一个 toggle。
@@ -170,25 +180,29 @@
 
 | 压缩包 | 说明 | 包内项数 | 主程序大小 | zip 大小 |
 |--|--|--|--|--|
-| Notepad5-v26.20.6392-win64-zh-single.zip | x64 中文单文件版（中文 DLL 与 matepath 内嵌） | 5 | 5,312,000 | 1,793,677 |
-| Notepad5-v26.20.6392-win64-en-single.zip | x64 英文单文件版（只内嵌 matepath） | 5 | 4,951,040 | 1,697,904 |
-| Notepad5-v26.20.6392-win64-zh-folder.zip | x64 中文目录版（`locale\zh-Hans\` 在 exe 旁） | 8 | 4,134,400 | 1,793,533 |
-| Notepad5-v26.20.6392-win64-en-folder.zip | x64 英文目录版（不带 locale 目录） | 6 | 4,134,400 | 1,698,016 |
+| Notepad5-v26.20.6392-win64.zip | x64 单文件版，**中英文合一**（中文 DLL 与 matepath 内嵌） | 5 | 5,312,000 | 1,793,777 |
+| Notepad5-v26.20.6392-win64-zh-folder.zip | x64 中文目录版（`locale\zh-Hans\` 在 exe 旁） | 8 | 4,134,400 | 1,793,534 |
+| Notepad5-v26.20.6392-win64-en-folder.zip | x64 英文目录版（不带 locale 目录） | 6 | 4,134,400 | 1,698,017 |
+| Notepad5-v26.20.6392-win32.zip | win32 单文件版，中英文合一 | 5 | 5,512,192 | 1,810,885 |
+| Notepad5-v26.20.6392-win32-zh-folder.zip | win32 中文目录版 | 8 | 4,233,216 | 1,811,600 |
+| Notepad5-v26.20.6392-win32-en-folder.zip | win32 英文目录版 | 6 | 4,233,216 | 1,716,128 |
 
-英文单文件版比中文单文件版小约 360 KB，差值就是那两只中文 DLL 的体积。
+单文件版比同架构目录版大约 1.2 MB，差值就是内嵌的中文 DLL 与 `matepath.exe`。同一目录里另有一份 `发布说明-v26.20.6392.md`。
 
-系统要求：Windows 7 SP1 及以上（64 位版本支持 Windows 7 x64 及以上），无需安装运行库；四套均为 MinGW 静态链接。
+系统要求：Windows 7 SP1 及以上，无需安装运行库；六个包均为 MinGW 静态链接。
 
 ### 发布约定
 
-从本版起，每次发版都产出一组四件套：**中文单文件、英文单文件、中文目录版、英文目录版**，中文与英文各一份发布说明。构建命令：
+从本版起，每次发版都出三套 × 两个架构，共 6 个包：**单文件版（中英文合一）+ 中文目录版 + 英文目录版**，x64 与 win32 各一份；发布说明随包复制到 `build\release`。构建命令：
 
 ```
-build\singlefile_build.ps1 x64 -Layout folder   -UILanguage zh
-build\singlefile_build.ps1 x64 -Layout folder   -UILanguage en
-build\singlefile_build.ps1 x64 -Layout embedded -UILanguage zh
-build\singlefile_build.ps1 x64 -Layout embedded -UILanguage en
-build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch win64 -Layout langs
+build\singlefile_build.ps1 x64   -Layout embedded
+build\singlefile_build.ps1 x64   -Layout folder -UILanguage zh
+build\singlefile_build.ps1 x64   -Layout folder -UILanguage en
+build\singlefile_build.ps1 win32 -Layout embedded
+build\singlefile_build.ps1 win32 -Layout folder -UILanguage zh
+build\singlefile_build.ps1 win32 -Layout folder -UILanguage en
+build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch all -Layout langs
 ```
 
 ---
@@ -197,9 +211,9 @@ build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch win64 -Layout langs
 
 Released 2026-12-12
 
-This release closes out everything done today, and from here on the packages are split by UI language: **Chinese single-file, English single-file, Chinese folder, English folder** — four packages, each one language only, no more "whatever the system language happens to be". All four come from the same sources and differ only in compile-time macros (embedded Chinese DLLs, default UI language).
+This release closes out everything done today. **The single-file package carries both UI languages in one exe** (it follows the Windows language on first run and can be switched in Settings); the folder layout ships one language per package, Chinese and English; both x64 and win32 get the same three, six packages in total, all from one source tree.
 
-The same day also fixed Vim's `/` and `?` search, and **all four packages were rebuilt from the corrected tree** (same version number; the earlier uploads are superseded).
+The same day also fixed Vim's `/` and `?` search, and **all six packages were rebuilt from the corrected tree** (same version number; the earlier uploads are superseded).
 
 ### What changed today
 
@@ -213,6 +227,7 @@ The same day also fixed Vim's `/` and `?` search, and **all four packages were r
 - "Use large toolbar" became a real two-state toggle — one click, one trip.
 - Vim mode lands (`src\VimMode.h/.cpp`): modes, motions, operators, text objects, registers, undo, `.` repeat, `:` commands, `/` and `?` search with wrap, match highlighting, `*` / `#`, `:noh`; IME released in Normal.
 - Closing a tab now moves the preview and sidebar to the document that takes over.
+- The three new toolbar buttons (preview / sidebar / Vim) finally get hover tooltips: added `IDT_VIEW_PREVIEW`, `IDT_VIEW_SIDEBAR` and `IDT_VIEW_VIM_MODE` entries to the string table (English base plus Simplified and Traditional Chinese), using the same `TTN_NEEDTEXT` → `GetString()` path as every other button — Chinese UI shows "Markdown 预览 / 目录侧栏 / Vim 模式".
 - `/` and `?` search, broken in the first build, fixed the same day — see Fixes; the four packages were rebuilt.
 
 ### Features
@@ -260,18 +275,20 @@ View → Vim mode (Ctrl+Alt+V), or the toolbar V button; a mode badge appears at
 
 Deliberately out of scope: Vimscript, `:map`, autocmd, the plugin system, and anything that spawns processes (`:!cmd`, `:terminal`, `:make`, netrw).
 
-### The four packages
+### The three packages
+
+Each architecture (x64 / win32) ships three:
 
 | Package | UI language | Where the resources live | Pick it when |
 |--|--|--|--|
-| `-zh-single` | Simplified Chinese | Chinese DLLs and `matepath.exe` embedded, unpacked to `%LOCALAPPDATA%\Notepad5\26.20.6392` on first run | You want one exe that is Chinese on any Windows |
-| `-en-single` | English | Only `matepath.exe` embedded; no Chinese DLLs and it does **not** read that unpack folder | You want one exe that is reliably English |
+| `win64` / `win32` (no suffix) | **Chinese + English in one exe** | English in the exe's own resources; the Chinese DLLs and `matepath.exe` embedded, unpacked to `%LOCALAPPDATA%\Notepad5\26.20.6392` on first run | You want one exe, language following Windows and switchable |
 | `-zh-folder` | Simplified Chinese | `locale\zh-Hans\` DLLs and `matepath.exe` beside the exe, read from there | Portable install, Chinese |
 | `-en-folder` | English | No `locale\` folder, `matepath.exe` beside the exe | Portable install, English |
 
-- The Chinese packages open in Simplified Chinese on any Windows; Settings → Language can still switch to English (the English packages are the cheaper way to get English).
-- The English packages ship no Chinese DLL, so the language menu offers English only — picking Chinese falls back to English on purpose.
-- The English single-file build compiles out the `%LOCALAPPDATA%` fallback lookup, so a machine that already ran the Chinese single-file build (and still has the Chinese DLLs there) cannot turn it Chinese. Each package's menu bar was checked at runtime.
+- The single-file package follows the Windows display language on first run (Chinese on a Chinese system, English on an English one) and can be switched any time in Settings > Language — both languages are inside, no second download needed.
+- The Chinese folder package opens in Simplified Chinese on any Windows; the English one ships no Chinese DLL, so its language menu offers English only — picking Chinese falls back to English on purpose.
+- Folder packages unpack nothing to `%LOCALAPPDATA%`; the single-file package unpacks to `%LOCALAPPDATA%\Notepad5\26.20.6392` and re-extracts if that folder is deleted.
+- Every package's `说明.md` / `README.md` states which one it is, how the language behaves and that the whole folder must move together.
 
 ### Fixes
 
@@ -281,9 +298,16 @@ Deliberately out of scope: Vimscript, `:map`, autocmd, the plugin system, and an
 - **Verified** (`Folder_x64_zh`, 46-byte sample, three `English`): `/English` selects 6..13; `n` → 19..26, `n` → 33..40, `n` wraps to 6..13; `N` → 33..40 then 19..26; `?alpha` → 0..5; `/zzz` with no match leaves the selection alone; `:noh` clears the indicator; `w` onto `English` then `*` jumps to 19..26 and highlights.
 
 #### v26.20.6392 (packaging)
-- **Single-file builds could not be split by language**: `build\singlefile_build.ps1` used to reject `-Layout embedded -UILanguage zh|en`. It now accepts them, writes `SingleFile_<arch>_zh/_en` and `Folder_<arch>_zh/_en`, and `embed.rc` keeps only 201 (`matepath.exe`) for the English variants while the Chinese ones also embed 202/203 (the Chinese DLLs). The English single-file build additionally passes `-DNP2_ENABLE_EMBED_LOCALE_DLL=0` so even the lookup fallback is compiled out.
-- **`pack_release.ps1` could not produce four language packages**: `-Layout` gained `embedded-zh`, `embedded-en` and `langs` (which expands to all four); suffixes became `-zh-single`, `-en-single`, `-zh-folder`, `-en-folder`, and each package gets its own single-file/folder note in `说明.md` / `README.md` (unpack path, language behaviour, move-the-whole-folder advice).
-- **Verified**: all four packages were launched and their menu bars read — English ones `File|Edit|Search|…|Help`, Chinese ones `文件|编辑|搜索|…|帮助` — and the English single-file stayed English even after the Chinese single-file had unpacked its DLLs into the shared folder.
+- **The single-file package is bilingual, as it should be**: the embedded layout in `build\singlefile_build.ps1` is back to one exe carrying English (its own resources) and Chinese (the embedded `Notepad5.dll` / `matepath.dll`, plus `matepath.exe` as RCDATA 201/202/203), with the default UI language following the system (1024). Passing `-UILanguage zh|en` with embedded is now rejected with a pointer to the folder layout, so no half-language single-file build can appear again.
+- **Multi-language folder packages**: `Folder_<arch>_zh` / `Folder_<arch>_en`, produced with `-Layout folder-zh` / `folder-en`; the English folder ships no `locale\` directory at all.
+- **x86 added**: `-Arch all` builds win64 and win32; each gets the three packages. The 32-bit build uses `build\bin\Release_Win32\obj\libscintilla.a` and the i686 toolchain, output `Folder_win32_zh/_en` and `SingleFile_win32`.
+- **Release notes land in the build directory**: when `doc\release-notes-<ver>.md` exists, packing copies it to `build\release\发布说明-<ver>.md` next to the zips.
+- **In-package notes**: `说明.md` / `README.md` are prefixed with text matching the package (single-file: both languages inside, follows the system, switchable; each folder package: its language behaviour and move-the-whole-folder advice).
+- **Menu bar check**: x64 and win32 single-file builds both read `文件|编辑|…|帮助` on this Chinese system (following the system); `-zh-folder` is Chinese and `-en-folder` English, verified on win32 as well.
+
+#### v26.20.6392 (toolbar tooltips)
+- **The three new icons had no tooltip on hover**: tooltip text comes from `TTN_NEEDTEXT` → `GetString(idFrom)` against the string table, and `40627`/`40628`/`40629` simply had no entries (older buttons such as `IDT_FILE_NEW` and `IDT_EDIT_UNDO` do). Added them in `src\Notepad4.rc` (English base) plus `locale\zh-Hans` and `locale\zh-Hant`, so a Chinese UI reads "Markdown 预览 / 目录侧栏 / Vim 模式". Verified by loading the binaries as resource modules and calling `LoadString`: the single-file exe returns the three English strings, the Chinese folder build's `Notepad5.dll` returns the three Chinese ones, same source as `IDT_FILE_NEW` (New).
+- **Checked while there**: the all-empty `szText` in `tbbMainWnd[]` is not a bug — every tooltip is resolved from string resources, so a new button needs a resource id as well, not just an icon.
 
 #### r6406
 - **No Vim switch on the toolbar**: added button 31 (`IDT_VIEW_VIM_MODE 40629`) with `29-vim.svg` (a V with a bar underneath) inside the Panels group after sidebar and preview, as a check button that stays pressed while Vim is on; the menu item, shortcut and button share one toggle.
@@ -359,23 +383,27 @@ Deliberately out of scope: Vimscript, `:map`, autocmd, the plugin system, and an
 
 | Archive | Description | Entries | Main exe | zip |
 |--|--|--|--|--|
-| Notepad5-v26.20.6392-win64-zh-single.zip | x64 Chinese single-file (Chinese DLLs and matepath embedded) | 5 | 5,312,000 | 1,793,677 |
-| Notepad5-v26.20.6392-win64-en-single.zip | x64 English single-file (matepath only) | 5 | 4,951,040 | 1,697,904 |
-| Notepad5-v26.20.6392-win64-zh-folder.zip | x64 Chinese folder (`locale\zh-Hans\` beside the exe) | 8 | 4,134,400 | 1,793,533 |
-| Notepad5-v26.20.6392-win64-en-folder.zip | x64 English folder (no locale folder) | 6 | 4,134,400 | 1,698,016 |
+| Notepad5-v26.20.6392-win64.zip | x64 single-file, **Chinese + English in one exe** (Chinese DLLs and matepath embedded) | 5 | 5,312,000 | 1,793,777 |
+| Notepad5-v26.20.6392-win64-zh-folder.zip | x64 Chinese folder (`locale\zh-Hans\` beside the exe) | 8 | 4,134,400 | 1,793,534 |
+| Notepad5-v26.20.6392-win64-en-folder.zip | x64 English folder (no locale folder) | 6 | 4,134,400 | 1,698,017 |
+| Notepad5-v26.20.6392-win32.zip | win32 single-file, Chinese + English | 5 | 5,512,192 | 1,810,885 |
+| Notepad5-v26.20.6392-win32-zh-folder.zip | win32 Chinese folder | 8 | 4,233,216 | 1,811,600 |
+| Notepad5-v26.20.6392-win32-en-folder.zip | win32 English folder | 6 | 4,233,216 | 1,716,128 |
 
-The English single-file build is about 360 KB smaller; that is exactly the two Chinese DLLs it leaves out.
+The single-file build is about 1.2 MB larger than the folder build of the same architecture; that is the embedded Chinese DLLs plus `matepath.exe`. A copy of `发布说明-v26.20.6392.md` sits in the same folder.
 
-Requirements: Windows 7 SP1 or later (the 64-bit build runs on Windows 7 x64 and up), no runtime to install; all four are statically linked MinGW builds.
+Requirements: Windows 7 SP1 or later, no runtime to install; all six are statically linked MinGW builds.
 
 ### Release convention
 
-From this release on, every version ships four packages — **Chinese single-file, English single-file, Chinese folder, English folder** — plus release notes in Chinese and English:
+From this release on, every version ships three packages per architecture — **single-file (both languages) + Chinese folder + English folder** — for x64 and win32 (six zips), and the notes are copied into `build\release`:
 
 ```
-build\singlefile_build.ps1 x64 -Layout folder   -UILanguage zh
-build\singlefile_build.ps1 x64 -Layout folder   -UILanguage en
-build\singlefile_build.ps1 x64 -Layout embedded -UILanguage zh
-build\singlefile_build.ps1 x64 -Layout embedded -UILanguage en
-build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch win64 -Layout langs
+build\singlefile_build.ps1 x64   -Layout embedded
+build\singlefile_build.ps1 x64   -Layout folder -UILanguage zh
+build\singlefile_build.ps1 x64   -Layout folder -UILanguage en
+build\singlefile_build.ps1 win32 -Layout embedded
+build\singlefile_build.ps1 win32 -Layout folder -UILanguage zh
+build\singlefile_build.ps1 win32 -Layout folder -UILanguage en
+build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch all -Layout langs
 ```
