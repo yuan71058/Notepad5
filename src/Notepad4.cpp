@@ -2917,7 +2917,9 @@ static void PaneSetWidth(HWND hwndSplitter, int cxWanted) noexcept {
 	GetClientRect(hwndMain, &rcClient);
 	const int cxClient = static_cast<int>(rcClient.right);
 	const UINT dpi = GetWindowDPI(hwndMain);
-	const int cxMinEditor = MulDiv(160, static_cast<int>(dpi), 96);
+	// the editor keeps a quarter of the client width, a fixed 160 px lets the panes
+	// squeeze it into a strip on a wide screen
+	const int cxMinEditor = max(MulDiv(160, static_cast<int>(dpi), 96), cxClient / 4);
 	const bool bSidebar = PaneIsSidebar(hwndSplitter);
 	const int cxOther = bSidebar ? (bPreviewVisible ? iPreviewWidth : 0) : (bSidebarVisible ? iSidebarWidth : 0);
 	int cxMax = cxClient - cxOther - cxMinEditor;
@@ -3386,9 +3388,37 @@ static void PreviewRender() noexcept {
 	}
 	const Sci_Position cbText = static_cast<Sci_Position>(SciCall(SCI_GETLENGTH, 0, 0));
 	if (cbText <= 0) {
-		SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
-		SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
-		SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+		// an empty document has nothing to render, and an empty pane just looks broken
+		static const char szHint[] =
+			"Markdown 预览\r\n"
+			"\r\n"
+			"当前文档为空。在左侧输入 Markdown 内容即可在此实时看到排版效果：\r\n"
+			"\r\n"
+			"# 一级标题\r\n"
+			"- 列表项\r\n"
+			"**粗体** `行内代码` [链接](https://example.com)\r\n";
+		const int cchHint = static_cast<int>(sizeof(szHint) - 1);
+		int cchTitle = 0;
+		while (cchTitle < cchHint && szHint[cchTitle] != '\r' && szHint[cchTitle] != '\n') {
+			cchTitle++;
+		}
+		unsigned char *pszStyles = static_cast<unsigned char *>(NP2HeapAlloc(static_cast<size_t>(cchHint)));
+		if (pszStyles != nullptr) {
+			memset(pszStyles, PreviewStyle_Dim, static_cast<size_t>(cchHint));
+			memset(pszStyles, PreviewStyle_H4, static_cast<size_t>(cchTitle));
+			SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
+			SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
+			SendMessage(hwndPreview, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
+			SendMessage(hwndPreview, SCI_APPENDTEXT, static_cast<WPARAM>(cchHint), AsInteger<LPARAM>(szHint));
+			SendMessage(hwndPreview, SCI_STARTSTYLING, 0, 0);
+			SendMessage(hwndPreview, SCI_SETSTYLINGEX, static_cast<WPARAM>(cchHint), AsInteger<LPARAM>(pszStyles));
+			SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+			NP2HeapFree(pszStyles);
+		} else {
+			SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
+			SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
+			SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+		}
 		return;
 	}
 	char *pszText = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(cbText) + 1));
@@ -4783,9 +4813,9 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 	// the sidebar takes its slice off the editor, on the left
 	const int cxSplit = MulDiv(6, static_cast<int>(g_uCurrentDPI), 96);
+	const int cxMinEditor = max(MulDiv(160, static_cast<int>(g_uCurrentDPI), 96), cx / 4);
 	int cxSidebar = 0;
 	if (hwndSidebar != nullptr && bSidebarVisible) {
-		const int cxMinEditor = MulDiv(160, static_cast<int>(g_uCurrentDPI), 96);
 		cxSidebar = iSidebarWidth;
 		if (cxSidebar > cx - cxMinEditor) {
 			cxSidebar = cx - cxMinEditor;
@@ -4815,7 +4845,6 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	// the preview docks on the right, the editor gets what is left
 	int cxPreview = 0;
 	if (hwndPreview != nullptr && bPreviewVisible) {
-		const int cxMinEditor = MulDiv(160, static_cast<int>(g_uCurrentDPI), 96);
 		cxPreview = iPreviewWidth;
 		if (cxPreview > cx - cxSidebarTotal - cxMinEditor) {
 			cxPreview = cx - cxSidebarTotal - cxMinEditor;
