@@ -3514,17 +3514,32 @@ static void PreviewSetupStyles() noexcept {
 	if (hwndPreview == nullptr || hwndEdit == nullptr) {
 		return;
 	}
-	// follow the editor's own default style: it is built from the system message
-	// font ($(Text)) and the configured size, so the pane matches the system
-	// settings instead of a font chosen here
+	// Take the font from the style the editor actually paints the text with, not
+	// just from STYLE_DEFAULT: the current lexer may override it, and the "Default
+	// Code Font" dialog rewrites the lexer styles rather than the default one.
 	WCHAR szFace[LF_FACESIZE] = L"";
 	char szUtf8[LF_FACESIZE] = "";
-	SendMessage(hwndEdit, SCI_STYLEGETFONT, STYLE_DEFAULT, AsInteger<LPARAM>(szUtf8));
+	int iStyleText = STYLE_DEFAULT;
+	{
+		const Sci_Position posCaret = static_cast<Sci_Position>(SciCall_GetCurrentPos());
+		const int iStyleAt = static_cast<int>(SendMessage(hwndEdit, SCI_GETSTYLEINDEXAT, posCaret, 0));
+		if (iStyleAt > 0 && iStyleAt < static_cast<int>(STYLE_MAX)) {
+			iStyleText = iStyleAt;
+		}
+	}
+	SendMessage(hwndEdit, SCI_STYLEGETFONT, iStyleText, AsInteger<LPARAM>(szUtf8));
 	MultiByteToWideChar(CP_UTF8, 0, szUtf8, -1, szFace, COUNTOF(szFace));
+	if (szFace[0] == L'\0') {
+		SendMessage(hwndEdit, SCI_STYLEGETFONT, STYLE_DEFAULT, AsInteger<LPARAM>(szUtf8));
+		MultiByteToWideChar(CP_UTF8, 0, szUtf8, -1, szFace, COUNTOF(szFace));
+	}
 	if (szFace[0] == L'\0') {
 		lstrcpyn(szFace, L"Segoe UI", COUNTOF(szFace));
 	}
-	int iPt = static_cast<int>(SendMessage(hwndEdit, SCI_STYLEGETSIZE, STYLE_DEFAULT, 0));
+	int iPt = static_cast<int>(SendMessage(hwndEdit, SCI_STYLEGETSIZE, iStyleText, 0));
+	if (iPt < 6 || iPt > 48) {
+		iPt = static_cast<int>(SendMessage(hwndEdit, SCI_STYLEGETSIZE, STYLE_DEFAULT, 0));
+	}
 	if (iPt < 6 || iPt > 48) {
 		iPt = 11;
 	}
@@ -4831,7 +4846,26 @@ LRESULT MsgCreate(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 //
 // CreateBars() - Create Toolbar and Statusbar
 //
-//
+// The colour key for the toolbar bitmaps is read from the bitmap itself instead
+// of relying on CLR_DEFAULT: after the dark mode inversion the background turns
+// white, and a key that does not match it leaves white blocks behind every glyph.
+static COLORREF Toolbar_BitmapKeyColor(HBITMAP hbmp) noexcept {
+	BITMAP bmp{};
+	if (!GetObject(hbmp, sizeof(BITMAP), &bmp) || bmp.bmBits == nullptr) {
+		return CLR_DEFAULT;
+	}
+	const BYTE *p = static_cast<const BYTE *>(bmp.bmBits);
+	if (bmp.bmBitsPixel == 32) {
+		const RGBQUAD q = *reinterpret_cast<const RGBQUAD *>(p);
+		return RGB(q.rgbRed, q.rgbGreen, q.rgbBlue);
+	}
+	if (bmp.bmBitsPixel == 24) {
+		// BMP stores the channels as B, G, R
+		return RGB(p[2], p[1], p[0]);
+	}
+	return CLR_DEFAULT;
+}
+
 void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	constexpr DWORD dwToolbarStyle = WS_TOOLBAR;
 	hwndToolbar = CreateWindowEx(0, TOOLBARCLASSNAME, nullptr, dwToolbarStyle,
@@ -4861,8 +4895,15 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	// is a no-op for colorful icons, and it requires a DIB section (bmBits), so
 	// it must run before the DPI resize below: ResizeImageForDPI() can return a
 	// plain DDB where bmBits is null.
-	if (DarkMode_IsActive()) {
-		MakeDarkModeBitmap(hbmp);
+	// The decision is taken from the colour the band is actually painted with,
+	// not from the dark mode flag: a light band that gets inverted icons ends up
+	// drawing white line art on a white background, which is invisible.
+	{
+		const COLORREF crBack = DarkMode_GetRebarBackColor();
+		const int iLuma = (GetRValue(crBack) * 30 + GetGValue(crBack) * 59 + GetBValue(crBack) * 11) / 100;
+		if (iLuma < 128) {
+			MakeDarkModeBitmap(hbmp);
+		}
 	}
 	if (scale != 0) {
 		hbmp = ResizeImageForDPI(hbmp, dpi);
@@ -4870,8 +4911,9 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 
 	BITMAP bmp;
 	GetObject(hbmp, sizeof(BITMAP), &bmp);
+	const COLORREF crKey = Toolbar_BitmapKeyColor(hbmp);
 	HIMAGELIST himl = ImageList_Create(bmp.bmHeight, bmp.bmHeight, ILC_COLOR32 | ILC_MASK, 0, 0);
-	ImageList_AddMasked(himl, hbmp, CLR_DEFAULT);
+	ImageList_AddMasked(himl, hbmp, crKey);
 	SendMessage(hwndToolbar, TB_SETIMAGELIST, 0, AsInteger<LPARAM>(himl));
 
 	if (internalBitmap) {
@@ -4884,7 +4926,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 		// watch.ShowLog("BitmapAlphaBlend");
 		if (fProcessed) {
 			himl = ImageList_Create(bmp.bmHeight, bmp.bmHeight, ILC_COLOR32 | ILC_MASK, 0, 0);
-			ImageList_AddMasked(himl, hbmpCopy, CLR_DEFAULT);
+			ImageList_AddMasked(himl, hbmpCopy, Toolbar_BitmapKeyColor(hbmpCopy));
 			SendMessage(hwndToolbar, TB_SETDISABLEDIMAGELIST, 0, AsInteger<LPARAM>(himl));
 		}
 		DeleteObject(hbmpCopy);
@@ -6937,6 +6979,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDM_VIEW_DEFAULT_CODE_FONT:
 	case IDM_VIEW_DEFAULT_TEXT_FONT:
 		Style_SetDefaultFont(hwnd, LOWORD(wParam) == IDM_VIEW_DEFAULT_CODE_FONT);
+		// the preview copies the editor font, so it has to be rebuilt right away
+		// instead of waiting for the next keystroke
+		PreviewSetupStyles();
+		PreviewRender();
 		break;
 
 	case IDT_VIEW_WORDWRAP:

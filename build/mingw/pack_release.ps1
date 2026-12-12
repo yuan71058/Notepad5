@@ -181,7 +181,9 @@ function Pack-Arch {
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $layouts = switch ($Layout) {
     'both' { @('embedded', 'folder') }
-    'all' { @('embedded', 'folder', 'folder-zh', 'folder-en') }
+    # singlefile_build.ps1 only produces embedded and folder trees; the zh/en
+    # splits are historical and have no build output, so 'all' means the two.
+    'all' { @('embedded', 'folder') }
     default { @($Layout) }
 }
 $archs = switch ($Arch) { 'win32' { @('win32') } 'all' { @('win64', 'win32') } default { @('win64') } }
