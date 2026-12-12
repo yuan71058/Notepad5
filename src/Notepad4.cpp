@@ -3505,16 +3505,82 @@ static void PreviewAddInline(const char *psz, int iLen, int iStyle) noexcept {
 	}
 }
 
+// SCI_STYLESETFONT wants the face name as UTF-8, not as a wide string: handing
+// it a WCHAR pointer truncates the name at the first NUL byte, so the pane ended
+// up on a substitute font whose CJK advance and line height did not match the
+// editor.
+// Character set of the style the editor paints with. GDI picks the CJK face for a
+// Latin-only font through font linking, and the linked face follows the character
+// set: with the ANSI default the pane fell back to a thin, wide-advance CJK font
+// that did not match the editor next to it.
+static int s_iPreviewCharset = DEFAULT_CHARSET;
+
+// Pad the preview's line box to the editor's pitch: the editor may carry extra
+// ascent/descent, and without them each preview line was 2 px shorter, so
+// full-width CJK glyphs filled the box and neighbouring lines looked glued
+// together. Cheap to call often: it only touches the view when the editor's
+// line height actually changed.
+static void PreviewSyncLineHeight() noexcept {
+	static int s_cyEditApplied = -1;
+	const int cyEdit = static_cast<int>(SendMessage(hwndEdit, SCI_TEXTHEIGHT, 0, 0));
+	if (cyEdit <= 0 || cyEdit == s_cyEditApplied) {
+		return;
+	}
+	s_cyEditApplied = cyEdit;
+	// SCI_SETEXTRAASCENT/SCI_SETEXTRADESCENT take the value in wParam
+	SendMessage(hwndPreview, SCI_SETEXTRAASCENT, 0, 0);
+	SendMessage(hwndPreview, SCI_SETEXTRADESCENT, 0, 0);
+	const int cyPrev = static_cast<int>(SendMessage(hwndPreview, SCI_TEXTHEIGHT, 0, 0));
+	const int cyPad = cyEdit - cyPrev;
+	if (cyPad > 0) {
+		SendMessage(hwndPreview, SCI_SETEXTRAASCENT, cyPad / 2, 0);
+		SendMessage(hwndPreview, SCI_SETEXTRADESCENT, cyPad - cyPad / 2, 0);
+	}
+}
+
 static void PreviewSetStyle(int iStyle, int iPt, bool bBold, bool bItalic,
-	COLORREF crFore, COLORREF crBack, LPCWSTR pszFont, bool bUnderline = false) noexcept {
+	COLORREF crFore, COLORREF crBack, const char *pszFont, bool bUnderline = false) noexcept {
 	SendMessage(hwndPreview, SCI_STYLESETFONT, iStyle, AsInteger<LPARAM>(pszFont));
 	SendMessage(hwndPreview, SCI_STYLESETSIZE, iStyle, iPt);
+	SendMessage(hwndPreview, SCI_STYLESETCHARACTERSET, iStyle, s_iPreviewCharset);
 	SendMessage(hwndPreview, SCI_STYLESETBOLD, iStyle, bBold);
 	SendMessage(hwndPreview, SCI_STYLESETITALIC, iStyle, bItalic);
 	SendMessage(hwndPreview, SCI_STYLESETFORE, iStyle, static_cast<LPARAM>(crFore));
 	SendMessage(hwndPreview, SCI_STYLESETBACK, iStyle, static_cast<LPARAM>(crBack));
 	SendMessage(hwndPreview, SCI_STYLESETUNDERLINE, iStyle, bUnderline);
 	SendMessage(hwndPreview, SCI_STYLESETEOLFILLED, iStyle, 1);
+}
+
+// Whether the face can draw CJK on its own. Scintilla falls back to another face
+// for the missing script, and the face it ends up with is not the same in both
+// panes: the editor got a compact, correctly sized CJK face through GDI font
+// linking while the preview got a much larger one, so the same文字 looked
+// bigger and looser in the preview than in the editor.
+static bool PreviewFaceHasCjk(const WCHAR *pszFace) noexcept {
+	if (pszFace == nullptr || pszFace[0] == L'\0') {
+		return false;
+	}
+	bool bHas = false;
+	HDC hdc = GetDC(nullptr);
+	if (hdc != nullptr) {
+		LOGFONTW lf{};
+		lf.lfHeight = -12;
+		lf.lfCharSet = DEFAULT_CHARSET;
+		lstrcpyn(lf.lfFaceName, pszFace, COUNTOF(lf.lfFaceName));
+		HFONT hfont = CreateFontIndirectW(&lf);
+		if (hfont != nullptr) {
+			HGDIOBJ hold = SelectObject(hdc, hfont);
+			const WCHAR chCjk = L'\x4E2D';
+			WORD gi = 0;
+			if (GetGlyphIndicesW(hdc, &chCjk, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR) {
+				bHas = gi != 0xFFFF;
+			}
+			SelectObject(hdc, hold);
+			DeleteObject(hfont);
+		}
+		ReleaseDC(nullptr, hdc);
+	}
+	return bHas;
 }
 
 static void PreviewSetupStyles() noexcept {
@@ -3543,6 +3609,15 @@ static void PreviewSetupStyles() noexcept {
 	if (szFace[0] == L'\0') {
 		lstrcpyn(szFace, L"Segoe UI", COUNTOF(szFace));
 	}
+	// The pane must render CJK at the editor's size. A Latin-only editor face
+	// leaves both panes to their own fallback face, and the preview's fallback is
+	// visibly larger, so use a CJK UI face there instead.
+	if (!PreviewFaceHasCjk(szFace)) {
+		lstrcpyn(szFace, L"Microsoft YaHei UI", COUNTOF(szFace));
+		if (!PreviewFaceHasCjk(szFace)) {
+			lstrcpyn(szFace, L"Microsoft YaHei", COUNTOF(szFace));
+		}
+	}
 	int iPt = static_cast<int>(SendMessage(hwndEdit, SCI_STYLEGETSIZE, iStyleText, 0));
 	if (iPt < 6 || iPt > 48) {
 		iPt = static_cast<int>(SendMessage(hwndEdit, SCI_STYLEGETSIZE, STYLE_DEFAULT, 0));
@@ -3550,7 +3625,12 @@ static void PreviewSetupStyles() noexcept {
 	if (iPt < 6 || iPt > 48) {
 		iPt = 11;
 	}
+	s_iPreviewCharset = static_cast<int>(SendMessage(hwndEdit, SCI_STYLEGETCHARACTERSET, iStyleText, 0));
 	const int iPtDim = max(9, iPt * 9 / 10);
+
+	// face name in UTF-8 for SCI_STYLESETFONT, empty name falls back below
+	char szFaceUtf8[LF_FACESIZE * 4] = "";
+	WideCharToMultiByte(CP_UTF8, 0, szFace, -1, szFaceUtf8, COUNTOF(szFaceUtf8), nullptr, nullptr);
 
 	const bool bDark = DarkMode_IsActive();
 
@@ -3558,13 +3638,18 @@ static void PreviewSetupStyles() noexcept {
 	// unless the font, its size or the theme actually changed
 	static WCHAR s_szFaceApplied[LF_FACESIZE] = L"";
 	static int s_iPtApplied = 0;
+	static int s_iCharsetApplied = -1;
 	static bool s_bDarkApplied = false;
 	static bool s_bApplied = false;
-	if (s_bApplied && s_iPtApplied == iPt && s_bDarkApplied == bDark && StrCmpW(s_szFaceApplied, szFace) == 0) {
+	if (s_bApplied && s_iPtApplied == iPt && s_iCharsetApplied == s_iPreviewCharset
+			&& s_bDarkApplied == bDark && StrCmpW(s_szFaceApplied, szFace) == 0) {
+		// the style table is already in place, only the pitch may have moved on
+		PreviewSyncLineHeight();
 		return;
 	}
 	lstrcpyn(s_szFaceApplied, szFace, COUNTOF(s_szFaceApplied));
 	s_iPtApplied = iPt;
+	s_iCharsetApplied = s_iPreviewCharset;
 	s_bDarkApplied = bDark;
 	s_bApplied = true;
 
@@ -3581,21 +3666,24 @@ static void PreviewSetupStyles() noexcept {
 	// lineHeight = max ascent + max descent), so a heading at 2x inflated every
 	// body line from 22 px to 29 px and the pane looked like it used a second,
 	// bigger font. Headings therefore differ by weight and colour only.
-	PreviewSetStyle(STYLE_DEFAULT, iPt, false, false, crText, crBack, szFace);
+	PreviewSetStyle(STYLE_DEFAULT, iPt, false, false, crText, crBack, szFaceUtf8);
 	SendMessage(hwndPreview, SCI_STYLECLEARALL, 0, 0);
 
-	PreviewSetStyle(PreviewStyle_Body, iPt, false, false, crText, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_H1, iPt, true, false, crHead, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_H2, iPt, true, false, crHead, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_H3, iPt, true, false, crHead, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_H4, iPt, true, false, crHead, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_Quote, iPt, false, true, crQuote, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_Code, iPt, false, false, crCodeText, crCodeBack, szFace);
-	PreviewSetStyle(PreviewStyle_Bold, iPt, true, false, crText, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_Italic, iPt, false, true, crText, crBack, szFace);
-	PreviewSetStyle(PreviewStyle_InlineCode, iPt, false, false, crCodeText, crCodeBack, szFace);
-	PreviewSetStyle(PreviewStyle_Link, iPt, false, false, crLink, crBack, szFace, true);
-	PreviewSetStyle(PreviewStyle_Dim, iPtDim, false, false, crQuote, crBack, szFace);
+	PreviewSetStyle(PreviewStyle_Body, iPt, false, false, crText, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_H1, iPt, true, false, crHead, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_H2, iPt, true, false, crHead, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_H3, iPt, true, false, crHead, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_H4, iPt, true, false, crHead, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Quote, iPt, false, true, crQuote, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Code, iPt, false, false, crCodeText, crCodeBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Bold, iPt, true, false, crText, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Italic, iPt, false, true, crText, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_InlineCode, iPt, false, false, crCodeText, crCodeBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Link, iPt, false, false, crLink, crBack, szFaceUtf8, true);
+	PreviewSetStyle(PreviewStyle_Dim, iPtDim, false, false, crQuote, crBack, szFaceUtf8);
+
+	// Match the editor's line pitch now that every style is in place.
+	PreviewSyncLineHeight();
 }
 
 // The preview is read only, so its context menu only offers what makes sense
@@ -3683,6 +3771,19 @@ static bool PreviewEnsureWindow() noexcept {
 	}
 	// A Scintilla window's default document carries no style buffer, so every styling call
 	// would be dropped silently. Give the pane a document created with styles enabled.
+	// Draw with the same renderer as the editor first (see below), before any document
+	// or text is touched.
+	if (hwndEdit != nullptr) {
+		// Draw with the same renderer as the editor: DirectWrite falls back per script
+		// run and picks a CJK face whose advance matches the em box, while the GDI
+		// default falls back through font linking and produced visibly wider, thinner
+		// CJK glyphs than the editor next to it.
+		const int iTechEdit = static_cast<int>(SendMessage(hwndEdit, SCI_GETTECHNOLOGY, 0, 0));
+		const int iTechPreview = static_cast<int>(SendMessage(hwndPreview, SCI_GETTECHNOLOGY, 0, 0));
+		if (iTechEdit != iTechPreview) {
+			SendMessage(hwndPreview, SCI_SETTECHNOLOGY, iTechEdit, 0);
+		}
+	}
 	HANDLE pdocPreview = reinterpret_cast<HANDLE>(SendMessage(hwndPreview, SCI_CREATEDOCUMENT, 0, 0));
 	if (pdocPreview != nullptr) {
 		SendMessage(hwndPreview, SCI_SETDOCPOINTER, 0, reinterpret_cast<LPARAM>(pdocPreview));
@@ -7405,10 +7506,18 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 #if NP2_ENABLE_HIDPI_IMAGE_RESOURCE
 	case IDM_VIEW_USE_LARGE_TOOLBAR:
-		if (iAutoScaleToolbar >= USER_DEFAULT_SCREEN_DPI && iAutoScaleToolbar < USER_DEFAULT_SCREEN_DPI*2) {
-			iAutoScaleToolbar += USER_DEFAULT_SCREEN_DPI/2;
-		} else {
+		// real on/off switch: the menu draws this as a check box, so a checked
+		// entry must go back to the normal size on the next click. The old code
+		// stepped 96 -> 144 -> 192 -> 96, which made the toolbar grow once more
+		// before it returned to normal.
+		if (iAutoScaleToolbar > USER_DEFAULT_SCREEN_DPI) {
 			iAutoScaleToolbar = USER_DEFAULT_SCREEN_DPI;
+		} else if (iAutoScaleToolbar == USER_DEFAULT_SCREEN_DPI) {
+			// "auto scale" off is 0: enabling the large toolbar must still start
+			// from the normal size
+			iAutoScaleToolbar = USER_DEFAULT_SCREEN_DPI + USER_DEFAULT_SCREEN_DPI/2;
+		} else {
+			iAutoScaleToolbar = USER_DEFAULT_SCREEN_DPI + USER_DEFAULT_SCREEN_DPI/2;
 		}
 		MsgThemeChanged(hwnd, 0, 0);
 		break;
