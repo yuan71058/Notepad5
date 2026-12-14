@@ -805,6 +805,8 @@ IDR_POPUPMENU MENU
 BEGIN
 	POPUP "+"
 	BEGIN
+		MENUITEM "Открыть &ссылку",										CMD_OPEN_PATH_OR_LINK
+		MENUITEM SEPARATOR
 		MENUITEM "&Отменить\tCtrl+Z",									IDM_EDIT_UNDO
 		MENUITEM "&Повторить\tCtrl+Y",									IDM_EDIT_REDO
 		MENUITEM SEPARATOR
@@ -816,8 +818,6 @@ BEGIN
 		MENUITEM "Выбрать в&сё\tCtrl+A",								IDM_EDIT_SELECTALL
 		MENUITEM SEPARATOR
 		MENUITEM "Вкл./выкл. сворачивание",								IDM_VIEW_FOLD_CURRENT_BLOCK
-		MENUITEM SEPARATOR
-		MENUITEM "&Открыть",										CMD_OPEN_PATH_OR_LINK
 	END
 	POPUP "+"
 	BEGIN
