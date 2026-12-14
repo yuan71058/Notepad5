@@ -5,11 +5,13 @@ NAME = $(BINFOLDER)/$(PROJ).exe
 OBJDIR = $(BINFOLDER)/obj/$(PROJ)
 SRCDIR = ../../src
 editlexers_dir = $(SRCDIR)/EditLexers
+md4c_dir = ../../md4c
 scintilla_dir = ../../scintilla
 
 INCDIR = \
 	-I"../../src" \
 	-I"../../src/EditLexers" \
+	-I"$(md4c_dir)" \
 	-I"$(scintilla_dir)/include"
 
 LDFLAGS += -L"$(BINFOLDER)/obj"
@@ -24,6 +26,10 @@ editlexers_obj = $(patsubst $(editlexers_dir)/%.cpp,$(OBJDIR)/%.obj,$(editlexers
 # c_src = $(wildcard $(SRCDIR)/*.c)
 # c_obj = $(patsubst $(SRCDIR)/%.c,$(OBJDIR)/%.obj,$(c_src))
 
+# md4c: the Markdown parser of the preview pane, plain C99
+md4c_src = $(wildcard $(md4c_dir)/*.c)
+md4c_obj = $(patsubst $(md4c_dir)/%.c,$(OBJDIR)/md4c_%.obj,$(md4c_src))
+
 cpp_src = $(wildcard $(SRCDIR)/*.cpp)
 cpp_obj = $(patsubst $(SRCDIR)/%.cpp,$(OBJDIR)/%.obj,$(cpp_src))
 
@@ -32,8 +38,11 @@ rc_obj = $(patsubst $(SRCDIR)/%.rc,$(OBJDIR)/%.res,$(rc_src))
 
 all: $(NAME)
 
-$(NAME): $(editlexers_obj) $(cpp_obj) $(rc_obj)
+$(NAME): $(editlexers_obj) $(cpp_obj) $(md4c_obj) $(rc_obj)
 	$(CXX) $^ $(LDFLAGS) -lscintilla $(LDLIBS) -o $@
+
+$(md4c_obj): $(OBJDIR)/md4c_%.obj: $(md4c_dir)/%.c
+	$(CC) -c $(CPPFLAGS) $(CFLAGS) $(INCDIR) $< -o $(OBJDIR)/$*.obj
 
 $(editlexers_obj): $(OBJDIR)/%.obj: $(editlexers_dir)/%.cpp
 	$(CXX) -c $(CPPFLAGS) $(CXXFLAGS) $(INCDIR) $< -o $(OBJDIR)/$*.obj

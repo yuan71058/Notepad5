@@ -41,6 +41,7 @@
 #include "Dialogs.h"
 #include "resource.h"
 #include "VimMode.h"
+#include "MarkdownPreview.h"
 
 //! show code folding level and state on line number margin
 #define NP2_DEBUG_CODE_FOLDING		0
@@ -3379,147 +3380,11 @@ static void SidebarShow(bool bShow) noexcept {
 //
 // Markdown preview (P1)
 //
-// A right docked, read only Scintilla window. The Markdown source is turned
-// into styled text instead of HTML: headings, quotes, lists, fenced code and
-// the usual inline emphasis become Scintilla styles, so the pane follows the
-// UI theme and needs no browser or extra DLL.
+// A right docked, read only Scintilla window. The Markdown source is parsed by
+// md4c (vendored under md4c/, CommonMark + GFM tables/strikethrough/task lists)
+// and laid out as text with style runs by src/MarkdownPreview.cpp, so the pane
+// follows the UI theme and needs no browser, no extra DLL and no HTML view.
 //
-static constexpr int PreviewStyle_Body = 1;
-static constexpr int PreviewStyle_H1 = 2;
-static constexpr int PreviewStyle_H2 = 3;
-static constexpr int PreviewStyle_H3 = 4;
-static constexpr int PreviewStyle_H4 = 5;
-static constexpr int PreviewStyle_Quote = 6;
-static constexpr int PreviewStyle_Code = 7;
-static constexpr int PreviewStyle_Bold = 8;
-static constexpr int PreviewStyle_Italic = 9;
-static constexpr int PreviewStyle_InlineCode = 10;
-static constexpr int PreviewStyle_Link = 11;
-static constexpr int PreviewStyle_Dim = 12;
-
-struct PreviewRun {
-	int iLen;
-	int iStyle;
-};
-
-struct PreviewOutput {
-	char *psz;
-	size_t cb;
-	size_t cbMax;
-	PreviewRun runs[4096];
-	int cRuns;
-};
-
-static PreviewOutput s_previewOut;
-
-static void PreviewOutReset(size_t cbNeeded) noexcept {
-	if (s_previewOut.psz == nullptr || s_previewOut.cbMax < cbNeeded) {
-		NP2HeapFree(s_previewOut.psz);
-		s_previewOut.psz = static_cast<char *>(NP2HeapAlloc(cbNeeded));
-		s_previewOut.cbMax = (s_previewOut.psz != nullptr) ? cbNeeded : 0;
-	}
-	s_previewOut.cb = 0;
-	s_previewOut.cRuns = 0;
-}
-
-static void PreviewOutAdd(const char *psz, int iLen, int iStyle) noexcept {
-	if (iLen <= 0 || s_previewOut.psz == nullptr || (iStyle < 0 || iStyle > PreviewStyle_Dim)) {
-		return;
-	}
-	if (s_previewOut.cb + static_cast<size_t>(iLen) >= s_previewOut.cbMax) {
-		return;
-	}
-	if (s_previewOut.cRuns > 0 && s_previewOut.runs[s_previewOut.cRuns - 1].iStyle == iStyle) {
-		s_previewOut.runs[s_previewOut.cRuns - 1].iLen += iLen;
-	} else if (s_previewOut.cRuns < COUNTOF(s_previewOut.runs)) {
-		s_previewOut.runs[s_previewOut.cRuns].iLen = iLen;
-		s_previewOut.runs[s_previewOut.cRuns].iStyle = iStyle;
-		s_previewOut.cRuns++;
-	} else {
-		return;
-	}
-	memcpy(s_previewOut.psz + s_previewOut.cb, psz, static_cast<size_t>(iLen));
-	s_previewOut.cb += static_cast<size_t>(iLen);
-}
-
-static void PreviewOutAddStr(const char *psz, int iStyle) noexcept {
-	PreviewOutAdd(psz, static_cast<int>(strlen(psz)), iStyle);
-}
-
-// inline pass: `code`, **strong**, *emphasis*, [label](target) and \escapes
-static void PreviewAddInline(const char *psz, int iLen, int iStyle) noexcept {
-	int i = 0;
-	while (i < iLen) {
-		const char ch = psz[i];
-		if (ch == '\\' && i + 1 < iLen) {
-			PreviewOutAdd(psz + i + 1, 1, iStyle);
-			i += 2;
-		} else if (ch == '`') {
-			int k = i + 1;
-			while (k < iLen && psz[k] != '`') {
-				k++;
-			}
-			if (k < iLen && k > i + 1) {
-				PreviewOutAdd(psz + i + 1, k - i - 1, PreviewStyle_InlineCode);
-				i = k + 1;
-			} else {
-				PreviewOutAdd(psz + i, 1, iStyle);
-				i++;
-			}
-		} else if (ch == '*' && i + 1 < iLen && psz[i + 1] == '*') {
-			int k = i + 2;
-			while (k + 1 < iLen && !(psz[k] == '*' && psz[k + 1] == '*')) {
-				k++;
-			}
-			if (k + 1 < iLen) {
-				PreviewOutAdd(psz + i + 2, k - i - 2, PreviewStyle_Bold);
-				i = k + 2;
-			} else {
-				PreviewOutAdd(psz + i, 1, iStyle);
-				i++;
-			}
-		} else if (ch == '*') {
-			int k = i + 1;
-			while (k < iLen && psz[k] != '*') {
-				k++;
-			}
-			if (k < iLen && k > i + 1) {
-				PreviewOutAdd(psz + i + 1, k - i - 1, PreviewStyle_Italic);
-				i = k + 1;
-			} else {
-				PreviewOutAdd(psz + i, 1, iStyle);
-				i++;
-			}
-		} else if (ch == '[') {
-			int k = i + 1;
-			while (k < iLen && psz[k] != ']') {
-				k++;
-			}
-			if (k + 1 < iLen && psz[k + 1] == '(') {
-				int m = k + 2;
-				while (m < iLen && psz[m] != ')') {
-					m++;
-				}
-				if (m < iLen) {
-					PreviewOutAdd(psz + i + 1, k - i - 1, PreviewStyle_Link);
-					PreviewOutAddStr("  ", PreviewStyle_Dim);
-					PreviewOutAdd(psz + k + 2, m - k - 2, PreviewStyle_Dim);
-					i = m + 1;
-				} else {
-					PreviewOutAdd(psz + i, 1, iStyle);
-					i++;
-				}
-			} else {
-				PreviewOutAdd(psz + i, 1, iStyle);
-				i++;
-			}
-		} else {
-			PreviewOutAdd(psz + i, 1, iStyle);
-			i++;
-		}
-	}
-}
-
 // SCI_STYLESETFONT wants the face name as UTF-8, not as a wide string: handing
 // it a WCHAR pointer truncates the name at the first NUL byte, so the pane ended
 // up on a substitute font whose CJK advance and line height did not match the
@@ -3724,6 +3589,10 @@ static void PreviewSetupStyles() noexcept {
 	PreviewSetStyle(PreviewStyle_H2, iPt, true, false, crHead, crBack, szFaceUtf8);
 	PreviewSetStyle(PreviewStyle_H3, iPt, true, false, crHead, crBack, szFaceUtf8);
 	PreviewSetStyle(PreviewStyle_H4, iPt, true, false, crHead, crBack, szFaceUtf8);
+	// h5/h6 keep the heading colour but drop the weight, so deeper headings read as
+	// a step below h4 instead of looking identical to it
+	PreviewSetStyle(PreviewStyle_H5, iPt, false, false, crHead, crBack, szFaceUtf8, false);
+	PreviewSetStyle(PreviewStyle_H6, iPtDim, false, false, crQuote, crBack, szFaceUtf8, false);
 	PreviewSetStyle(PreviewStyle_Quote, iPt, false, true, crQuote, crBack, szFaceUtf8);
 	PreviewSetStyle(PreviewStyle_Code, iPt, false, false, crCodeText, crCodeBack, szFaceUtf8);
 	PreviewSetStyle(PreviewStyle_Bold, iPt, true, false, crText, crBack, szFaceUtf8);
@@ -3731,6 +3600,10 @@ static void PreviewSetupStyles() noexcept {
 	PreviewSetStyle(PreviewStyle_InlineCode, iPt, false, false, crCodeText, crCodeBack, szFaceUtf8);
 	PreviewSetStyle(PreviewStyle_Link, iPt, false, false, crLink, crBack, szFaceUtf8, true);
 	PreviewSetStyle(PreviewStyle_Dim, iPtDim, false, false, crQuote, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Del, iPt, false, true, crQuote, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Table, iPt, false, false, crText, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_TableHead, iPt, true, false, crText, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Task, iPt, true, false, crHead, crBack, szFaceUtf8);
 
 	// Match the editor's zoom and line pitch now that every style is in place.
 	PreviewSyncZoom();
@@ -3902,142 +3775,37 @@ static void PreviewRender() noexcept {
 	SciCall_GetText(static_cast<int>(cbText) + 1, pszText);
 	pszText[cbText] = '\0';
 
-	const size_t cbSource = static_cast<size_t>(cbText);
-	if (cbSource > (SIZE_MAX / 4)) {
-		NP2HeapFree(pszText);
+	bool bRendered = MdPreviewRender(pszText, static_cast<size_t>(cbText));
+	NP2HeapFree(pszText);
+	if (!bRendered) {
 		return;
 	}
-	PreviewOutReset(cbSource * 4 + 256);
-
-	bool bFence = false;
-	const char *p = pszText;
-	const char *pEnd = pszText + cbSource;
-	while (p < pEnd) {
-		const char *pLine = p;
-		while (p < pEnd && *p != '\n') {
-			p++;
-		}
-		int iLen = static_cast<int>(p - pLine);
-		if (iLen > 0 && pLine[iLen - 1] == '\r') {
-			iLen--;
-		}
-		if (p < pEnd) {
-			p++;
-		}
-
-		if (iLen >= 3 && pLine[0] == '`' && pLine[1] == '`' && pLine[2] == '`') {
-			bFence = !bFence;
-			continue;
-		}
-		if (bFence) {
-			PreviewOutAdd(pLine, iLen, PreviewStyle_Code);
-			PreviewOutAddStr("\n", PreviewStyle_Code);
-			continue;
-		}
-		if (iLen > 0 && pLine[0] == '#') {
-			int iHashes = 0;
-			while (iHashes < iLen && pLine[iHashes] == '#') {
-				iHashes++;
-			}
-			if (iHashes <= 6 && (iHashes == iLen || pLine[iHashes] == ' ' || pLine[iHashes] == '\t')) {
-				const int iStyle = (iHashes == 1) ? PreviewStyle_H1 :
-					(iHashes == 2) ? PreviewStyle_H2 : (iHashes == 3) ? PreviewStyle_H3 : PreviewStyle_H4;
-				int j = iHashes;
-				while (j < iLen && (pLine[j] == ' ' || pLine[j] == '\t')) {
-					j++;
-				}
-				PreviewAddInline(pLine + j, iLen - j, iStyle);
-				PreviewOutAddStr("\n", iStyle);
-				if (iHashes <= 2) {
-					PreviewOutAddStr("\n", PreviewStyle_Body);
-				}
-				continue;
-			}
-		}
-		if (iLen >= 3 && (pLine[0] == '-' || pLine[0] == '*' || pLine[0] == '_')) {
-			int j = 0;
-			while (j < iLen && pLine[j] == pLine[0]) {
-				j++;
-			}
-			if (j == iLen) {
-				for (int k = 0; k < 32; k++) {
-					PreviewOutAddStr("\xE2\x94\x80", PreviewStyle_Dim);
-				}
-				PreviewOutAddStr("\n", PreviewStyle_Dim);
-				continue;
-			}
-		}
-		if (iLen > 0 && pLine[0] == '>') {
-			int j = 1;
-			while (j < iLen && (pLine[j] == ' ' || pLine[j] == '\t')) {
-				j++;
-			}
-			PreviewOutAddStr("  ", PreviewStyle_Quote);
-			PreviewAddInline(pLine + j, iLen - j, PreviewStyle_Quote);
-			PreviewOutAddStr("\n", PreviewStyle_Quote);
-			continue;
-		}
-		if (iLen > 0 && pLine[0] == '|') {
-			// tables keep their pipes, the mono font makes the columns line up
-			PreviewOutAdd(pLine, iLen, PreviewStyle_Code);
-			PreviewOutAddStr("\n", PreviewStyle_Code);
-			continue;
-		}
-
-		int iIndent = 0;
-		while (iIndent < iLen && pLine[iIndent] == ' ') {
-			iIndent++;
-		}
-		int iMarker = -1;
-		if (iIndent + 1 < iLen
-			&& (pLine[iIndent] == '-' || pLine[iIndent] == '*' || pLine[iIndent] == '+')
-			&& (pLine[iIndent + 1] == ' ' || pLine[iIndent + 1] == '\t')) {
-			iMarker = iIndent + 2;
-		} else if (pLine[iIndent] >= '0' && pLine[iIndent] <= '9') {
-			int k = iIndent;
-			while (k < iLen && pLine[k] >= '0' && pLine[k] <= '9') {
-				k++;
-			}
-			if (k + 1 < iLen && pLine[k] == '.' && (pLine[k + 1] == ' ' || pLine[k + 1] == '\t')) {
-				iMarker = k + 2;
-			}
-		}
-		if (iMarker > 0) {
-			for (int k = 0; k < iIndent; k += 2) {
-				PreviewOutAddStr("    ", PreviewStyle_Body);
-			}
-			PreviewOutAddStr("\xE2\x80\xA2  ", PreviewStyle_Body);
-			PreviewAddInline(pLine + iMarker, iLen - iMarker, PreviewStyle_Body);
-			PreviewOutAddStr("\n", PreviewStyle_Body);
-			continue;
-		}
-
-		PreviewAddInline(pLine, iLen, PreviewStyle_Body);
-		PreviewOutAddStr("\n", PreviewStyle_Body);
-	}
-	NP2HeapFree(pszText);
 
 	SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
 	SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
-	if (s_previewOut.cb > 0) {
-		SendMessage(hwndPreview, SCI_APPENDTEXT, static_cast<WPARAM>(s_previewOut.cb),
-			AsInteger<LPARAM>(s_previewOut.psz));
-		// A single styling buffer feed mirrors what a lexer does through SCI_SETSTYLINGEX,
-		// which goes through Document::SetStyles instead of the incremental SetStyling path.
-		LPSTR pszStyles = static_cast<LPSTR>(NP2HeapAlloc(s_previewOut.cb + 1));
+	const size_t cbRender = MdPreviewLength();
+	if (cbRender > 0) {
+		SendMessage(hwndPreview, SCI_APPENDTEXT, static_cast<WPARAM>(cbRender),
+			AsInteger<LPARAM>(MdPreviewText()));
+		// A single styling buffer feed mirrors what a lexer does through
+		// SCI_SETSTYLINGEX, which goes through Document::SetStyles instead of the
+		// incremental SetStyling path.
+		LPSTR pszStyles = static_cast<LPSTR>(NP2HeapAlloc(cbRender + 1));
 		if (pszStyles != nullptr) {
-			ZeroMemory(pszStyles, s_previewOut.cb + 1);
+			ZeroMemory(pszStyles, cbRender + 1);
 			size_t iPos = 0;
-			for (int i = 0; i < s_previewOut.cRuns && iPos < s_previewOut.cb; i++) {
-				size_t cbRun = s_previewOut.runs[i].iLen;
-				if (cbRun > s_previewOut.cb - iPos) {
-					cbRun = s_previewOut.cb - iPos;
+			const int cRuns = MdPreviewRunCount();
+			const MdPreviewRun *pRuns = MdPreviewRuns();
+			for (int i = 0; i < cRuns && iPos < cbRender; i++) {
+				size_t cbRun = static_cast<size_t>(pRuns[i].iLen);
+				if (cbRun > cbRender - iPos) {
+					cbRun = cbRender - iPos;
 				}
-				memset(pszStyles + iPos, s_previewOut.runs[i].iStyle, cbRun);
+				memset(pszStyles + iPos, pRuns[i].iStyle, cbRun);
 				iPos += cbRun;
 			}
 			SendMessage(hwndPreview, SCI_STARTSTYLING, 0, 0);
-			SendMessage(hwndPreview, SCI_SETSTYLINGEX, static_cast<WPARAM>(s_previewOut.cb),
+			SendMessage(hwndPreview, SCI_SETSTYLINGEX, static_cast<WPARAM>(cbRender),
 				AsInteger<LPARAM>(pszStyles));
 			NP2HeapFree(pszStyles);
 		}

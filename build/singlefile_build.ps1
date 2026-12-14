@@ -167,9 +167,19 @@ if ($LASTEXITCODE -ne 0) { throw "link matepath.exe failed`n$log" }
 # ---- Notepad5: one object set, English resources in the exe, Chinese DLL inside ----
 $npSrc = @(Get-ChildItem 'src\*.cpp' | ForEach-Object { $_.FullName }) +
          @(Get-ChildItem 'src\EditLexers\*.cpp' | ForEach-Object { $_.FullName })
-$npInc = @('-Isrc', '-Isrc\EditLexers', '-Iscintilla\include')
+$npInc = @('-Isrc', '-Isrc\EditLexers', '-Imd4c', '-Iscintilla\include')
 Compile-All $npSrc ($defs + $cxxf + $npInc) 'notepad'
 $npObj = @(Get-ChildItem "$objDir\notepad-*.obj" | ForEach-Object { $_.FullName })
+
+# ---- md4c: the Markdown parser behind the preview pane ----
+# md4c is plain C99 and casts void* all over the place, so it has to be built as
+# C; compiling it with the C++ front end stops at the first malloc() assignment.
+# Keeping it in its own tag keeps it out of the notepad-* object glob.
+# -Os: the parser is not the hot path of the editor, and it keeps ~20 KB out of
+# the exe compared with -O2
+$mdSrc = @('md4c\md4c.c', 'md4c\entity.c')
+Compile-All $mdSrc ($defs + @('-x', 'c', '-std=gnu11', '-Os', '-fomit-frame-pointer', '-flto', '-Wall', '-Imd4c')) 'md4c'
+$mdObj = @(Get-ChildItem "$objDir\md4c-*.obj" | ForEach-Object { $_.FullName })
 Compile-Rc 'src\Notepad4.rc' @('-I', 'src') 'notepad-rc' "$outAbs\notepad_en.res"
 
 $embedRc = "$outAbs\embed.rc"
@@ -184,7 +194,7 @@ $lines = @('#include <winresrc.h>',
 if ($LASTEXITCODE -ne 0) { throw "windres failed on $embedRc" }
 
 $exe = "$outAbs\Notepad5.exe"
-$linkInputs = @($npObj) + @("$outAbs\notepad_en.res")
+$linkInputs = @($npObj) + @($mdObj) + @("$outAbs\notepad_en.res")
 if ($Layout -eq 'embedded') {
     $linkInputs += $embedRes
 }
