@@ -13,6 +13,7 @@ x64 与 win32 各三套：单文件（中英合一）、中文目录版、英文
 - **双击 / 中键关闭标签**：指针在标签上双击，或按鼠标中键，直接关掉那个标签；有未保存内容照常提示。点 `×` 不会误伤相邻标签（连点 500 ms 内不再响应双击关闭）。
 - **启动行为可选**：「设置 → 其他设置 → 启动时恢复上次的文档」。默认**不勾**，启动就是一个空白文档；勾上后下次启动恢复上次关闭时的全部标签，并回到当时的活动标签。
 - 关窗时仍会写会话记录，所以打开开关后**下一次启动立刻生效**，不用先跑一轮。
+- **右键「打开链接」按需出现**：光标下的词或选中的文字确实是链接、本地路径、文件夹、邮箱或 `www.` 时才有这一项，纯文字上右键直接从「撤销」开始。
 
 ### 三套包的区别
 
@@ -45,6 +46,7 @@ Three packages per architecture (x64 / win32): single-file (both languages), Chi
 - **Close a tab with a double click or the middle button**: the tab under the pointer closes, and a dirty document still prompts. The `×` never closes a neighbour by accident (double-click closing is ignored for 500 ms after a mouse close).
 - **Startup behaviour is a setting**: *Settings → Other Settings → Restore Last Session at Startup*. Unticked by default, so a start is a blank document; ticked, the next start brings back every tab that was open when the last window closed, with the same active tab.
 - The session file is still written on exit, so turning the switch on **takes effect on the very next start**.
+- **"Open Link" appears only when it can act**: the row is there when the word under the caret or the selection really is a link, local path, folder, e-mail address or `www.` name; right-clicking plain text starts at Undo.
 
 ### The three packages
 
