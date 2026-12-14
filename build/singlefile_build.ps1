@@ -43,6 +43,20 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Native tools report warnings on stderr (ld always warns about the missing
+# entry point when linking a resource-only DLL). With ErrorActionPreference
+# set to Stop that turns a successful run into a terminating error, so the
+# output is captured here and the exit code alone decides the outcome.
+function Invoke-Tool([string]$exe, [string[]]$toolArgs) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $exe @toolArgs 2>&1 | Out-String
+    } finally {
+        $ErrorActionPreference = $old
+    }
+}
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
@@ -136,14 +150,14 @@ function Compile-All([string[]]$sources, [string[]]$flags, [string]$tag, [int]$p
 
 function Compile-Rc([string]$rc, [string[]]$extra, [string]$tag, [string]$out) {
     $args = $rcf + $extra + @($rc, '-o', $out)
-    $log = & $windres @args 2>&1
+    $log = Invoke-Tool -exe $windres -toolArgs $args
     if ($LASTEXITCODE -ne 0) { throw "windres failed on $rc`n$log" }
     "${tag}: " + (Get-Item $out).Length + " bytes"
 }
 
 # Resource-only satellite DLL, same shape as build\mingw\build_locale.bat.
 function New-LocaleDll([string]$res, [string]$dll, [string]$tag) {
-    $log = & $gxx '-shared' '-nostdlib' '-Wl,--no-insert-timestamp' '-o' $dll $res 2>&1
+    $log = Invoke-Tool -exe $gxx -toolArgs @('-shared', '-nostdlib', '-Wl,--no-insert-timestamp', '-o', $dll, $res)
     if ($LASTEXITCODE -ne 0) { throw "link $tag failed`n$log" }
     "{0}: {1:N0} bytes" -f $tag, (Get-Item $dll).Length
 }
@@ -160,7 +174,7 @@ Compile-All $matepathSrc ($defs + $cxxf) 'matepath'
 $mpObj = @(Get-ChildItem "$objDir\matepath-*.obj" | ForEach-Object { $_.FullName })
 Compile-Rc 'matepath\src\matepath.rc' @() 'matepath-rc' "$outAbs\matepath_en.res"
 $mpExe = "$outAbs\matepath.exe"
-$log = & $gxx (@($mpObj) + @("$outAbs\matepath_en.res") + $ldf + $libs + @('-o', $mpExe)) 2>&1
+$log = Invoke-Tool -exe $gxx -toolArgs (@($mpObj) + @("$outAbs\matepath_en.res") + $ldf + $libs + @('-o', $mpExe))
 if ($LASTEXITCODE -ne 0) { throw "link matepath.exe failed`n$log" }
 "matepath.exe: {0:N0} bytes" -f (Get-Item $mpExe).Length
 
@@ -201,7 +215,7 @@ if ($Layout -eq 'embedded') {
 $linkArgs = $linkInputs +
             @('-L', (Split-Path -Parent (Resolve-Path $scintillaLib))) +
             @('-lscintilla') + $libs + $ldf + @('-o', $exe)
-$log = & $gxx @linkArgs 2>&1
+$log = Invoke-Tool -exe $gxx -toolArgs $linkArgs
 if ($LASTEXITCODE -ne 0) { throw "link Notepad5.exe failed`n$log" }
 "Notepad5.exe: {0:N0} bytes" -f (Get-Item $exe).Length
 
@@ -222,3 +236,5 @@ if ($Layout -eq 'folder') {
 }
 
 "done: $outDir"
+
+

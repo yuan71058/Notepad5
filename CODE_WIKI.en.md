@@ -1,6 +1,6 @@
 # Notepad5 Code Wiki
 
-This document describes the working tree at `E:\SRC\notepad4-main`, version `26.21.6392` (upstream `r6392`, `VERSION_HASH 2ae1e9e5`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
+This document describes the working tree at `E:\SRC\notepad4-main`, version `26.22.6392` (upstream `r6392`, `VERSION_HASH 2ae1e9e5`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
 
 Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the release is a single exe carrying both Chinese and English UI, and the matepath file browser is compiled into that exe. Project files and source file names are still upstream's `Notepad4.*`; only the executable name and the product identifiers inside resources say Notepad5.
 
@@ -240,6 +240,16 @@ Solid table rules: the border characters are demoted to `PreviewStyle_TableGrid`
 
 Commands: `IDM_VIEW_MARKDOWN_PREVIEW` (`src/resource.h`, 40542, `Ctrl+Alt+M`, on the toolbar and in the View menu), toggled by `PreviewShow()` from `MsgCommand` (7075) and ticked from `bPreviewVisible` in `MsgInitMenu` (5892). `md4c/*.c` must be compiled as C (`-x c -std=gnu11`); as C++ it fails on implicit `void*` conversions.
 
+### 5.9 Closing tabs with the mouse, and the startup session
+
+The tab strip is an owner-drawn `SysTabControl32` and its mouse messages are handled in `TabSubclassProc` (around 4445): `WM_LBUTTONUP` inside `TabCloseRect()` closes the tab, `WM_MBUTTONUP` (middle click) closes the tab under the pointer, and `WM_LBUTTONDBLCLK` (double click) does the same. The double-click branch has two extra guards — a hit inside the close button is ignored (the first click already closed that tab, so the second one would land on the tab that slid up), and so is a click within 500 ms of the previous mouse close (`s_dwTabCloseTick`), so a fast double click cannot close two tabs. Both paths end in `TabCloseIndex()` → `TabCloseActive()`, so a dirty document still prompts, and the last tab is reused as "File → New" instead of closing the window.
+
+Startup behaviour is driven by `bRestoreSession` (near `src/Notepad4.cpp:164`, default `false`), ini key `[Settings2] RestoreSession`, menu item `IDM_SET_RESTORE_SESSION` (`src/resource.h`, 40590, *Settings → Other Settings → Restore Last Session at Startup*).
+
+- `Session_Save()` (around 12124) **always** writes `<config dir>\Session\session.txt` on exit (`active=<tab index>` plus one `file=<path>` per line, UTF-8, with `count=` written last so a truncated write is recognizable), so flipping the switch on takes effect on the very next start.
+- `Session_Restore()` (around 12182) returns immediately while `bRestoreSession` is false — a start is then a blank document. When it is true, the three "the user asked for something else" cases (file on the command line, document already has content, new from clipboard) still win, then each file is loaded with `FileLoad()` and the active tab restored.
+- `Recover_RestoreSession()` in the same place is the separate crash-snapshot prompt; snapshots cover unsaved content only.
+
 ## 6. Settings and UI language
 
 - INI: `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, or `Notepad5.ini` beside the exe in portable mode (the unpacked resources and the `AutoSave` / `Recover` / `Session` folders stay there too).
@@ -288,12 +298,12 @@ The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mi
 ### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.22.6392 -Arch all -Layout langs
 ```
 
 `-Layout` takes `embedded`, `folder`, `folder-zh`, `folder-en`, `both`, `all` or `langs`. Shipping uses `langs`: three packages per architecture — single-file `Notepad5-<ver>-win64.zip`, Chinese folder `Notepad5-<ver>-win64-zh-folder.zip`, English folder `Notepad5-<ver>-win64-en-folder.zip` (win32 likewise) — six zips, twelve files. `all` and `both` mean single-file plus the bilingual folder build only (two per architecture), because `singlefile_build.ps1` produces just `Folder_<arch>`; without `Folder_<arch>_zh` / `_en` output there is nothing to pack. The bilingual folder build is not published either (output folders carry the `_zh` / `_en` suffix, zip names the `-zh-folder` / `-en-folder` one).
 
-Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.21.6392`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
+Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.22.6392`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
 
 The pack script also refuses to run when `Notepad5.exe` in the output folder is older than the newest file under `src\`, `matepath\src\` or `locale\`, printing the rebuild command instead — that guard exists because a stale embedded binary once shipped with a fixed bug missing.
 
@@ -380,7 +390,7 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 ## 11. Documentation map
 
 - `readme.md` / `readme.en.md`: features, upgrading, build entry points.
-- `doc/release-notes-v26.21.6392.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
+- `doc/release-notes-v26.22.6392.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
 - Chinese version of this document: `CODE_WIKI.md`.
 - `doc/release.md`: upstream version history and system requirements (upstream view).
 - `doc/Readme.txt`: Notepad2-era historical notes.
@@ -388,3 +398,4 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 - `build/mingw/pack_docs/`: source of the package readmes.
 
 > Line numbers were verified against this tree; if they no longer match after edits, search by function name.
+

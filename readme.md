@@ -52,17 +52,17 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.21.6392-win64.zip` | x64 | 单文件版，推荐 |
-| `Notepad5-v26.21.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
+| `Notepad5-v26.22.6392-win64.zip` | x64 | 单文件版，推荐 |
+| `Notepad5-v26.22.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
 
 **目录版**——`matepath.exe`（及中文 DLL）就在 exe 旁边，运行期不写用户目录；按默认界面语言分两种：
 
 | 包 | 架构 | 界面语言 |
 | --- | :---: | --- |
-| `Notepad5-v26.21.6392-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
-| `Notepad5-v26.21.6392-win32-zh-folder.zip` | x86 | **中文**，同上 |
-| `Notepad5-v26.21.6392-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
-| `Notepad5-v26.21.6392-win32-en-folder.zip` | x86 | **英文**，同上 |
+| `Notepad5-v26.22.6392-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
+| `Notepad5-v26.22.6392-win32-zh-folder.zip` | x86 | **中文**，同上 |
+| `Notepad5-v26.22.6392-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
+| `Notepad5-v26.22.6392-win32-en-folder.zip` | x86 | **英文**，同上 |
 
 想要「目录版 + 跟随系统语言」的双语目录版，用 `build\singlefile_build.ps1 -Layout folder` 自行编译，不随发布提供。
 
@@ -98,9 +98,10 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 ### 多标签编辑
 - 拖入或打开多个文件各占一个标签，打开第二个文件后标签栏自动出现。
 - 每个标签独立保存编码、换行格式、语法方案、撤销历史、光标与滚动位置。
-- 每个标签右侧带 `×` 关闭按钮；标签少时最宽 240 px，多了按窗口宽度平分并自动缩窄（最小 64 px，均按 DPI 缩放）。
+- 每个标签右侧带 `×` 关闭按钮；**双击标签、或用鼠标中键点标签**也能直接关掉它（有未保存内容仍会提示）。
 - 标签右键菜单：**关闭标签 / 关闭其他标签 / 全部关闭**；「文件」菜单也新增 **关闭标签**。
 - 关闭窗口或退出时逐个标签提示保存，不会漏存。
+- **启动行为可选**：「设置 → 其他设置 → 启动时恢复上次的文档」勾上则下次启动恢复上次关闭的全部标签，不勾（默认）就只开一个空白文档。
 - **全部保存**：工具栏图标与「文件 → 全部保存」（`Ctrl+Alt+Shift+S`）一次保存所有改动过的标签，未命名的仍逐个询问保存位置。
 - **跨标签查找 / 替换**：查找与替换对话框底部勾「在所有标签中搜索」，查找下一个 / 上一个会顺着标签环绕着找，命中就切标签并选中；查找全部跨标签统计、着色标记，并弹出一张命中列表，双击或回车直接跳到那一处；替换全部逐个标签执行，每个文档各留一条撤销记录。
 - **视图设置按标签记忆**：缩放、空白符、行尾符、缩进参考线、长行标记各标签各一份，切过去恢复、切回来还原，新建标签继承当前设置。
@@ -209,7 +210,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # 若 doc\release-notes-<版本>.md 存在，会一并复制成 build\release\发布说明-<版本>.md
 # 打完包会在 HEAD 建附注 tag v<版本> 并推送到 origin(Gitee) 与 github(GitHub)
 # 同名 tag 已存在时不移动（-Retag 强制移动，-NoTag 跳过）
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.22.6392 -Arch all -Layout langs
 ```
 
 脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：每种布局（含语言变体）每个架构编一套目标文件，因为内嵌开关与默认语言不同、不能共用；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，单文件版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL，英文版不放），靠 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>` 走读取与默认语言路径。所有布局都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。
@@ -243,3 +244,4 @@ BSD 3-Clause，沿用上游，见 [License.txt](License.txt)。Scintilla 5.6.9 �
 - Gitee：<https://gitee.com/yuan71058/notepad5>
 - GitHub：<https://github.com/yuan71058/Notepad5>
 - 上游：<https://github.com/zufuliu/notepad4>
+

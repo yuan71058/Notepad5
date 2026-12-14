@@ -160,6 +160,9 @@ bool bShowCodeFolding;
 extern CallTipInfo callTipInfo;
 static bool bViewWhiteSpace;
 static bool bViewEOLs;
+// reopen the documents of the last run (Settings > Other Settings). Off by
+// default: a start is a blank document unless the user asked otherwise.
+static bool bRestoreSession = false;
 
 // DBCS code page
 int		iDefaultCodePage;
@@ -1841,6 +1844,9 @@ static void PanelsFollowDocument() noexcept {
 static int s_iTabHot = -1;
 // index of the tab whose close button is under the mouse, or -1
 static int s_iTabHotClose = -1;
+// tick of the last tab closed by the mouse: a double click that follows the close
+// button must not close the tab that slid under the pointer
+static DWORD s_dwTabCloseTick = 0;
 // scaled copy of the UI font used for the tab labels
 static HFONT s_hTabFont = nullptr;
 void UpdateStatusbar() noexcept;
@@ -4491,6 +4497,37 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 		ReleaseDC(hwnd, hdc);
 		return result;
 	}
+	if (msg == WM_MBUTTONUP || msg == WM_LBUTTONDBLCLK) {
+		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+		if (msg == WM_MBUTTONUP) {
+			// middle click closes the tab under the pointer, like a browser
+			TCHITTESTINFO hti{};
+			hti.pt = pt;
+			const int index = static_cast<int>(SendMessage(hwnd, TCM_HITTEST, 0, AsInteger<LPARAM>(&hti)));
+			if (index >= 0) {
+				TabCloseIndex(index);
+				return 0;
+			}
+		} else {
+			// double click closes the tab too, but not on the close button: the first
+			// click there has already closed the tab, and the second one would land on
+			// whichever tab slid under the pointer
+			TCHITTESTINFO hti{};
+			hti.pt = pt;
+			const int index = static_cast<int>(SendMessage(hwnd, TCM_HITTEST, 0, AsInteger<LPARAM>(&hti)));
+			if (index >= 0) {
+				RECT rcItem{};
+				RECT rcClose;
+				SendMessage(hwnd, TCM_GETITEMRECT, index, AsInteger<LPARAM>(&rcItem));
+				TabCloseRect(rcItem, rcClose);
+				const bool bJustClosed = (GetTickCount() - s_dwTabCloseTick) < 500;
+				if (!PtInRect(&rcClose, pt) && !bJustClosed) {
+					TabCloseIndex(index);
+					return 0;
+				}
+			}
+		}
+	}
 	if (msg == WM_LBUTTONUP || msg == WM_RBUTTONUP) {
 		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		TCHITTESTINFO hti{};
@@ -4507,6 +4544,7 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 			RECT rcClose;
 			TabCloseRect(rcItem, rcClose);
 			if (PtInRect(&rcClose, pt)) {
+				s_dwTabCloseTick = GetTickCount();
 				TabCloseIndex(index);
 				return 0;
 			}
@@ -5981,6 +6019,7 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 	CheckCmd(hmenu, IDM_VIEW_NOSAVERECENT, bSaveRecentFiles);
 	CheckCmd(hmenu, IDM_VIEW_NOSAVEFINDREPL, bSaveFindReplace);
+	CheckCmd(hmenu, IDM_SET_RESTORE_SESSION, bRestoreSession);
 	CheckCmd(hmenu, IDM_VIEW_SAVEBEFORERUNNINGTOOLS, bSaveBeforeRunningTools);
 	CheckCmd(hmenu, IDM_SET_OPEN_FOLDER_MATEPATH, bOpenFolderWithMatepath);
 
@@ -7683,6 +7722,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		bSaveFindReplace = !bSaveFindReplace;
 		break;
 
+	case IDM_SET_RESTORE_SESSION:
+		bRestoreSession = !bRestoreSession;
+		break;
+
 	case IDM_VIEW_SAVEBEFORERUNNINGTOOLS:
 		bSaveBeforeRunningTools = !bSaveBeforeRunningTools;
 		break;
@@ -8604,6 +8647,8 @@ void LoadSettings() noexcept {
 	bSaveRecentFiles = iValue & true;
 	iMaxRecentFiles = max(iValue >> 1, MRU_MAXITEMS);
 	bSaveFindReplace = section.GetBool(L"SaveFindReplace", false);
+	// startup behaviour: a blank document unless the user asked for the last session
+	bRestoreSession = section.GetBool(L"RestoreSession", false);
 	iValue = section.GetInt(L"FindReplaceOption", FindReplaceOption_Default);
 	iFindReplaceOption = iValue & 15;
 	efrData.option = iValue >> 4;
@@ -8920,6 +8965,7 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	int iValue = (iMaxRecentFiles << 1) | static_cast<int>(bSaveRecentFiles);
 	section.SetIntEx(L"SaveRecentFiles", iValue, MRU_MAXITEMS << 1);
 	section.SetBoolEx(L"SaveFindReplace", bSaveFindReplace, false);
+	section.SetBoolEx(L"RestoreSession", bRestoreSession, false);
 	iValue = iFindReplaceOption | ((efrData.option & FindReplaceOption_BehaviorMask) << 4);
 	section.SetIntEx(L"FindReplaceOption", iValue, FindReplaceOption_Default);
 	// always persisted, see the matching comment in LoadSettings()
@@ -12125,6 +12171,8 @@ void Session_Save() noexcept {
 	if (s_iTabCount == 0) {
 		return;
 	}
+	// written even while RestoreSession is off: turning the setting on has to take
+	// effect on the very next start, not one run later
 	TabSaveState();
 	WCHAR tchPath[MAX_PATH];
 	Session_GetFilePath(tchPath, COUNTOF(tchPath));
@@ -12180,6 +12228,10 @@ static bool Session_StartsWith(LPCWSTR pszText, LPCWSTR pszPrefix) noexcept {
 }
 
 void Session_Restore() noexcept {
+	// Settings > Other Settings: off by default, so a start is a blank document
+	if (!bRestoreSession) {
+		return;
+	}
 	// a document was named on the command line, the user asked for that one
 	if (!StrIsEmpty(szCurFile) || SciCall_GetLength() != 0 || flagNewFromClipboard) {
 		return;

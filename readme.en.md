@@ -52,17 +52,17 @@ Every package carries the same features; pick whichever packaging you prefer.
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.21.6392-win64.zip` | x64 | single-file build, recommended |
-| `Notepad5-v26.21.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
+| `Notepad5-v26.22.6392-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.22.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
 
 **Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; two language flavours:
 
 | Package | Arch | UI language |
 | --- | :---: | --- |
-| `Notepad5-v26.21.6392-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
-| `Notepad5-v26.21.6392-win32-zh-folder.zip` | x86 | **Chinese**, same |
-| `Notepad5-v26.21.6392-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
-| `Notepad5-v26.21.6392-win32-en-folder.zip` | x86 | **English**, same |
+| `Notepad5-v26.22.6392-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.22.6392-win32-zh-folder.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.22.6392-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.22.6392-win32-en-folder.zip` | x86 | **English**, same |
 
 Want a bilingual folder build (follows the system language)? Compile it yourself with `build\singlefile_build.ps1 -Layout folder`; it is not published.
 
@@ -99,9 +99,10 @@ Switch inside the program: **Settings → Language** offers System Language / En
 ### Multi-tab editing
 - Drop or open several files; each one gets its own tab, and the strip appears once the second file is open.
 - Every tab keeps its own encoding, line ends, lexer, undo history, caret and scroll position.
-- Each tab carries a `×` close button on its right; a tab is at most 240 px wide, then they split the strip width evenly and shrink as more open (down to 64 px, all DPI scaled).
+- Each tab carries a `×` close button on its right (a tab is at most 240 px wide, then they split the strip width evenly and shrink as more open, down to 64 px, all DPI scaled); **double-clicking a tab or middle-clicking it** closes that tab as well, and dirty documents still prompt.
 - Right-click a tab for **Close Tab / Close Other Tabs / Close All Tabs**; the *File* menu also gains **Close Tab**.
 - Closing the window walks every dirty tab, so nothing is silently lost.
+- **Startup behaviour**: *Settings → Other Settings → Restore Last Session at Startup*. Ticked, the next start brings back every tab that was open when the last window closed; unticked (the default) a start is a single blank document.
 - **Save All**: the toolbar icon and *File → Save All* (`Ctrl+Alt+Shift+S`) save every modified tab in one go; untitled tabs still ask for a path one by one.
 - **Find and replace across tabs**: tick *Search in all tabs* at the bottom of the Find and Replace dialogs. Find next / previous then walks the tabs, switching to the one with a hit and selecting it; Find all counts and marks the hits of every tab and opens a hit list where a double-click or Enter jumps to that match; Replace all edits every tab, each document keeping its own undo step.
 - **Per-tab view state**: zoom, whitespace and EOL display, indent guides and long line markers are stored per tab, restored when switching back, and inherited by a new tab.
@@ -210,7 +211,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # doc\release-notes-<ver>.md, when present, is copied to build\release\发布说明-<ver>.md
 # packing also creates an annotated tag v<ver> at HEAD and pushes it to origin (Gitee)
 # and github (GitHub); an existing tag is not moved (-Retag forces it, -NoTag skips)
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.22.6392 -Arch all -Layout langs
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.
@@ -244,3 +245,4 @@ BSD 3-Clause, inherited from upstream — see [License.txt](License.txt). Scinti
 - Gitee: <https://gitee.com/yuan71058/notepad5>
 - GitHub: <https://github.com/yuan71058/Notepad5>
 - Upstream: <https://github.com/zufuliu/notepad4>
+

@@ -674,6 +674,7 @@ BEGIN
 		END
 		POPUP "Other Sett&ings"
 		BEGIN
+			MENUITEM "Restore Last &Session at Startup",IDM_SET_RESTORE_SESSION
 			MENUITEM "Remember Recent &Files",		IDM_VIEW_NOSAVERECENT
 			MENUITEM "Remember &Search Options",	IDM_VIEW_NOSAVEFINDREPL
 		END

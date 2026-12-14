@@ -1,6 +1,6 @@
 # Notepad5 代码文档（Code Wiki）
 
-本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.21.6392`（上游 `r6392`，`VERSION_HASH 2ae1e9e5`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
+本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.22.6392`（上游 `r6392`，`VERSION_HASH 2ae1e9e5`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
 
 Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态改成一个 exe 同时带中英文界面，并把 matepath 文件浏览器一起编进去。工程文件、源码文件名仍是上游的 `Notepad4.*`，只有可执行文件名与资源里的产品标识换成了 Notepad5。
 
@@ -240,6 +240,16 @@ flowchart TB
 
 命令：`IDM_VIEW_MARKDOWN_PREVIEW`（`src/resource.h`，40542，`Ctrl+Alt+M`，工具栏与「视图」菜单各一份），`MsgCommand`（7075）切 `PreviewShow()`，`MsgInitMenu`（5892）按 `bPreviewVisible` 打勾。`md4c/*.c` 必须按 C 编译（`-x c -std=gnu11`），当 C++ 编会在 `void*` 隐式转换上报错。
 
+### 5.9 标签的关闭手势与启动时的会话
+
+标签栏是自绘的 `SysTabControl32`，鼠标消息在 `TabSubclassProc`（4445 附近）里处理：`WM_LBUTTONUP` 命中 `TabCloseRect()` 就关，`WM_MBUTTONUP`（中键）关掉指针下那个标签，`WM_LBUTTONDBLCLK`（双击）同样关。双击分支有两个额外判断——落点在关闭按钮内则忽略（第一次点击已经把标签关了，第二次会落到顶上来的另一个标签），以及距上一次鼠标关闭不足 500 ms（`s_dwTabCloseTick`）也忽略，避免连点误关。两条路径最后都走 `TabCloseIndex()` → `TabCloseActive()`，因此未保存的内容照常弹保存提示，只剩一个标签时按「文件 → 新建」原地复用。
+
+启动行为由 `bRestoreSession`（`src/Notepad4.cpp:164` 附近，默认 `false`）控制，ini 键 `[Settings2] RestoreSession`，菜单项 `IDM_SET_RESTORE_SESSION`（`src/resource.h`，40590，「设置 → 其他设置 → 启动时恢复上次的文档」）。
+
+- 关窗时 `Session_Save()`（12124 附近）**无条件**写 `<配置目录>\Session\session.txt`（`active=<活动标签号>` 加逐行 `file=<路径>`，UTF-8，最后写 `count=` 便于识别截断写），所以打开开关后下一次启动就能生效，不必先跑一轮。
+- 启动时 `Session_Restore()`（12182 附近）先看 `bRestoreSession`，为假直接返回 → 空白文档；为真再排除「命令行给了文件 / 已有内容 / 从剪贴板新建」三种情况，然后逐个 `FileLoad()` 并切回 `active`。
+- 同一函数还负责「上次没正常退出」的恢复提示 `Recover_RestoreSession()`，那是崩溃快照，与会话恢复是两套；快照只覆盖未保存内容。
+
 ## 6. 配置与界面语言
 
 - 配置文件：`%LOCALAPPDATA%\Notepad5\Notepad5.ini`（便携模式为 exe 同级 `Notepad5.ini`，此时释放的资源与 `AutoSave` / `Recover` / `Session` 也在 exe 目录）。
@@ -288,12 +298,12 @@ build\singlefile_build.ps1 x64   -Layout folder -UILanguage en   # 目录版（�
 ### 7.3 打包
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.22.6392 -Arch all -Layout langs
 ```
 
 `-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all` / `langs`，决定打哪几种包。发布用的是 `langs`：每架构三套，单文件版 `Notepad5-<ver>-win64.zip`、中文目录版 `Notepad5-<ver>-win64-zh-folder.zip`、英文目录版 `Notepad5-<ver>-win64-en-folder.zip`（win32 同理），共 6 个 zip（12 个文件）。`all` 与 `both` 都只指单文件版 + 双语目录版（每架构 2 个），因为 `singlefile_build.ps1` 只产出 `Folder_<arch>`，没有 `Folder_<arch>_zh` / `_en` 的编译产物时不能打；双语目录版也不随发布提供（编号后缀的目录名分别是 `_zh`/`_en`，zip 名用 `-zh-folder`/`-en-folder` 前缀）。
 
-单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.21.6392`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
+单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.22.6392`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
 
 打包脚本还会检查输出目录里的 `Notepad5.exe` 是否比 `src\` / `matepath\src\` / `locale\` 里最新的源文件更旧，旧了就报错并打印重编命令——避免把旧二进制打进新包。
 
@@ -380,7 +390,7 @@ classDiagram
 ## 11. 文档地图
 
 - `readme.md` / `readme.en.md`：功能、升级、构建入口。
-- `doc/release-notes-v26.21.6392.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
+- `doc/release-notes-v26.22.6392.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
 - 本文英文版：`CODE_WIKI.en.md`。
 - `doc/release.md`：上游版本历史与系统要求（上游视角，本分支的发布说明另发）。
 - `doc/Readme.txt`：Notepad2 时代的历史说明。
@@ -388,3 +398,4 @@ classDiagram
 - `build/mingw/pack_docs/`：包内中英文说明源文件。
 
 > 行号以本次核对为准；若代码改动后对不上，按函数名搜索即可。
+
