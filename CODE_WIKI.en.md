@@ -1,6 +1,6 @@
 # Notepad5 Code Wiki
 
-This document describes the working tree at `E:\SRC\notepad4-main`, version `26.22.6392` (upstream `r6392`, `VERSION_HASH 0bd04a79`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
+This document describes the working tree at `E:\SRC\notepad4-main`, version `26.23.6392` (upstream `r6392`, `VERSION_HASH 0bd04a79`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
 
 Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the release is a single exe carrying both Chinese and English UI, and the matepath file browser is compiled into that exe. Project files and source file names are still upstream's `Notepad4.*`; only the executable name and the product identifiers inside resources say Notepad5.
 
@@ -250,6 +250,14 @@ Startup behaviour is driven by `bRestoreSession` (near `src/Notepad4.cpp:164`, d
 - `Session_Restore()` (around 12182) returns immediately while `bRestoreSession` is false — a start is then a blank document. When it is true, the three "the user asked for something else" cases (file on the command line, document already has content, new from clipboard) still win, then each file is loaded with `FileLoad()` and the active tab restored.
 - `Recover_RestoreSession()` in the same place is the separate crash-snapshot prompt; snapshots cover unsaved content only.
 
+### 5.10 When the context menu offers Open Link
+
+`EditOpenSelection()` (`src/Edit.cpp`) is now `EditOpenSelectionCore(type, bExecute)`: the first half only acquires the target — selection text, or `EditGetStringAroundCaret()` for the word under the caret — strips quotes and decides whether it is a scheme URL, `www.`, an e-mail address or a local path, resolving link / line / column and the kind; the second half is the `switch` that acts on it (`ShellExecute`, `TryBrowseFile`, the anchor regex search). With `bExecute` false it stops after resolution: `EditOpenSelection()` passes true, `EditCanOpenPathOrLink()` passes false.
+
+`WM_CONTEXTMENU` (around `src/Notepad4.cpp:1460`) calls `EditCanOpenPathOrLink()` after `LoadMenu(IDR_POPUPMENU)` and before `TrackPopupMenuEx`; when it is false the handler `DeleteMenu`s `CMD_OPEN_PATH_OR_LINK` and drops any separator left in front of the first item (checking `GetMenuState(..., 0, MF_BYPOSITION) & MF_SEPARATOR` in a loop). The menu is a fresh `LoadMenu` copy per right-click, so the removal never leaks into the next one; `DestroyMenu` still runs at the end.
+
+The rule matches what a click would do: only `type != OpenSelectionType_None` counts as openable — link, file, folder, e-mail, `www.`; an `#anchor` is reported as `OpenSelectionType_Link` during the dry run, otherwise it would be treated as "nothing here" and hidden.
+
 ## 6. Settings and UI language
 
 - INI: `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, or `Notepad5.ini` beside the exe in portable mode (the unpacked resources and the `AutoSave` / `Recover` / `Session` folders stay there too).
@@ -298,12 +306,12 @@ The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mi
 ### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.22.6392 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.23.6392 -Arch all -Layout langs
 ```
 
 `-Layout` takes `embedded`, `folder`, `folder-zh`, `folder-en`, `both`, `all` or `langs`. Shipping uses `langs`: three packages per architecture — single-file `Notepad5-<ver>-win64.zip`, Chinese folder `Notepad5-<ver>-win64-zh-folder.zip`, English folder `Notepad5-<ver>-win64-en-folder.zip` (win32 likewise) — six zips, twelve files. `all` and `both` mean single-file plus the bilingual folder build only (two per architecture), because `singlefile_build.ps1` produces just `Folder_<arch>`; without `Folder_<arch>_zh` / `_en` output there is nothing to pack. The bilingual folder build is not published either (output folders carry the `_zh` / `_en` suffix, zip names the `-zh-folder` / `-en-folder` one).
 
-Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.22.6392`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
+Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.23.6392`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
 
 The pack script also refuses to run when `Notepad5.exe` in the output folder is older than the newest file under `src\`, `matepath\src\` or `locale\`, printing the rebuild command instead — that guard exists because a stale embedded binary once shipped with a fixed bug missing.
 
@@ -390,7 +398,7 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 ## 11. Documentation map
 
 - `readme.md` / `readme.en.md`: features, upgrading, build entry points.
-- `doc/release-notes-v26.22.6392.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
+- `doc/release-notes-v26.23.6392.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
 - Chinese version of this document: `CODE_WIKI.md`.
 - `doc/release.md`: upstream version history and system requirements (upstream view).
 - `doc/Readme.txt`: Notepad2-era historical notes.

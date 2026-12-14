@@ -294,6 +294,9 @@ enum OpenSelectionType {
 	OpenSelectionType_ContainingFolder,
 };
 void EditOpenSelection(OpenSelectionType type);
+// true when the caret or the selection holds a path, a link, an e-mail or an
+// in-document anchor, i.e. when "Open Link" would have something to act on
+bool EditCanOpenPathOrLink();
 
 // in Bridge.cpp
 bool	EditPrint(HWND hwndOwner, LPCWSTR pszDocTitle, BOOL bDefault) noexcept;

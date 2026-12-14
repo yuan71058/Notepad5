@@ -1485,6 +1485,18 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 				ClientToScreen(hwndEdit, &pt);
 			}
 			imenu = IDP_POPUP_SUBMENU_EDIT;
+			if (!EditCanOpenPathOrLink()) {
+				// nothing to open under the caret: drop the item and the separator it left
+				HMENU hsub = GetSubMenu(hmenu, imenu);
+				DeleteMenu(hsub, CMD_OPEN_PATH_OR_LINK, MF_BYCOMMAND);
+				while (GetMenuItemCount(hsub) > 0) {
+					const UINT state = GetMenuState(hsub, 0, MF_BYPOSITION);
+					if (state == static_cast<UINT>(-1) || !(state & MF_SEPARATOR)) {
+						break;
+					}
+					DeleteMenu(hsub, 0, MF_BYPOSITION);
+				}
+			}
 		}
 		break;
 

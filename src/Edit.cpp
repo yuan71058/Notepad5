@@ -7194,7 +7194,11 @@ static DWORD EditOpenSelectionCheckFile(LPCWSTR link, wchar_t (&path)[MAX_PATH*2
 	return dwAttributes;
 }
 
-void EditOpenSelection(OpenSelectionType type) {
+// Detect what sits under the caret or the selection and, when bExecute is true,
+// act on it. Returns the resolved kind; a value other than
+// OpenSelectionType_None means "there is something to open here". The dry run is
+// what the context menu uses to decide whether to show "Open Link" at all.
+static OpenSelectionType EditOpenSelectionCore(OpenSelectionType type, bool bExecute) {
 	Sci_Position cchSelection = SciCall_GetSelTextLength();
 	char *mszSelection = nullptr;
 	if (cchSelection != 0) {
@@ -7210,12 +7214,12 @@ void EditOpenSelection(OpenSelectionType type) {
 	}
 
 	if (mszSelection == nullptr) {
-		return;
+		return type;
 	}
 	cchSelection = strlen(mszSelection);
 	if (cchSelection == 0) {
 		NP2HeapFree(mszSelection);
-		return;
+		return type;
 	}
 
 	LPWSTR wszSelection = static_cast<LPWSTR>(NP2HeapAlloc((max<size_t>(MAX_PATH, cchSelection) + 32) * sizeof(WCHAR)));
@@ -7336,7 +7340,7 @@ void EditOpenSelection(OpenSelectionType type) {
 			link = wszSelection;
 		}
 
-		switch (type) {
+		if (bExecute) switch (type) {
 		case OpenSelectionType_Link:
 			ShellExecute(hwndMain, L"open", link, nullptr, nullptr, SW_SHOWNORMAL);
 			break;
@@ -7388,6 +7392,11 @@ void EditOpenSelection(OpenSelectionType type) {
 
 		default:
 			if (cchTextW > 1 && link[0] == L'#') {
+				// an in-document anchor, still something "Open Link" can act on
+				type = OpenSelectionType_Link;
+				if (!bExecute) {
+					break;
+				}
 				// regex find link anchor in current document
 				// html, markdown: (id | name) = [' | "] anchor [' | "]
 				mszSelection = static_cast<char *>(NP2HeapAlloc(kMaxRegexEscapeCount*cchSelection + 32));
@@ -7417,6 +7426,15 @@ void EditOpenSelection(OpenSelectionType type) {
 	}
 
 	NP2HeapFree(wszSelection);
+	return type;
+}
+
+void EditOpenSelection(OpenSelectionType type) {
+	EditOpenSelectionCore(type, true);
+}
+
+bool EditCanOpenPathOrLink() {
+	return EditOpenSelectionCore(OpenSelectionType_None, false) != OpenSelectionType_None;
 }
 
 //=============================================================================
