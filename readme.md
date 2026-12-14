@@ -207,6 +207,8 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # 打包：-Layout embedded|folder|folder-zh|folder-en|both|all|langs
 # langs 每个架构出三套：单文件版（中英合一）+ -zh-folder + -en-folder，产物在 build\release
 # 若 doc\release-notes-<版本>.md 存在，会一并复制成 build\release\发布说明-<版本>.md
+# 打完包会在 HEAD 建附注 tag v<版本> 并推送到 origin(Gitee) 与 github(GitHub)
+# 同名 tag 已存在时不移动（-Retag 强制移动，-NoTag 跳过）
 powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
 ```
 

@@ -297,6 +297,8 @@ build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
 
 打包脚本还会检查输出目录里的 `Notepad5.exe` 是否比 `src\` / `matepath\src\` / `locale\` 里最新的源文件更旧，旧了就报错并打印重编命令——避免把旧二进制打进新包。
 
+打完包脚本接着在 HEAD 处建一个附注 tag `v<版本>`（正文写打包所用的 commit、布局与架构），并推送到 `origin`（Gitee）与 `github`（GitHub）两个远端的同名 tag，保证包名里的版本号在库里一定有对应标签。同名 tag 已存在时不移动、只提示，避免重打同一版本改写已发布的标签；`-Retag` 强制移动，`-NoTag` 跳过打标签（本地试打时用）。
+
 文档文本放在 `build/mingw/pack_docs/README-zh.md`、`README-en.md`，打包时替换 `{VER}` 生成包内说明。
 
 ### 7.4 CI

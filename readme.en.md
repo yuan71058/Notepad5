@@ -208,6 +208,8 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # packages: -Layout embedded|folder|folder-zh|folder-en|both|all|langs
 # langs emits three per architecture: single-file (both languages) + -zh-folder + -en-folder
 # doc\release-notes-<ver>.md, when present, is copied to build\release\发布说明-<ver>.md
+# packing also creates an annotated tag v<ver> at HEAD and pushes it to origin (Gitee)
+# and github (GitHub); an existing tag is not moved (-Retag forces it, -NoTag skips)
 powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
 ```
 

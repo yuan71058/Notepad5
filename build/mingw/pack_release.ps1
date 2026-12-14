@@ -28,6 +28,8 @@
     .\pack_release.ps1 -Arch all
     .\pack_release.ps1 -Arch all -Layout both
     .\pack_release.ps1 -NoZip
+    .\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs   # packs and pushes the tag
+    .\pack_release.ps1 -NoTag                                         # local trial pack, no tag
 #>
 param(
     [string]$Version = 'v26.19.6392',
@@ -39,6 +41,10 @@ param(
     #           bilingual single-file plus the two language folders.
     [ValidateSet('embedded', 'folder', 'folder-zh', 'folder-en', 'both', 'all', 'langs')]
     [string]$Layout = 'embedded',
+    # A release is published together with its version tag, on both remotes.
+    # -NoTag skips that for local trial packs; -Retag moves an existing tag.
+    [switch]$NoTag,
+    [switch]$Retag,
     [switch]$NoZip
 )
 
@@ -225,4 +231,36 @@ if (Test-Path $notesSrc) {
                   [string][char]0x660E + "-$Version.md")
     Copy-Item $notesSrc (Join-Path $out $notesName) -Force
     $notesName
+}
+
+# Tag the release at HEAD and push it to both remotes, so a version number in
+# the zip names always has a matching tag in the repositories. The tag is
+# annotated and carries the packaged layouts; an existing tag is left untouched
+# unless -Retag was asked for, since a repack of the same version must not
+# rewrite what has already been published.
+if (-not $NoTag) {
+    Push-Location $repo
+    try {
+        $existing = git tag -l $Version
+        if ($existing -and -not $Retag) {
+            "tag $Version already exists - left in place (use -Retag to move it)"
+        } else {
+            if ($existing) {
+                git tag -d $Version | Out-Null
+            }
+            $head = (git rev-parse --short HEAD).Trim()
+            $subject = "Notepad5 $Version"
+            $body = "packed from $head`nlayouts: $($layouts -join ', ')`narchitectures: $($archs -join ', ')"
+            git tag -a $Version -m $subject -m $body
+            foreach ($remote in @('origin', 'github')) {
+                if (git remote | Select-String -SimpleMatch $remote) {
+                    git push $remote $Version
+                    if ($LASTEXITCODE -ne 0) { throw "failed to push tag $Version to $remote" }
+                }
+            }
+            "tag $Version pushed to origin and github"
+        }
+    } finally {
+        Pop-Location
+    }
 }

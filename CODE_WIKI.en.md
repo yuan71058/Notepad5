@@ -299,6 +299,8 @@ The pack script also refuses to run when `Notepad5.exe` in the output folder is 
 
 Package docs live in `build/mingw/pack_docs/README-zh.md` and `README-en.md`; `{VER}` is substituted at pack time.
 
+After packing, the script creates an annotated tag `v<version>` at HEAD (its body records the packed commit, layouts and architectures) and pushes it to both `origin` (Gitee) and `github` (GitHub), so a version number in a zip name always has a matching tag in the repositories. An existing tag is never moved automatically — a repack of the same version must not rewrite what was published; `-Retag` forces the move and `-NoTag` skips tagging for a local trial pack.
+
 ### 7.4 CI
 
 The upstream `appveyor.yml` and `.github/workflows/main.yml` are still in the tree, but this fork does not release through CI and has no build runs recorded; the pipelines are effectively unused.
