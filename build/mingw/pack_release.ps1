@@ -48,9 +48,16 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # ...\notepad4-m
 $out = Join-Path $repo 'build\release'
 $docs = Join-Path $PSScriptRoot 'pack_docs'
 $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
-# Fixed timestamp for every file inside the package: a repack that changes nothing
-# must produce byte-identical zips (same SHA-256 in the release notes).
-$packStamp = [datetime]::new(2026, 12, 8, 8, 0, 0)
+# Timestamp for every entry inside the package. Derived from the packaged exe's
+# own build time instead of a hard-coded constant: a repack that changes nothing
+# still yields byte-identical zips (so the same SHA-256), while Explorer shows a
+# date that matches the binary instead of looking like a stale build.
+function Get-PackStamp {
+    param([string]$Exe)
+    $t = (Get-Item $Exe).LastWriteTime
+    # zip stores mod times at 2-second granularity, pin the odd second too
+    return $t.AddTicks(-($t.Ticks % (2 * [TimeSpan]::TicksPerSecond)))
+}
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 # The folder the exe unpacks into carries the bare version, without the leading v
@@ -130,7 +137,9 @@ function New-Package {
         if (Test-Path $zip) { Remove-Item $zip -Force }
         Get-ChildItem $dir -Recurse -File -Include 'Notepad5.ini', 'matepath.ini' -ErrorAction SilentlyContinue | Remove-Item -Force
         # Zip stores each entry's mtime, so doc files rewritten on every run would
-        # change the archive hash even when nothing else did. Pin them.
+        # change the archive hash even when nothing else did. Pin them to the exe's
+        # own build time, which is stable for identical binaries.
+        $packStamp = Get-PackStamp $Exe
         Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.LastWriteTime = $packStamp }
         Get-ChildItem $dir -Recurse -Directory | ForEach-Object { $_.LastWriteTime = $packStamp }
         Push-Location $dir

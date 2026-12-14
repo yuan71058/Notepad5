@@ -293,7 +293,7 @@ build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
 
 `-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all` / `langs`，决定打哪几种包。发布用的是 `langs`：每架构三套，单文件版 `Notepad5-<ver>-win64.zip`、中文目录版 `Notepad5-<ver>-win64-zh-folder.zip`、英文目录版 `Notepad5-<ver>-win64-en-folder.zip`（win32 同理），共 6 个 zip（12 个文件）。`all` 与 `both` 都只指单文件版 + 双语目录版（每架构 2 个），因为 `singlefile_build.ps1` 只产出 `Folder_<arch>`，没有 `Folder_<arch>_zh` / `_en` 的编译产物时不能打；双语目录版也不随发布提供（编号后缀的目录名分别是 `_zh`/`_en`，zip 名用 `-zh-folder`/`-en-folder` 前缀）。
 
-单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.21.6392`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）时间戳钉死，并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致。
+单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.21.6392`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
 
 打包脚本还会检查输出目录里的 `Notepad5.exe` 是否比 `src\` / `matepath\src\` / `locale\` 里最新的源文件更旧，旧了就报错并打印重编命令——避免把旧二进制打进新包。
 
