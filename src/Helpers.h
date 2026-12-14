@@ -1131,8 +1131,16 @@ inline void SendWMCommandOrBeep(HWND hwnd, UINT id) noexcept {
 
 HMODULE LoadLocalizedResourceDLL(UINT lang, LPCWSTR dllName) noexcept;
 
+// A Notepad5.ini next to the exe selects portable mode, the same rule
+// FindIniFile() uses: settings, the unpacked resources and the AutoSave /
+// Recover / Session folders then stay in the program folder.
+bool IsPortableMode() noexcept;
+// %LOCALAPPDATA%\Notepad5, or the program folder in portable mode.
+bool GetAppDataFolder(LPWSTR lpszDir, int cchDir) noexcept;
+
 #if NP2_ENABLE_EMBED_MATEPATH || NP2_ENABLE_EMBED_LOCALE_DLL
-// %LOCALAPPDATA%\Notepad5\<version>, created on demand.
+// Where the embedded payloads are unpacked: %LOCALAPPDATA%\Notepad5\<version>,
+// or the program folder itself in portable mode. Created on demand.
 bool GetEmbeddedRuntimeDir(LPWSTR lpszDir, int cchDir) noexcept;
 // Write one embedded resource to disk when missing or when its size differs.
 bool ExtractEmbeddedResource(UINT id, LPCWSTR lpszPath) noexcept;

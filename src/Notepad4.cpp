@@ -9895,26 +9895,18 @@ void FindIniFile() noexcept {
 	WCHAR exeIni[MAX_PATH];
 	memcpy(exeIni, tchModule, nameIndex*sizeof(WCHAR));
 	lstrcpy(&exeIni[nameIndex], L"Notepad5.ini");
-	const bool portable = PathIsFile(exeIni);
+	const bool portable = IsPortableMode();
 	if (portable) {
 		lstrcpy(lpszIniFile, exeIni);
 		memcpy(appData, tchModule, nameIndex*sizeof(WCHAR));
 		appData[nameIndex] = L'\0';
+	} else if (GetAppDataFolder(appData, COUNTOF(appData))) {
+		lstrcpy(lpszIniFile, appData);
+		PathAppend(lpszIniFile, L"Notepad5.ini");
 	} else {
-		LPWSTR pszPath = nullptr;
-		// %LOCALAPPDATA%
-		// C:\Users\<username>\AppData\Local
-		// C:\Documents and Settings\<username>\Local Settings\Application Data
-		if (S_OK == SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &pszPath)) {
-			PathCombine(appData, pszPath, WC_Notepad5);
-			lstrcpy(lpszIniFile, appData);
-			PathAppend(lpszIniFile, L"Notepad5.ini");
-			CoTaskMemFree(pszPath);
-		} else {
-			lstrcpy(lpszIniFile, exeIni);
-			memcpy(appData, tchModule, nameIndex*sizeof(WCHAR));
-			appData[nameIndex] = L'\0';
-		}
+		lstrcpy(lpszIniFile, exeIni);
+		memcpy(appData, tchModule, nameIndex*sizeof(WCHAR));
+		appData[nameIndex] = L'\0';
 	}
 	WIN32_FILE_ATTRIBUTE_DATA data;
 	BOOL success = GetFileAttributesEx(lpszIniFile, GetFileExInfoStandard, &data);
@@ -11677,11 +11669,10 @@ void AutoSave_Stop(BOOL keepBackup) noexcept {
 LPCWSTR AutoSave_GetDefaultFolder() noexcept {
 	LPWSTR szFolder = szAutoSaveFolder;
 	if (StrIsEmpty(szFolder)) {
-		LPWSTR pszPath = nullptr;
-		const HRESULT hr = SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &pszPath);
-		if (hr == S_OK) {
-			PathCombine(szFolder, pszPath, WC_Notepad5);
-			CoTaskMemFree(pszPath);
+		WCHAR szBase[MAX_PATH];
+		// %LOCALAPPDATA%\Notepad5, or the program folder in portable mode
+		if (GetAppDataFolder(szBase, COUNTOF(szBase))) {
+			lstrcpy(szFolder, szBase);
 		} else {
 			GetModuleFileName(nullptr, szFolder, MAX_PATH);
 			PathRemoveFileSpec(szFolder);

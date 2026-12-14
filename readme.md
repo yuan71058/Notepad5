@@ -70,11 +70,11 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。
 
-**单文件版**包内除说明文件外只有一个 `Notepad5.exe`：英文资源直接编在 exe 里，中文的 `Notepad5.dll` / `matepath.dll` 内嵌、首次启动释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`；matepath 也内嵌，首次用「文件 → 浏览」或工具栏的「浏览」按钮（Ctrl+M）时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\`。
+**单文件版**包内除说明文件外只有一个 `Notepad5.exe`：英文资源直接编在 exe 里，中文的 `Notepad5.dll` / `matepath.dll` 内嵌、首次启动释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`；matepath 也内嵌，首次用「文件 → 浏览」或工具栏的「浏览」按钮（Ctrl+M）时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\`。**exe 同级放一个 `Notepad5.ini` 就进便携模式**，上面这些文件和 AutoSave / Recover / Session 目录改为全部落在程序目录，`%LOCALAPPDATA%` 下一个目录都不建。
 
 **目录版**包内除 exe 外还有 `matepath.exe`，中文包与双语包另有 `locale\zh-Hans\Notepad5.dll`、`locale\zh-Hans\matepath.dll`，程序直接从自身目录读取，**完全不写** `%LOCALAPPDATA%\Notepad5\<版本>\`。代价是不能只拷贝 exe，搬家要整个文件夹一起搬。中文包/英文包把默认界面语言编进 exe（`2052` / `1033`），所以落到任何语言的 Windows 上都按包名显示，不受系统语言影响。
 
-所有包的配置都默认存在 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（exe 同级放一个 `Notepad5.ini` 则按便携模式走）。32 位包在 32 位与 64 位 Windows 上都能运行。
+所有包的配置都默认存在 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（exe 同级放一个 `Notepad5.ini` 则按便携模式走：配置、释放的资源、自动备份、崩溃恢复快照、会话记录全部写在程序目录，不碰 `%LOCALAPPDATA%`）。32 位包在 32 位与 64 位 Windows 上都能运行。
 
 ### 界面语言
 
@@ -88,7 +88,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 - 所有包由同一份源码构建，差别只在三个编译期宏：`NP2_ENABLE_EMBED_LOCALE_DLL`（中文 DLL 是否内嵌）、`NP2_ENABLE_EMBED_MATEPATH`（`matepath.exe` 是否内嵌）、`NP2_DEFAULT_UILANGUAGE`（ini 里没有 `UILanguage` 时用哪种界面语言，1024 跟随系统 / 2052 中文 / 1033 英文）。
 - **单文件版**（集成版）：包内只有一个 `Notepad5.exe`。英文的菜单、对话框、字符串表直接编在 exe 资源里，中文的同名资源以 DLL 形式内嵌（资源 ID 202），启动时释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`（`Notepad5.dll` 与 matepath 的 `matepath.dll`），之后按语言设置加载；`matepath.exe` 作为 RCDATA（201）内嵌，第一次用「文件 → 浏览」或工具栏的「浏览」按钮（Ctrl+M）时释放到同一版本目录再启动；升级后写到新版本目录，不会用到旧副本。
 - **目录版**：中文 DLL 与 `matepath.exe` 随包发布、就地读取，运行期不向 `%LOCALAPPDATA%` 释放任何东西，适合要塞进只读介质或想完全掌握文件构成的场景；代价是移动时必须整目录搬。目录版按语言分三种：双语（跟随系统）、中文（默认 2052）、英文（默认 1033、不含中文 DLL），后两种在任意语言的 Windows 上都按包名打开。
-- 配置默认写到 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，程序目录可以是只读的；exe 同级存在 `Notepad5.ini` 时按便携模式优先使用它。
+- 配置默认写到 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，程序目录可以是只读的；exe 同级存在 `Notepad5.ini` 时按便携模式走——ini、释放的资源、`AutoSave`、`Recover`、`Session` 都落在 exe 所在目录，`%LOCALAPPDATA%` 下不再建目录（所以便携模式要求程序目录可写）。
 - 两种包都只依赖系统 DLL（`kernel32/user32/gdi32/comctl32/comdlg32/advapi32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`），不附带 MinGW 运行库。
 
 ### 界面语言

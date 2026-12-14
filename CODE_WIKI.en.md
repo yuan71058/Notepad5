@@ -48,9 +48,9 @@ This is the part to understand first. English resources are compiled into the ex
 
 | Resource ID | Constant | Payload | Unpacked to |
 | --- | --- | --- | --- |
-| 201 | `IDR_MATEPATH_EXE` | `matepath.exe` | `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe` |
-| 202 | `IDR_LOCALE_NOTEPAD5` | `Notepad5.dll` | `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\Notepad5.dll` |
-| 203 | `IDR_LOCALE_MATEPATH` | `matepath.dll` | `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\matepath.dll` |
+| 201 | `IDR_MATEPATH_EXE` | `matepath.exe` | `%LOCALAPPDATA%\Notepad5\<version>\matepath.exe` (portable mode: next to the exe) |
+| 202 | `IDR_LOCALE_NOTEPAD5` | `Notepad5.dll` | `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\Notepad5.dll` (portable mode: next to the exe) |
+| 203 | `IDR_LOCALE_MATEPATH` | `matepath.dll` | `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\matepath.dll` (portable mode: next to the exe) |
 
 4. `embed.rc` becomes a COFF object and is linked once with the main `.res`, `libscintilla.a` and all `.obj` files, producing one `Notepad5.exe`.
 
@@ -59,7 +59,7 @@ The IDs are defined in `src/resource.h:7-9`.
 ### 3.2 At run time
 
 - `wWinMain` (`src/Notepad4.cpp:508`) → `FindIniFile()` → `LoadFlags()` → `ExtractEmbeddedLocaleDLLs()` (call site `src/Notepad4.cpp:587`, implementation `src/Helpers.cpp:1752`).
-- `ExtractEmbeddedLocaleDLLs()` builds the path from `GetEmbeddedRuntimeDir()` (`src/Helpers.cpp:1680`) — `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>` — creates `locale\zh-Hans\`, and calls `ExtractEmbeddedResource()` (`src/Helpers.cpp:1712`) for payloads 202 and 203. A file of the expected size is reused instead of rewritten.
+- `ExtractEmbeddedLocaleDLLs()` builds the path from `GetEmbeddedRuntimeDir()` (`src/Helpers.cpp:1680`) — `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>` — creates `locale\zh-Hans\`, and calls `ExtractEmbeddedResource()` (`src/Helpers.cpp:1712`) for payloads 202 and 203. A file of the expected size is reused instead of rewritten. In portable mode (a `Notepad5.ini` next to the exe, detected by `IsPortableMode()`) that folder *is* the program folder: no version subdirectory and nothing under `%LOCALAPPDATA%`.
 - `LoadLocalizedResourceDLL()` (`src/Helpers.cpp:1624`, called at `src/Notepad4.cpp:596` and `:644`) first looks for `locale\<lang>\` next to the exe, then falls back to the unpacked copy. If the Chinese DLL is missing it returns `nullptr` and the UI stays on the English resources compiled into the exe.
 - matepath is not started with the editor: `TryBrowseFile()` (`src/Edit.cpp:6774`) calls `ExtractEmbeddedMatepath()` (`src/Edit.cpp:6759`) to unpack payload 201 into the version directory and then `ShellExecuteEx`. matepath keeps its own `matepath.ini` in that same directory.
 
@@ -76,7 +76,7 @@ The same sources build a second shape: compile `NP2_ENABLE_EMBED_LOCALE_DLL` and
 | Chinese DLLs come from | `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\` | `locale\zh-Hans\` next to the exe (the loader's first-choice path) |
 | matepath comes from | the unpacked copy in the version directory | `matepath.exe` next to the exe |
 | Files per package | 5 | 8 (`matepath.exe` plus the two DLLs); 6 in the English flavour |
-| Writes to the user profile | creates the version directory, three files | only `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (settings) |
+| Writes to the user profile | creates the version directory, three files (in portable mode: the program folder) | only `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (settings; portable mode keeps it in the program folder) |
 
 The folder shape also comes in three default-language flavours (the same sources plus `-DNP2_DEFAULT_UILANGUAGE=1033` or `2052`, see 7.2): bilingual `Folder_<arch>` follows the system, Chinese `Folder_<arch>_zh`, English `Folder_<arch>_en` (no `locale\` folder). The baked default only decides what `UILanguage` means when the ini has no such key; the *Settings → Language* choice still wins and is still written to the ini.\n\nThe folder build has to be moved as a whole; carrying the exe away alone drops the UI back to English and loses matepath. In that layout matepath writes its ini beside its exe (its portable rule: any location outside `C:\Program Files` counts as portable), and the pack script strips such leftovers recursively.
 
@@ -151,7 +151,7 @@ flowchart TB
 | `FileLoad` / `FileSave` | 7744 / 8023 | Top-level open / save |
 | `ValidateUILangauge` / `SetUILanguage` | 3141 / 3185 | Language mapping, switching, persistence |
 
-`FindIniFile()` rule: a `Notepad5.ini` next to the exe means portable mode; otherwise `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, created along with the folder and seeded from `Notepad5.ini-default` and `Notepad5 DarkTheme.ini-default` beside the exe.
+`FindIniFile()` rule: a `Notepad5.ini` next to the exe means portable mode; otherwise `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, created along with the folder and seeded from `Notepad5.ini-default` and `Notepad5 DarkTheme.ini-default` beside the exe. The portable test is shared through `IsPortableMode()` (`src/Helpers.cpp`), which also picks the `GetAppDataFolder()` result, so the unpacked resources and the `AutoSave` / `Recover` / `Session` folders follow the ini into the program folder.
 
 ### 5.2 `src/Edit.cpp`
 
@@ -218,7 +218,7 @@ So three things hold at once: the browser matches the editor when launched from 
 
 ## 6. Settings and UI language
 
-- INI: `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, or `Notepad5.ini` beside the exe in portable mode.
+- INI: `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, or `Notepad5.ini` beside the exe in portable mode (the unpacked resources and the `AutoSave` / `Recover` / `Session` folders stay there too).
 - Sections: `[Notepad5]`, `[Settings]`, `[Settings2]` (`INI_SECTION_NAME_FLAGS`, not `[Flags]`), `[Window Position]`, `[Styles]`, `[Toolbar Labels]`, `[Suppressed Messages]` (`src/Notepad4.h:165-170`).
 - UI language: `[Settings2] UILanguage` — when the key is absent the compiled-in `NP2_DEFAULT_UILANGUAGE` applies; `1024` follows the system, `1033` English, `2052` Simplified Chinese. The menu lists only shipped languages: entries without a resource DLL are deleted while the window is created.
 - Advanced defaults: font quality `SC_EFF_QUALITY_DEFAULT`, rendering technology `SC_TECHNOLOGY_DEFAULT` (`src/Notepad4.cpp:6275-6283`); they only apply when the ini has no key for them.
@@ -246,7 +246,7 @@ The shapes differ in three switches in `src/config.h`, each wrapped in `#ifndef`
 
 | Switch | Default | Meaning |
 | --- | :---: | --- |
-| `NP2_ENABLE_EMBED_LOCALE_DLL` | 1 | Embed `Notepad5.dll` / `matepath.dll` as RCDATA 202 / 203 and unpack them with `ExtractEmbeddedLocaleDLLs()` into `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; 0 reads `locale\<lang>\` next to the exe instead |
+| `NP2_ENABLE_EMBED_LOCALE_DLL` | 1 | Embed `Notepad5.dll` / `matepath.dll` as RCDATA 202 / 203 and unpack them with `ExtractEmbeddedLocaleDLLs()` into `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\` (portable mode: `locale\zh-Hans\` next to the exe); 0 reads `locale\<lang>\` next to the exe instead |
 | `NP2_ENABLE_EMBED_MATEPATH` | 1 | Embed `matepath.exe` as RCDATA 201, unpacked on demand by `TryBrowseFile()`; 0 uses the `matepath.exe` beside the exe |
 | `NP2_DEFAULT_UILANGUAGE` | 1024 | Default for `UILanguage` inside `LoadFlags()`: 1024 follows the system (`LANG_USER_DEFAULT`), 2052 is Simplified Chinese, 1033 English. `-UILanguage zh` passes 2052, `en` passes 1033 |
 

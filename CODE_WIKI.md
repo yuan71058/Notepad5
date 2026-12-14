@@ -48,9 +48,9 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 
 | 资源 ID | 常量 | 内容 | 运行时落点 |
 | --- | --- | --- | --- |
-| 201 | `IDR_MATEPATH_EXE` | `matepath.exe` | `%LOCALAPPDATA%\Notepad5\<版本>\matepath.exe` |
-| 202 | `IDR_LOCALE_NOTEPAD5` | `Notepad5.dll` | `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\Notepad5.dll` |
-| 203 | `IDR_LOCALE_MATEPATH` | `matepath.dll` | `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\matepath.dll` |
+| 201 | `IDR_MATEPATH_EXE` | `matepath.exe` | `%LOCALAPPDATA%\Notepad5\<版本>\matepath.exe`（便携模式：exe 同级） |
+| 202 | `IDR_LOCALE_NOTEPAD5` | `Notepad5.dll` | `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\Notepad5.dll`（便携模式：exe 同级 `locale\zh-Hans\`） |
+| 203 | `IDR_LOCALE_MATEPATH` | `matepath.dll` | `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\matepath.dll`（便携模式：exe 同级 `locale\zh-Hans\`） |
 
 4. `embed.rc` 编成 COFF，与主程序的 `.res`、`libscintilla.a`、全部 `.obj` 一次链接，得到一个 `Notepad5.exe`。
 
@@ -59,7 +59,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 ### 3.2 运行期
 
 - `wWinMain`（`src/Notepad4.cpp:508`）→ `FindIniFile()` → `LoadFlags()` → `ExtractEmbeddedLocaleDLLs()`（调用点 `src/Notepad4.cpp:587`，实现在 `src/Helpers.cpp:1752`）。
-- `ExtractEmbeddedLocaleDLLs()` 用 `GetEmbeddedRuntimeDir()`（`src/Helpers.cpp:1680`）算出 `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>`，建 `locale\zh-Hans\`，再逐个调 `ExtractEmbeddedResource()`（`src/Helpers.cpp:1712`）写出 202 / 203 两个 DLL。已有同尺寸文件直接跳过，不重复写。
+- `ExtractEmbeddedLocaleDLLs()` 用 `GetEmbeddedRuntimeDir()`（`src/Helpers.cpp:1680`）算出 `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>`，建 `locale\zh-Hans\`，再逐个调 `ExtractEmbeddedResource()`（`src/Helpers.cpp:1712`）写出 202 / 203 两个 DLL。已有同尺寸文件直接跳过，不重复写。便携模式（exe 同级有 `Notepad5.ini`，由 `IsPortableMode()` 判定）下这个目录就是 exe 所在目录本身，不建版本子目录，也不碰 `%LOCALAPPDATA%`。
 - 随后 `LoadLocalizedResourceDLL()`（`src/Helpers.cpp:1624`，调用点 `src/Notepad4.cpp:596` 与 `:644`）先看 exe 同级 `locale\<lang>\`，没有再回落到释放目录。找不到中文 DLL 就返回 `nullptr`，界面保持 exe 内的英文资源。
 - matepath 不常驻：`TryBrowseFile()`（`src/Edit.cpp:6774`）在首次「浏览」时调 `ExtractEmbeddedMatepath()`（`src/Edit.cpp:6759`）释放 201 到版本目录，再 `ShellExecuteEx` 拉起。matepath 自己读 `matepath.ini`，也在同一个版本目录。
 
@@ -76,7 +76,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | 中文 DLL 来源 | 释放目录 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\` | exe 同级的 `locale\zh-Hans\`（`LoadLocalizedResourceDLL()` 的第一顺位路径本来就命中） |
 | matepath 来源 | 释放目录里的副本 | exe 同级的 `matepath.exe`（`ShellExecuteEx` 直接用同名目录） |
 | 包内文件 | 5 个 | 8 个（多 `matepath.exe` + 两个 DLL）；英文变体 6 个 |
-| 用户目录写入 | 建版本目录、放三个文件 | 只写 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（配置） |
+| 用户目录写入 | 建版本目录、放三个文件（便携模式下改为程序目录） | 只写 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（配置；便携模式下也在程序目录） |
 
 目录版还按默认界面语言分三个变体（同一份源码再加 `-DNP2_DEFAULT_UILANGUAGE=1033` 或 `2052`，见 7.2）：双语 `Folder_<arch>` 跟随系统、中文 `Folder_<arch>_zh`、英文 `Folder_<arch>_en`（不带 `locale\` 目录）。编进 exe 的默认值只决定 ini 里没有 `UILanguage` 键时用哪种语言，用户仍可在「设置 → 语言」里改，改了照样写 ini。\n\n目录版要求整个文件夹一起移动；把 exe 单独拎走会退回英文界面、且找不到 matepath。matepath 的 ini 在目录版里写在 exe 旁（它的 portable 规则：exe 不在 `C:\Program Files` 下就写同目录），打包脚本会递归清掉这类残留。
 
@@ -151,7 +151,7 @@ flowchart TB
 | `FileLoad` / `FileSave` | 7744 / 8023 | 打开 / 保存顶层流程 |
 | `ValidateUILangauge` / `SetUILanguage` | 3141 / 3185 | 语言映射、切换与持久化 |
 
-`FindIniFile()` 的规则：exe 同级存在 `Notepad5.ini` 就走便携模式；否则用 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，目录不存在时创建，并从 exe 同级的 `Notepad5.ini-default`、`Notepad5 DarkTheme.ini-default` 复制初始配置。
+`FindIniFile()` 的规则：exe 同级存在 `Notepad5.ini` 就走便携模式；否则用 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，目录不存在时创建，并从 exe 同级的 `Notepad5.ini-default`、`Notepad5 DarkTheme.ini-default` 复制初始配置。便携模式的判定统一走 `IsPortableMode()`（`src/Helpers.cpp`），同一开关还决定 `GetAppDataFolder()` 的返回值，所以释放的资源、`AutoSave`、`Recover`、`Session` 跟着 ini 一起留在程序目录。
 
 ### 5.2 `src/Edit.cpp` — 编辑命令
 
@@ -218,7 +218,7 @@ flowchart TB
 
 ## 6. 配置与界面语言
 
-- 配置文件：`%LOCALAPPDATA%\Notepad5\Notepad5.ini`（便携模式为 exe 同级 `Notepad5.ini`）。
+- 配置文件：`%LOCALAPPDATA%\Notepad5\Notepad5.ini`（便携模式为 exe 同级 `Notepad5.ini`，此时释放的资源与 `AutoSave` / `Recover` / `Session` 也在 exe 目录）。
 - 常用节：`[Notepad5]`、`[Settings]`、`[Settings2]`（`INI_SECTION_NAME_FLAGS`，注意不是 `[Flags]`）、`[Window Position]`、`[Styles]`、`[Toolbar Labels]`、`[Suppressed Messages]`（`src/Notepad4.h:165-170`）。
 - 界面语言：`[Settings2]` 的 `UILanguage`——没有该键时用编进 exe 的默认值（`NP2_DEFAULT_UILANGUAGE`），`1024` 跟随系统，`1033` 英文，`2052` 简体中文。语言菜单只列实际随包的语种：缺资源 DLL 的项在窗口创建时从菜单里删掉。
 - 高级设置默认值：字体质量 `SC_EFF_QUALITY_DEFAULT`、渲染技术 `SC_TECHNOLOGY_DEFAULT`（`src/Notepad4.cpp:6275-6283`），只对没写过这两个键的 ini 生效。
@@ -246,7 +246,7 @@ build\singlefile_build.ps1 x64   -Layout folder -UILanguage en   # 目录版（�
 
 | 开关 | 默认 | 说明 |
 | --- | :---: | --- |
-| `NP2_ENABLE_EMBED_LOCALE_DLL` | 1 | 把 `Notepad5.dll` / `matepath.dll` 作为 RCDATA（202 / 203）编进 exe，运行时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`；为 0 时改从 exe 旁的 `locale\<语言>\` 读取 |
+| `NP2_ENABLE_EMBED_LOCALE_DLL` | 1 | 把 `Notepad5.dll` / `matepath.dll` 作为 RCDATA（202 / 203）编进 exe，运行时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`（便携模式释放到 exe 同级 `locale\zh-Hans\`）；为 0 时改从 exe 旁的 `locale\<语言>\` 读取 |
 | `NP2_ENABLE_EMBED_MATEPATH` | 1 | 把 `matepath.exe` 作为 RCDATA（201）编进 exe，`TryBrowseFile()` 按需释放；为 0 时直接用 exe 旁的 `matepath.exe` |
 | `NP2_DEFAULT_UILANGUAGE` | 1024 | `LoadFlags()` 里 `UILanguage` 的缺省值：1024 = 跟随系统（`LANG_USER_DEFAULT`），2052 = 简体中文，1033 = 英文。`-UILanguage zh` 传 2052、`en` 传 1033 |
 

@@ -1690,20 +1690,54 @@ HMODULE LoadLocalizedResourceDLL(UINT lang, LPCWSTR dllName) noexcept {
 }
 #endif // NP2_ENABLE_APP_LOCALIZATION_DLL
 
-#if NP2_ENABLE_EMBED_MATEPATH || NP2_ENABLE_EMBED_LOCALE_DLL
-bool GetEmbeddedRuntimeDir(LPWSTR lpszDir, int cchDir) noexcept {
+// Portable mode: a Notepad5.ini next to the exe, exactly what FindIniFile()
+// treats as portable. Everything the program writes for itself then belongs in
+// the program folder, so a portable copy leaves nothing in the user profile.
+bool IsPortableMode() noexcept {
+	static int iPortable = -1;
+	if (iPortable < 0) {
+		WCHAR szIni[MAX_PATH];
+		lstrcpy(szIni, szExeRealPath);
+		PathRemoveFileSpec(szIni);
+		PathAppend(szIni, L"Notepad5.ini");
+		iPortable = PathIsFile(szIni) ? 1 : 0;
+	}
+	return iPortable != 0;
+}
+
+bool GetAppDataFolder(LPWSTR lpszDir, int cchDir) noexcept {
+	if (IsPortableMode()) {
+		lstrcpyn(lpszDir, szExeRealPath, cchDir);
+		PathRemoveFileSpec(lpszDir);
+		return true;
+	}
 	WCHAR szDir[MAX_PATH];
 	if (GetEnvironmentVariableW(L"LOCALAPPDATA", szDir, COUNTOF(szDir)) == 0) {
 		if (GetTempPathW(COUNTOF(szDir), szDir) == 0) {
 			return false;
 		}
 	}
-
 	PathAppend(szDir, L"Notepad5");
-	CreateDirectoryW(szDir, nullptr);
-	PathAppend(szDir, VERSION_FILEVERSION);
+	lstrcpyn(lpszDir, szDir, cchDir);
+	return true;
+}
+
+#if NP2_ENABLE_EMBED_MATEPATH || NP2_ENABLE_EMBED_LOCALE_DLL
+bool GetEmbeddedRuntimeDir(LPWSTR lpszDir, int cchDir) noexcept {
+	WCHAR szDir[MAX_PATH];
+	if (!GetAppDataFolder(szDir, COUNTOF(szDir))) {
+		return false;
+	}
+
 	if (!CreateDirectoryW(szDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
 		return false;
+	}
+	if (!IsPortableMode()) {
+		// one cache per version, an update must not reuse the old DLLs
+		PathAppend(szDir, VERSION_FILEVERSION);
+		if (!CreateDirectoryW(szDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
+			return false;
+		}
 	}
 
 	lstrcpyn(lpszDir, szDir, cchDir);
