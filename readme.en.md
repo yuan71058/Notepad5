@@ -30,7 +30,7 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ## Screenshots
 
-**Dark theme with two tabs**: `notes.txt` beside the active `sample_code.txt`, each keeping its own encoding, line ends and scroll position; the status bar shows `文本文件`, `UTF-8`, `LF`, `218 字节`.
+**Dark theme with two tabs**: `notes.txt` beside the active `sample_code.c`, which picks up the C/C++ lexer from its extension (keywords, strings, numbers and comments in colour); each tab keeps its own encoding, line ends and scroll position, and the status bar shows `C/C++ Source`, `UTF-8`, `LF`, `218 字节`.
 
 ![Dark theme with two tabs](doc/images/multi-tab-dark.png)
 
