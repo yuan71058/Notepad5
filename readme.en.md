@@ -10,8 +10,6 @@ Enhanced fork of [zufuliu/notepad4](https://github.com/zufuliu/notepad4) r6392 �
 
 </div>
 
-![Notepad5 with three tabs in the dark theme](doc/images/multi-tab-dark.png)
-
 ---
 
 ## Why Notepad5
@@ -32,7 +30,7 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ## Screenshots
 
-**Dark theme with two tabs**: `sample_code.txt` beside an untitled tab, each keeping its own encoding, line ends and scroll position; the status bar shows `文本文件`, `UTF-8`, `CR+LF`.
+**Dark theme with two tabs**: `notes.txt` beside the active `sample_code.txt`, each keeping its own encoding, line ends and scroll position; the status bar shows `文本文件`, `UTF-8`, `LF`, `218 字节`.
 
 ![Dark theme with two tabs](doc/images/multi-tab-dark.png)
 
@@ -40,9 +38,9 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ![Light theme](doc/images/light-theme.png)
 
-**About dialog**: version and build info (`26.21 r6392`, with compiler and build date), plus the GitHub project page and this project's Gitee repository link.
+**Markdown preview**: source on the left, live preview on the right — headings, lists, task list, strikethrough, quotes and tables with solid rules. `Ctrl+Alt+M` toggles the pane, and the splitter in between resizes it.
 
-<p align="center"><img src="doc/images/about-gitee.png" alt="About dialog" width="594"></p>
+![Markdown preview](doc/images/md-preview.png)
 
 ---
 
@@ -120,7 +118,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 ### Appearance
 - The dark theme covers window, menus, toolbar, tab strip and editor, and is compiled into the exe — a single folder is enough.
 - *Settings → Style Theme* offers **Follow system / Light / Dark**, and following the system reacts live to Windows theme changes.
-- The toolbar uses the [Lucide](https://lucide.dev) line icon set (16/24/32/40/48 px bitmaps), so strokes stay even in the dark theme; the embedded matepath browser got its own 15-slot toolbar redrawn from the same art.
+- The toolbar uses the [Lucide](https://lucide.dev) line icon set (16/24/32/40/48 px bitmaps), so strokes stay even in the dark theme; the embedded matepath browser got its own toolbar (14 buttons, 15 icon slots) redrawn from the same art.
 - The tab strip takes the system UI font (`SPI_GETNONCLIENTMETRICS`, 110%, scaled with DPI), draws flat rectangular tabs with a blue indicator on the active one, and shows a vector close cross with a round hover backdrop.
 
 ### Automatic encoding detection

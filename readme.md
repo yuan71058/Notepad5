@@ -10,8 +10,6 @@
 
 </div>
 
-![Notepad5 多标签与暗色主题](doc/images/multi-tab-dark.png)
-
 ---
 
 ## 为什么用它
@@ -32,7 +30,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ## 界面预览
 
-**暗色主题 + 两个标签**：`sample_code.txt` 与未命名标签并排，各自保留自己的编码、换行与滚动位置；状态栏显示 `文本文件`、`UTF-8`、`CR+LF`。
+**暗色主题 + 两个标签**：`notes.txt` 与当前活动的 `sample_code.txt` 并排，各自保留自己的编码、换行与滚动位置；状态栏显示 `文本文件`、`UTF-8`、`LF`、`218 字节`。
 
 ![暗色主题与多标签](doc/images/multi-tab-dark.png)
 
@@ -40,9 +38,9 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ![亮色主题](doc/images/light-theme.png)
 
-**关于对话框**：版本与构建信息（`26.21 r6392`、编译器与编译日期），下方是项目 GitHub 主页与本项目 Gitee 仓库链接。
+**Markdown 预览**：左侧源码，右侧实时预览——标题层级、列表、任务列表、删除线、引用与表格（实线网格）。`Ctrl+Alt+M` 开关面板，拖动中间分隔条可调宽度。
 
-<p align="center"><img src="doc/images/about-gitee.png" alt="关于对话框" width="594"></p>
+![Markdown 预览](doc/images/md-preview.png)
 
 ---
 
@@ -119,7 +117,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 ### 外观
 - 暗色主题覆盖窗口、菜单、工具栏、标签栏与编辑区，主题内嵌进 exe，单文件夹即可用。
 - 「设置 → 主题风格」可选 **跟随系统 / 亮色 / 暗色**；跟随系统时随 Windows 深浅色实时切换。
-- 工具栏图标整套换成 [Lucide](https://lucide.dev) 线性图标（16/24/32/40/48 五档），暗色主题下线条均匀不发糊；内嵌的 matepath 文件浏览器用同一套线稿重画了它自己的 15 个按钮。
+- 工具栏图标整套换成 [Lucide](https://lucide.dev) 线性图标（16/24/32/40/48 五档），暗色主题下线条均匀不发糊；内嵌的 matepath 文件浏览器用同一套线稿重画了它自己的 14 个按钮。
 - 标签栏取系统界面字体（`SPI_GETNONCLIENTMETRICS`，字号 110%，按 DPI 缩放），页签为直角色块、活动页签顶部一条蓝色指示条；关闭按钮是矢量细线叉，悬停时出现圆形浅底。
 
 ### 编码自动识别
