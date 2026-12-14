@@ -3450,6 +3450,9 @@ static void PreviewSyncScroll() noexcept {
 	const int iPrevFirst = iTarget >= iPrevLines - 1 ? iPrevLines - 1 : static_cast<int>(iTarget);
 	if (iPrevFirst != static_cast<int>(SendMessage(hwndPreview, SCI_GETFIRSTVISIBLELINE, 0, 0))) {
 		SendMessage(hwndPreview, SCI_SETFIRSTVISIBLELINE, iPrevFirst, 0);
+		// a programmatic scroll blits instead of repainting, which would leave the painted
+		// table grid behind at the old offset
+		RedrawWindow(hwndPreview, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
 	}
 }
 
@@ -3608,6 +3611,9 @@ static void PreviewSetupStyles() noexcept {
 	PreviewSetStyle(PreviewStyle_Table, iPt, false, false, crText, crBack, szMonoUtf8);
 	PreviewSetStyle(PreviewStyle_TableHead, iPt, true, false, crText, crBack, szMonoUtf8);
 	PreviewSetStyle(PreviewStyle_TableBorder, iPt, false, false, crQuote, crBack, szMonoUtf8);
+	// The box characters only carry the cell width; the pane paints the lines over
+	// them, so ink them in the background colour to keep the grid crisp
+	PreviewSetStyle(PreviewStyle_TableGrid, iPt, false, false, crBack, crBack, szMonoUtf8);
 	PreviewSetStyle(PreviewStyle_Task, iPt, true, false, crHead, crBack, szFaceUtf8);
 
 	// Match the editor's zoom and line pitch now that every style is in place.
@@ -3670,6 +3676,95 @@ static void PreviewShowContextMenu(HWND hwnd, POINT pt) noexcept {
 	}
 }
 
+// The pane pads every line out to the editor's pitch (see PreviewSyncLineHeight), while
+// a box drawing glyph only reaches as tall as the font cell. Stacked cells therefore
+// left a few pixels of gap at every line boundary and the vertical strokes of the table
+// grid read as dashes. Repainting the same segments as real lines, in the same colour, closes
+// those gaps and gives the table solid borders whatever the line height happens to be.
+static void PreviewDrawTableGrid(HWND hwnd, HDC hdc) noexcept {
+	const int iFirst = static_cast<int>(SendMessage(hwnd, SCI_GETFIRSTVISIBLELINE, 0, 0));
+	const int cLine = static_cast<int>(SendMessage(hwnd, SCI_LINESONSCREEN, 0, 0));
+	const int cLineAll = static_cast<int>(SendMessage(hwnd, SCI_GETLINECOUNT, 0, 0));
+	if (cLine <= 0) {
+		return;
+	}
+	const int cyExtraA = static_cast<int>(SendMessage(hwnd, SCI_GETEXTRAASCENT, 0, 0));
+	const int cyExtraD = static_cast<int>(SendMessage(hwnd, SCI_GETEXTRADESCENT, 0, 0));
+	const COLORREF crGrid = static_cast<COLORREF>(SendMessage(hwnd, SCI_STYLEGETFORE, PreviewStyle_TableBorder, 0));
+	HBRUSH hbr = CreateSolidBrush(crGrid);
+	if (hbr == nullptr) {
+		return;
+	}
+	static char szLine[4096];
+	int iLastDoc = -1;
+	for (int i = 0; i < cLine; i++) {
+		const int iVis = iFirst + i;
+		if (iVis < 0) {
+			continue;
+		}
+		// the first visible line is a display line: with word wrap on it has to be mapped
+		// back to a document line before it can be looked up
+		const int iLine = static_cast<int>(SendMessage(hwnd, SCI_DOCLINEFROMVISIBLE, iVis, 0));
+		if (iLine <= iLastDoc || iLine >= cLineAll) {
+			continue;
+		}
+		iLastDoc = iLine;
+		const int posLine = static_cast<int>(SendMessage(hwnd, SCI_POSITIONFROMLINE, iLine, 0));
+		const int posEnd = static_cast<int>(SendMessage(hwnd, SCI_GETLINEENDPOSITION, iLine, 0));
+		const int cb = posEnd - posLine;
+		// SCI_GETLINE takes no size, so only short lines are copied out; a table line is
+		// short by nature and anything else is skipped before the copy
+		if (cb <= 2 || cb >= 4090) {
+			continue;
+		}
+		SendMessage(hwnd, SCI_GETLINE, iLine, reinterpret_cast<LPARAM>(szLine));
+		szLine[cb] = '\0';
+		// only the table lines carry box drawing characters, and they always start with one
+		if (static_cast<unsigned char>(szLine[0]) != 0xE2 || static_cast<unsigned char>(szLine[1]) != 0x94) {
+			continue;
+		}
+		const unsigned char u3 = static_cast<unsigned char>(szLine[2]);
+		const bool bRule = (u3 == 0x81 || u3 == 0x8F || u3 == 0xA3 || u3 == 0x97);
+		const bool bRow = (u3 == 0x83);
+		if (!bRule && !bRow) {
+			continue;
+		}
+		const int x0 = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posLine));
+		const int yText = static_cast<int>(SendMessage(hwnd, SCI_POINTYFROMPOSITION, 0, posLine));
+		const int cyLine = static_cast<int>(SendMessage(hwnd, SCI_TEXTHEIGHT, iLine, 0));
+		const int yTop = yText - cyExtraA;
+		if (bRule) {
+			const int x1 = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posEnd));
+			const int yMid = yText + (cyLine - cyExtraA - cyExtraD) / 2 - 1;
+			RECT rc{ x0, yMid, x1 + 1, yMid + 3 };
+			FillRect(hdc, &rc, hbr);
+		}
+		// the cell advance is measured on the padding space after the leading border
+		const int xSp0 = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posLine + 3));
+		const int xSp1 = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posLine + 4));
+		const int cx = xSp1 > xSp0 ? xSp1 - xSp0 : 6;
+		// every box character that carries a vertical stroke gets one as tall as the line
+		// box: the glyph only reaches the font cell, so stacked lines would otherwise leave
+		// a gap. '━' has no vertical part and is skipped.
+		for (int o = 0; o + 2 < cb; o++) {
+			if (static_cast<unsigned char>(szLine[o]) != 0xE2) {
+				continue;
+			}
+			const unsigned char u4 = static_cast<unsigned char>(szLine[o + 1]);
+			if (u4 != 0x94 && u4 != 0x95) {
+				continue;
+			}
+			if (u4 == 0x94 && static_cast<unsigned char>(szLine[o + 2]) == 0x81) {
+				continue;
+			}
+			const int x = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posLine + o));
+			RECT rc{ x + cx / 2 - 1, yTop, x + cx / 2 + 2, yTop + cyLine + 1 };
+			FillRect(hdc, &rc, hbr);
+		}
+	}
+	DeleteObject(hbr);
+}
+
 static LRESULT CALLBACK PreviewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) noexcept {
 	if (msg == WM_CONTEXTMENU) {
 		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
@@ -3682,6 +3777,27 @@ static LRESULT CALLBACK PreviewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, 
 		}
 		PreviewShowContextMenu(hwnd, pt);
 		return 0;
+	}
+	if (msg == WM_PAINT) {
+		const LRESULT lr = DefSubclassProc(hwnd, msg, wParam, lParam);
+		HDC hdc = GetDC(hwnd);
+		PreviewDrawTableGrid(hwnd, hdc);
+		ReleaseDC(hwnd, hdc);
+		return lr;
+	}
+	if (msg == WM_PRINTCLIENT) {
+		const LRESULT lr = DefSubclassProc(hwnd, msg, wParam, lParam);
+		PreviewDrawTableGrid(hwnd, reinterpret_cast<HDC>(wParam));
+		return lr;
+	}
+	// Scintilla scrolls by blitting the client and repainting only the strip it
+	// uncovered, so painted grid lines would be left behind at stale offsets. A full
+	// repaint after any scroll keeps the painted grid attached to its text.
+	if (msg == WM_VSCROLL || msg == WM_HSCROLL || msg == WM_MOUSEWHEEL ||
+		msg == WM_KEYDOWN || msg == WM_MBUTTONDOWN || msg == WM_SIZE) {
+		const LRESULT lr = DefSubclassProc(hwnd, msg, wParam, lParam);
+		RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+		return lr;
 	}
 	return DefSubclassProc(hwnd, msg, wParam, lParam);
 }

@@ -25,6 +25,10 @@ enum PreviewStyleId {
 	PreviewStyle_TableHead = 17,
 	PreviewStyle_Task = 18,
 	PreviewStyle_TableBorder = 19,
+	// The grid lines themselves are painted by the pane, not by the glyphs: this
+	// style draws the box characters in the background colour so they only keep
+	// their cell width and stay invisible under the painted lines.
+	PreviewStyle_TableGrid = 20,
 };
 
 struct MdPreviewRun {

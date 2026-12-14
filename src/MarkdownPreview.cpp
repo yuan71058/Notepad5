@@ -348,26 +348,40 @@ void TableCellEnd() noexcept {
 	g_st.bInCell = false;
 }
 
+// Heavy box drawing characters: at the same advance as any other glyph in Consolas
+// they tile edge to edge, so the table comes out as a solid line grid. The light
+// weight (U+2500) glyph is a short dash that leaves gaps and was unusable.
+constexpr const char *kBoxH = "\xE2\x94\x81"; // ━
+constexpr const char *kBoxV = "\xE2\x94\x83"; // ┃
+constexpr const char *kBoxVSep = " \xE2\x94\x83 "; // ┃ with the cell padding
+constexpr const char *kBoxVEnd = " \xE2\x94\x83";
+
+// Junctions: ┏ ┳ ┓ on top, ┣ ╋ ┫ between rows, ┗ ┻ ┛ at the bottom.
+constexpr const char *kBoxTopL = "\xE2\x94\x8F", *kBoxTopM = "\xE2\x94\xB3", *kBoxTopR = "\xE2\x94\x93";
+constexpr const char *kBoxMidL = "\xE2\x94\xA3", *kBoxMidM = "\xE2\x95\x8B", *kBoxMidR = "\xE2\x94\xAB";
+constexpr const char *kBoxBotL = "\xE2\x94\x97", *kBoxBotM = "\xE2\x94\xBB", *kBoxBotR = "\xE2\x94\x9B";
+
 // One horizontal piece of the table box: corners and the junctions that meet the
 // vertical borders. The segment length is the column width plus the cell padding.
 void TableRule(const int *acol, int cCols, const char *pszLeft, const char *pszMid, const char *pszRight) noexcept {
-	LineStart(PreviewStyle_TableBorder);
-	AddStr(pszLeft, PreviewStyle_TableBorder);
+	LineStart(PreviewStyle_TableGrid);
+	AddStr(pszLeft, PreviewStyle_TableGrid);
 	for (int c = 0; c < cCols; c++) {
 		for (int k = 0; k < acol[c] + 2; k++) {
-			AddStr("-", PreviewStyle_TableBorder);
+			AddStr(kBoxH, PreviewStyle_TableGrid);
 		}
-		AddStr(c + 1 < cCols ? pszMid : pszRight, PreviewStyle_TableBorder);
+		AddStr(c + 1 < cCols ? pszMid : pszRight, PreviewStyle_TableGrid);
 	}
-	Newline(PreviewStyle_TableBorder);
+	Newline(PreviewStyle_TableGrid);
 }
 
 // One row with vertical borders on both sides; a short row is padded out so the
 // right hand border of ragged tables still closes.
 void TableRow(const Row &row, const int *acol, int cCols) noexcept {
 	const int iStyle = row.bHead ? PreviewStyle_TableHead : PreviewStyle_Table;
-	LineStart(PreviewStyle_TableBorder);
-	AddStr("| ", PreviewStyle_TableBorder);
+	LineStart(PreviewStyle_TableGrid);
+	AddStr(kBoxV, PreviewStyle_TableGrid);
+	AddStr(" ", PreviewStyle_TableGrid);
 	for (int c = 0; c < cCols; c++) {
 		const char *psz = c < row.cCols ? row.cells[c].sz : "";
 		const int cb = c < row.cCols ? row.cells[c].cb : 0;
@@ -375,7 +389,7 @@ void TableRow(const Row &row, const int *acol, int cCols) noexcept {
 		for (int k = DisplayWidth(psz, cb); k < acol[c]; k++) {
 			AddStr(" ", iStyle);
 		}
-		AddStr(c + 1 < cCols ? " | " : " |", PreviewStyle_TableBorder);
+		AddStr(c + 1 < cCols ? kBoxVSep : kBoxVEnd, PreviewStyle_TableGrid);
 	}
 	Newline(PreviewStyle_Table);
 }
@@ -403,7 +417,7 @@ void TableRender() noexcept {
 		return;
 	}
 
-	TableRule(acol, cCols, "+", "+", "+");
+	TableRule(acol, cCols, kBoxTopL, kBoxTopM, kBoxTopR);
 	int r = 0;
 	int cHeader = 0;
 	while (r < g_st.cRows && g_st.rows[r].bHead && r < 1) {
@@ -412,16 +426,16 @@ void TableRender() noexcept {
 		cHeader++;
 	}
 	if (cHeader > 0 && r < g_st.cRows) {
-		TableRule(acol, cCols, "+", "+", "+");
+		TableRule(acol, cCols, kBoxMidL, kBoxMidM, kBoxMidR);
 	}
 	for (; r < g_st.cRows; r++) {
 		TableRow(g_st.rows[r], acol, cCols);
 		// every row gets a rule under it, the way a spreadsheet grid looks
 		if (r + 1 < g_st.cRows) {
-			TableRule(acol, cCols, "+", "+", "+");
+			TableRule(acol, cCols, kBoxMidL, kBoxMidM, kBoxMidR);
 		}
 	}
-	TableRule(acol, cCols, "+", "+", "+");
+	TableRule(acol, cCols, kBoxBotL, kBoxBotM, kBoxBotR);
 	PutNewlines(1, PreviewStyle_Table);
 	TableReset();
 }
