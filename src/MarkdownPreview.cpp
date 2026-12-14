@@ -61,6 +61,7 @@ struct LinkFrame {
 
 struct ListFrame {
 	bool bOrdered;
+	bool bTight;
 	unsigned uNext;
 };
 
@@ -209,8 +210,10 @@ void LineStart(int iStyle) noexcept {
 	for (int q = 0; q < g_st.nQuote; q++) {
 		AddStr("  ", PreviewStyle_Quote);
 	}
-	if (g_st.cList > 0 && !g_st.bIgnoringImageAlt) {
-		for (int k = 1; k < g_st.cList; k++) {
+	if (g_st.cList > 0) {
+		// every open list adds one marker width of indent, so wrapped text and nested
+		// blocks line up under the item's text instead of under its bullet
+		for (int k = 1; k <= g_st.cList; k++) {
 			AddStr("  ", iStyle);
 		}
 	}
@@ -395,6 +398,12 @@ int OnEnterBlock(MD_BLOCKTYPE type, void *pDetail, void *) noexcept {
 	}
 
 	case MD_BLOCK_P: {
+		// inside a loose list item the author's empty line between paragraphs
+		// should survive; a tight item keeps them on consecutive lines
+		if (g_st.bAtLineStart && g_st.cList > 0 && g_st.cList <= MaxDepth
+			&& !g_st.list[g_st.cList - 1].bTight) {
+			PutNewlines(2, PreviewStyle_Body);
+		}
 		PushStyle(PreviewStyle_Body);
 		break;
 	}
@@ -412,6 +421,8 @@ int OnEnterBlock(MD_BLOCKTYPE type, void *pDetail, void *) noexcept {
 		if (g_st.cList < MaxDepth) {
 			ListFrame &f = g_st.list[g_st.cList];
 			f.bOrdered = (type == MD_BLOCK_OL);
+			f.bTight = (type == MD_BLOCK_OL) ? static_cast<MD_BLOCK_OL_DETAIL *>(pDetail)->is_tight != 0
+				: static_cast<MD_BLOCK_UL_DETAIL *>(pDetail)->is_tight != 0;
 			f.uNext = (type == MD_BLOCK_OL)
 				? static_cast<MD_BLOCK_OL_DETAIL *>(pDetail)->start : 1;
 		}
@@ -764,4 +775,6 @@ int MdPreviewRunCount() noexcept {
 const MdPreviewRun *MdPreviewRuns() noexcept {
 	return g_out.runs;
 }
+
+
 
