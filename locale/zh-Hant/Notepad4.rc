@@ -116,6 +116,7 @@ BEGIN
 		MENUITEM "新增視窗(&W)\tAlt+N",				IDM_FILE_NEWWINDOW
 		MENUITEM "開啟(&O)...\tCtrl+O",			IDM_FILE_OPEN
 		MENUITEM "儲存(&S)\tCtrl+S",				IDM_FILE_SAVE
+		MENUITEM "全部儲存(&A)\tCtrl+Alt+Shift+S",  IDM_FILE_SAVEALL
 		MENUITEM "另存為(&A)...\tF6",			IDM_FILE_SAVEAS
 		MENUITEM "儲存備份(&U)",					IDM_FILE_SAVEBACKUP
 		MENUITEM "儲存複本(&Y)...\tCtrl+F6",		IDM_FILE_SAVECOPY
@@ -947,6 +948,7 @@ BEGIN
     "R",            IDM_EDIT_UNESCAPECCHARS,    VIRTKEY, CONTROL, ALT, NOINVERT
     "R",            IDM_EDIT_URLDECODE,         VIRTKEY, SHIFT, CONTROL, NOINVERT
     "S",            IDM_FILE_SAVE,              VIRTKEY, CONTROL, NOINVERT
+    "S",            IDM_FILE_SAVEALL,           VIRTKEY, CONTROL, ALT, SHIFT, NOINVERT
     "S",            IDM_EDIT_LINETRANSPOSE,     VIRTKEY, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS2,      VIRTKEY, CONTROL, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS,       VIRTKEY, SHIFT, CONTROL, NOINVERT
@@ -1835,6 +1837,7 @@ BEGIN
     IDT_FILE_OPEN           "開啟"
     IDT_FILE_BROWSE         "瀏覽"
     IDT_FILE_SAVE           "儲存"
+    IDT_FILE_SAVEALL        "全部儲存"
     IDT_EDIT_UNDO           "復原"
     IDT_EDIT_REDO           "重做"
     IDT_EDIT_CUT            "剪下"

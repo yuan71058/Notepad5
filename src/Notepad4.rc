@@ -125,6 +125,7 @@ BEGIN
 		MENUITEM "C&lose Tab",						IDM_FILE_CLOSE
 		MENUITEM "&Open...\tCtrl+O",				IDM_FILE_OPEN
 		MENUITEM "&Save\tCtrl+S",					IDM_FILE_SAVE
+		MENUITEM "Save A&ll\tCtrl+Alt+Shift+S",		IDM_FILE_SAVEALL
 		MENUITEM "Save &As...\tF6",					IDM_FILE_SAVEAS
 		MENUITEM "Save Back&up",					IDM_FILE_SAVEBACKUP
 		MENUITEM "Save Cop&y...\tCtrl+F6",			IDM_FILE_SAVECOPY
@@ -945,6 +946,7 @@ BEGIN
     "R",            IDM_EDIT_UNESCAPECCHARS,    VIRTKEY, CONTROL, ALT, NOINVERT
     "R",            IDM_EDIT_URLDECODE,         VIRTKEY, SHIFT, CONTROL, NOINVERT
     "S",            IDM_FILE_SAVE,              VIRTKEY, CONTROL, NOINVERT
+    "S",            IDM_FILE_SAVEALL,           VIRTKEY, CONTROL, ALT, SHIFT, NOINVERT
     "S",            IDM_EDIT_LINETRANSPOSE,     VIRTKEY, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS2,      VIRTKEY, CONTROL, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS,       VIRTKEY, SHIFT, CONTROL, NOINVERT
@@ -1812,6 +1814,7 @@ BEGIN
     IDS_TAB_CLOSE           "&Close Tab"
     IDS_TAB_CLOSE_OTHERS    "Close &Other Tabs"
     IDS_TAB_CLOSE_ALL       "Close &All Tabs"
+    IDS_TAB_SAVE_ALL        "&Save All Tabs"
     IDS_TAB_FIND_ALL        "Found %s matches in %s tab(s)."
     IDS_FIND_RESULTS        "Find results: %s match(es) in %s tab(s)"
     IDS_FIND_FILES_RESULTS  "Find results: %s match(es) in %s file(s)"
@@ -1889,6 +1892,7 @@ BEGIN
     IDT_FILE_OPEN           "Open"
     IDT_FILE_BROWSE         "Browse"
     IDT_FILE_SAVE           "Save"
+    IDT_FILE_SAVEALL        "Save All"
     IDT_EDIT_UNDO           "Undo"
     IDT_EDIT_REDO           "Redo"
     IDT_EDIT_CUT            "Cut"

@@ -125,6 +125,7 @@ BEGIN
 		MENUITEM "关闭标签(&L)",					IDM_FILE_CLOSE
 		MENUITEM "打开(&O)...\tCtrl+O",				IDM_FILE_OPEN
 		MENUITEM "保存(&S)\tCtrl+S",				IDM_FILE_SAVE
+		MENUITEM "全部保存(&A)\tCtrl+Alt+Shift+S",  IDM_FILE_SAVEALL
 		MENUITEM "另存为(&A)...\tF6",				IDM_FILE_SAVEAS
 		MENUITEM "保存备份(&U)",					IDM_FILE_SAVEBACKUP
 		MENUITEM "保存副本(&Y)...\tCtrl+F6",		IDM_FILE_SAVECOPY
@@ -947,6 +948,7 @@ BEGIN
     "R",            IDM_EDIT_UNESCAPECCHARS,    VIRTKEY, CONTROL, ALT, NOINVERT
     "R",            IDM_EDIT_URLDECODE,         VIRTKEY, SHIFT, CONTROL, NOINVERT
     "S",            IDM_FILE_SAVE,              VIRTKEY, CONTROL, NOINVERT
+    "S",            IDM_FILE_SAVEALL,           VIRTKEY, CONTROL, ALT, SHIFT, NOINVERT
     "S",            IDM_EDIT_LINETRANSPOSE,     VIRTKEY, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS2,      VIRTKEY, CONTROL, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS,       VIRTKEY, SHIFT, CONTROL, NOINVERT
@@ -1814,6 +1816,7 @@ BEGIN
     IDS_TAB_CLOSE           "关闭标签(&C)"
     IDS_TAB_CLOSE_OTHERS    "关闭其他标签(&O)"
     IDS_TAB_CLOSE_ALL       "全部关闭(&L)"
+    IDS_TAB_SAVE_ALL        "全部保存(&A)"
     IDS_TAB_FIND_ALL        "找到 %s 处匹配，分布在 %s 个标签中。"
     IDS_FIND_RESULTS        "查找结果：%s 处，%s 个标签"
     IDS_FIND_FILES_RESULTS  "查找结果：%s 处，%s 个文件"
@@ -1891,6 +1894,7 @@ BEGIN
     IDT_FILE_OPEN           "打开"
     IDT_FILE_BROWSE         "浏览"
     IDT_FILE_SAVE           "保存"
+    IDT_FILE_SAVEALL        "全部保存"
     IDT_EDIT_UNDO           "撤销"
     IDT_EDIT_REDO           "重做"
     IDT_EDIT_CUT            "剪切"

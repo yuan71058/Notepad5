@@ -116,6 +116,7 @@ BEGIN
 		MENUITEM "New &Window\tAlt+N",				IDM_FILE_NEWWINDOW
 		MENUITEM "&Open...\tCtrl+O",				IDM_FILE_OPEN
 		MENUITEM "&Save\tCtrl+S",					IDM_FILE_SAVE
+		MENUITEM "&Shrani vse\tCtrl+Alt+Shift+S",   IDM_FILE_SAVEALL
 		MENUITEM "Save &As...\tF6",					IDM_FILE_SAVEAS
 		MENUITEM "Save Back&up",					IDM_FILE_SAVEBACKUP
 		MENUITEM "Save Cop&y...\tCtrl+F6",			IDM_FILE_SAVECOPY
@@ -947,6 +948,7 @@ BEGIN
     "R",            IDM_EDIT_UNESCAPECCHARS,    VIRTKEY, CONTROL, ALT, NOINVERT
     "R",            IDM_EDIT_URLDECODE,         VIRTKEY, SHIFT, CONTROL, NOINVERT
     "S",            IDM_FILE_SAVE,              VIRTKEY, CONTROL, NOINVERT
+    "S",            IDM_FILE_SAVEALL,           VIRTKEY, CONTROL, ALT, SHIFT, NOINVERT
     "S",            IDM_EDIT_LINETRANSPOSE,     VIRTKEY, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS2,      VIRTKEY, CONTROL, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS,       VIRTKEY, SHIFT, CONTROL, NOINVERT
@@ -1835,6 +1837,7 @@ BEGIN
     IDT_FILE_OPEN           "Open"
     IDT_FILE_BROWSE         "Browse"
     IDT_FILE_SAVE           "Save"
+    IDT_FILE_SAVEALL        "Shrani vse"
     IDT_EDIT_UNDO           "Undo"
     IDT_EDIT_REDO           "Redo"
     IDT_EDIT_CUT            "Cut"

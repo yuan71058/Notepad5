@@ -71,7 +71,7 @@ static HICON hTrayIcon = nullptr;
 static UINT uTrayIconDPI = 0;
 
 #define TOOLBAR_COMMAND_BASE	IDT_FILE_NEW
-#define DefaultToolbarButtons	L"1 2 3 4 18 19 0 5 6 0 7 8 9 20 0 10 11 0 12 13 14 0 15 16 0 24 0 29 28 30 0 27 22 0 17"
+#define DefaultToolbarButtons	L"1 2 3 4 31 18 19 0 5 6 0 7 8 9 20 0 10 11 0 12 13 14 0 15 16 0 24 0 29 28 30 0 27 22 0 17"
 // NOLINTBEGIN(readability-redundant-zero-initializer)
 #if NP2_ENABLE_CUSTOMIZE_TOOLBAR_LABELS
 static TBBUTTON tbbMainWnd[] =
@@ -110,6 +110,7 @@ static const TBBUTTON tbbMainWnd[] =
 	{27, 	IDT_VIEW_PREVIEW, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 	{28, 	IDT_VIEW_SIDEBAR, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 	{29, 	IDT_VIEW_VIM_MODE, 	TBSTATE_ENABLED, TBSTYLE_CHECK, {0}, 0, 0},
+	{30, 	IDT_FILE_SAVEALL, 	TBSTATE_ENABLED, TBSTYLE_BUTTON, {0}, 0, 0},
 };
 // NOLINTEND(readability-redundant-zero-initializer)
 
@@ -1071,13 +1072,14 @@ static inline void NP2RestoreWind(HWND hwnd) noexcept {
 	ShowOwnedPopups(hwnd, TRUE);
 }
 
-static bool TabsSaveAll() noexcept;
+static bool TabsSaveAll(bool bAsk) noexcept;
+static bool TabsAnyModified() noexcept;
 
 static inline void ExitApplication(HWND hwnd) {
 	// TabsSaveAll() already prompts to save every modified tab, including the
 	// active one. Calling FileSave(FileSaveFlag_Ask) again here makes the
 	// active document prompt twice (e.g. answering No leaves it modified).
-	if (TabsSaveAll()) {
+	if (TabsSaveAll(true)) {
 		DestroyWindow(hwnd);
 	}
 }
@@ -4127,6 +4129,10 @@ static void ShowTabMenu(HWND hwnd, POINT pt) noexcept {
 	lstrcpy(szText, L"Close &All Tabs");
 	GetString(IDS_TAB_CLOSE_ALL, szText, COUNTOF(szText));
 	AppendMenu(hMenu, MF_STRING, 3, szText);
+	AppendMenu(hMenu, MF_SEPARATOR, 0, nullptr);
+	lstrcpy(szText, L"&Save All Tabs");
+	GetString(IDS_TAB_SAVE_ALL, szText, COUNTOF(szText));
+	AppendMenu(hMenu, MF_STRING, 4, szText);
 
 	ClientToScreen(hwnd, &pt);
 	const int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, nullptr);
@@ -4140,6 +4146,9 @@ static void ShowTabMenu(HWND hwnd, POINT pt) noexcept {
 		break;
 	case 3:
 		TabCloseAll();
+		break;
+	case 4:
+		TabsSaveAll(false);
 		break;
 	default:
 		break;
@@ -4180,21 +4189,45 @@ static void TabRollbackEmpty(int index) noexcept {
 	TabCloseActive();
 }
 
-static bool TabsSaveAll() noexcept {
+// Save every modified tab: bAsk prompts before each named document (used when
+// the window closes), otherwise only untitled tabs ask, the rest are written
+// straight away - which is what File > Save All is expected to do.
+static bool TabsSaveAll(bool bAsk) noexcept {
 	const int iActive = s_iTabActive;
 	bool bSuccess = true;
 	for (int i = 0; i < s_iTabCount && bSuccess; i++) {
 		if (i != s_iTabActive) {
 			TabSwitchTo(i);
 		}
-		if (IsDocumentModified() && !FileSave(FileSaveFlag_Ask)) {
-			bSuccess = false;
+		if (IsDocumentModified()) {
+			const FileSaveFlag flag = (bAsk || StrIsEmpty(szCurFile)) ? FileSaveFlag_Ask : FileSaveFlag_SaveAlways;
+			if (!FileSave(flag)) {
+				bSuccess = false;
+			}
 		}
 	}
 	if (s_iTabActive != iActive) {
 		TabSwitchTo(iActive);
 	}
 	return bSuccess;
+}
+
+// True when any tab carries unsaved changes. Tabs other than the active one keep
+// their flag from the last switch, the active one is asked live because
+// s_tab[].bModified is only refreshed by TabSaveState().
+static bool TabsAnyModified() noexcept {
+	if (s_iTabCount <= 0) {
+		return false;
+	}
+	if (IsDocumentModified() || iCurrentEncoding != iOriginalEncoding) {
+		return true;
+	}
+	for (int i = 0; i < s_iTabCount; i++) {
+		if (i != s_iTabActive && s_tab[i].bModified) {
+			return true;
+		}
+	}
+	return false;
 }
 
 static void TabUpdateLabels() noexcept {
@@ -5796,6 +5829,8 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 	const bool changed = IsDocumentModified();
 	EnableCmd(hmenu, IDM_FILE_SAVE, changed);
+	// a single tab with no changes keeps Save All greyed out, like Save
+	EnableCmd(hmenu, IDM_FILE_SAVEALL, TabsAnyModified());
 	EnableCmd(hmenu, IDM_FILE_SAVEORIGINALTIMESTAMP, changed);
 #if defined(_WIN64)
 	DisableCmd(hmenu, IDM_FILE_LARGE_FILE_MODE, bLargeFileMode);
@@ -6134,6 +6169,11 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDT_FILE_SAVE:
 	case IDM_FILE_SAVE:
 		FileSave(FileSaveFlag_SaveAlways);
+		break;
+
+	case IDT_FILE_SAVEALL:
+	case IDM_FILE_SAVEALL:
+		TabsSaveAll(false);
 		break;
 
 	case IDT_FILE_SAVEAS:

@@ -116,6 +116,7 @@ BEGIN
 		MENUITEM "Nuo&va finestra\tAlt+N",				IDM_FILE_NEWWINDOW
 		MENUITEM "&Apri...\tCtrl+O",				IDM_FILE_OPEN
 		MENUITEM "&Salva\tCtrl+S",					IDM_FILE_SAVE
+		MENUITEM "&Salva tutto\tCtrl+Alt+Shift+S",  IDM_FILE_SAVEALL
 		MENUITEM "Salva &come...\tF6",					IDM_FILE_SAVEAS
 		MENUITEM "Salva back&up",					    IDM_FILE_SAVEBACKUP
 		MENUITEM "Salva copia.&..\tCtrl+F6",			IDM_FILE_SAVECOPY
@@ -947,6 +948,7 @@ BEGIN
     "R",            IDM_EDIT_UNESCAPECCHARS,    VIRTKEY, CONTROL, ALT, NOINVERT
     "R",            IDM_EDIT_URLDECODE,         VIRTKEY, SHIFT, CONTROL, NOINVERT
     "S",            IDM_FILE_SAVE,              VIRTKEY, CONTROL, NOINVERT
+    "S",            IDM_FILE_SAVEALL,           VIRTKEY, CONTROL, ALT, SHIFT, NOINVERT
     "S",            IDM_EDIT_LINETRANSPOSE,     VIRTKEY, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS2,      VIRTKEY, CONTROL, ALT, NOINVERT
     "S",            IDM_EDIT_CONVERTTABS,       VIRTKEY, SHIFT, CONTROL, NOINVERT
@@ -1835,6 +1837,7 @@ BEGIN
     IDT_FILE_OPEN           "Apri"
     IDT_FILE_BROWSE         "Naviga"
     IDT_FILE_SAVE           "Salva"
+    IDT_FILE_SAVEALL        "Salva tutto"
     IDT_EDIT_UNDO           "Annulla"
     IDT_EDIT_REDO           "Ripristina"
     IDT_EDIT_CUT            "Taglia"
