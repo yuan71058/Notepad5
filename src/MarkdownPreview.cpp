@@ -416,6 +416,10 @@ void TableRender() noexcept {
 	}
 	for (; r < g_st.cRows; r++) {
 		TableRow(g_st.rows[r], acol, cCols);
+		// every row gets a rule under it, the way a spreadsheet grid looks
+		if (r + 1 < g_st.cRows) {
+			TableRule(acol, cCols, "+", "+", "+");
+		}
 	}
 	TableRule(acol, cCols, "+", "+", "+");
 	PutNewlines(1, PreviewStyle_Table);
