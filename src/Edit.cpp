@@ -4590,6 +4590,7 @@ void AddBackslashComboBoxSetup(HWND hwnd) noexcept {
 extern int iFindReplaceOption;
 extern int iFindReplaceOpacityLevel;
 extern bool bSaveFindReplace;
+extern bool bFindReplaceAllTabs;
 
 void EditSaveSelectionAsFindText(EditFindReplace &efr, int menu, bool findSelection) noexcept {
 	if (!findSelection && (iSelectOption & SelectOption_CopySelectionAsFindText) == 0) {
@@ -4783,8 +4784,8 @@ static INT_PTR CALLBACK EditFindReplaceDlgProc(HWND hwnd, UINT umsg, WPARAM wPar
 	static int xFindReplaceDlgSave;
 	static int yFindReplaceDlgSave;
 	static HFONT hFontFindReplaceEdit;
-	// search in every opened tab instead of the active one
-	static bool bFindReplaceAllTabs = false;
+	// bFindReplaceAllTabs (search in every opened tab instead of the active
+	// one) lives in Notepad4.cpp because it is persisted in the ini.
 
 	switch (umsg) {
 	case WM_INITDIALOG: {

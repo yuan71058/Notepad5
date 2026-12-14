@@ -120,6 +120,9 @@ static bool bSaveSettings;
 bool	bSaveRecentFiles;
 int iMaxRecentFiles;
 bool bSaveFindReplace;
+// "Search in all tabs" is a setting, not search history: keep it across
+// restarts together with the other Find/Replace options.
+bool bFindReplaceAllTabs;
 static WCHAR tchLastSaveCopyDir[MAX_PATH];
 WCHAR	tchOpenWithDir[MAX_PATH];
 WCHAR	tchFavoritesDir[MAX_PATH];
@@ -8715,11 +8718,15 @@ void LoadSettings() noexcept {
 	iValue = section.GetInt(L"FindReplaceOption", FindReplaceOption_Default);
 	iFindReplaceOption = iValue & 15;
 	efrData.option = iValue >> 4;
-	if (bSaveFindReplace) {
-		iValue = section.GetInt(L"FindReplaceFlag", SCFIND_NONE);
-		efrData.fuFlags = iValue & 1023;
-		efrData.option |= iValue >> 10;
-	}
+	// The search flags (match case, whole word, regexp ...) and the search
+	// options (backslash transform, wildcard) are settings, not search text:
+	// always restore them, otherwise every checkbox in the Find and Replace
+	// dialogs is cleared on the next start. SaveFindReplace still guards the
+	// find/replace history text itself.
+	iValue = section.GetInt(L"FindReplaceFlag", SCFIND_NONE);
+	efrData.fuFlags = iValue & 1023;
+	efrData.option |= iValue >> 10;
+	bFindReplaceAllTabs = section.GetBool(L"FindReplaceAllTabs", false);
 
 	fWordWrapG = section.GetBool(L"WordWrap", true);
 	iValue = section.GetInt(L"WordWrapMode", SC_WRAP_AUTO);
@@ -9026,10 +9033,10 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetBoolEx(L"SaveFindReplace", bSaveFindReplace, false);
 	iValue = iFindReplaceOption | ((efrData.option & FindReplaceOption_BehaviorMask) << 4);
 	section.SetIntEx(L"FindReplaceOption", iValue, FindReplaceOption_Default);
-	if (bSaveFindReplace) {
-		iValue = PackFindFlagOption(efrData.fuFlags, efrData.option, FindReplaceOption_MRUSaveMask);
-		section.SetIntEx(L"FindReplaceFlag", iValue, SCFIND_NONE);
-	}
+	// always persisted, see the matching comment in LoadSettings()
+	iValue = PackFindFlagOption(efrData.fuFlags, efrData.option, FindReplaceOption_MRUSaveMask);
+	section.SetIntEx(L"FindReplaceFlag", iValue, SCFIND_NONE);
+	section.SetBoolEx(L"FindReplaceAllTabs", bFindReplaceAllTabs, false);
 
 	section.SetBoolEx(L"WordWrap", fWordWrapG, true);
 	section.SetIntEx(L"WordWrapMode", iWordWrapMode, SC_WRAP_AUTO);
