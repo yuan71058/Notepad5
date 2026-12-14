@@ -53,6 +53,8 @@ $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
 $packStamp = [datetime]::new(2026, 12, 8, 8, 0, 0)
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+# The folder the exe unpacks into carries the bare version, without the leading v
+$verPlain = $Version -replace "^v", ""
 # U+8BF4 U+660E = "shuo ming" -> the Chinese doc name, kept ASCII in this file
 $docZhName = ([string][char]0x8BF4 + [string][char]0x660E + '.md')
 
@@ -98,9 +100,9 @@ function New-Package {
             # embedded satellite DLLs, English in the exe itself, and the UI
             # language follows the system unless Settings > Language says otherwise.
             $note = if ($doc[1] -eq 'README.md') {
-                "> This is the **single-file package**: one ``Notepad5.exe`` carrying **both** UI languages — English in the exe's own resources, Simplified Chinese in the satellite DLLs embedded alongside ``matepath.exe``, unpacked to ``%LOCALAPPDATA%\Notepad5\$Version`` on first use. The UI follows the Windows language on first run and can be switched any time in Settings > Language. Nothing else needs to be copied next to the exe.`n"
+                "> This is the **single-file package**: one ``Notepad5.exe`` carrying **both** UI languages — English in the exe's own resources, Simplified Chinese in the satellite DLLs embedded alongside ``matepath.exe``, unpacked to ``%LOCALAPPDATA%\Notepad5\$verPlain`` on first use. The UI follows the Windows language on first run and can be switched any time in Settings > Language. Nothing else needs to be copied next to the exe.`n"
             } else {
-                "> 本包是**单文件版**：只有一个 ``Notepad5.exe``，**中英文都集成在里面**——英文在 exe 自身的资源里，简体中文在那两只内嵌的界面 DLL 里（``matepath.exe`` 一并内嵌），首次运行释放到 ``%LOCALAPPDATA%\Notepad5\$Version``。界面语言首次跟随 Windows 语言，之后可在「设置 → 语言」里随时切换。exe 旁边不需要再放任何文件。`n"
+                "> 本包是**单文件版**：只有一个 ``Notepad5.exe``，**中英文都集成在里面**——英文在 exe 自身的资源里，简体中文在那两只内嵌的界面 DLL 里（``matepath.exe`` 一并内嵌），首次运行释放到 ``%LOCALAPPDATA%\Notepad5\$verPlain``。界面语言首次跟随 Windows 语言，之后可在「设置 → 语言」里随时切换。exe 旁边不需要再放任何文件。`n"
             }
         }
         if ($note) {
