@@ -348,11 +348,44 @@ void TableCellEnd() noexcept {
 	g_st.bInCell = false;
 }
 
+// One horizontal piece of the table box: corners and the junctions that meet the
+// vertical borders. The segment length is the column width plus the cell padding.
+void TableRule(const int *acol, int cCols, const char *pszLeft, const char *pszMid, const char *pszRight) noexcept {
+	LineStart(PreviewStyle_TableBorder);
+	AddStr(pszLeft, PreviewStyle_TableBorder);
+	for (int c = 0; c < cCols; c++) {
+		for (int k = 0; k < acol[c] + 2; k++) {
+			AddStr("-", PreviewStyle_TableBorder);
+		}
+		AddStr(c + 1 < cCols ? pszMid : pszRight, PreviewStyle_TableBorder);
+	}
+	Newline(PreviewStyle_TableBorder);
+}
+
+// One row with vertical borders on both sides; a short row is padded out so the
+// right hand border of ragged tables still closes.
+void TableRow(const Row &row, const int *acol, int cCols) noexcept {
+	const int iStyle = row.bHead ? PreviewStyle_TableHead : PreviewStyle_Table;
+	LineStart(PreviewStyle_TableBorder);
+	AddStr("| ", PreviewStyle_TableBorder);
+	for (int c = 0; c < cCols; c++) {
+		const char *psz = c < row.cCols ? row.cells[c].sz : "";
+		const int cb = c < row.cCols ? row.cells[c].cb : 0;
+		Add(psz, cb, iStyle);
+		for (int k = DisplayWidth(psz, cb); k < acol[c]; k++) {
+			AddStr(" ", iStyle);
+		}
+		AddStr(c + 1 < cCols ? " | " : " |", PreviewStyle_TableBorder);
+	}
+	Newline(PreviewStyle_Table);
+}
+
 void TableRender() noexcept {
-	if (g_st.rows == nullptr) {
+	if (g_st.rows == nullptr || g_st.cRows <= 0) {
 		return;
 	}
 	int acol[MaxCols] = {};
+	int cCols = 0;
 	for (int r = 0; r < g_st.cRows; r++) {
 		const Row &row = g_st.rows[r];
 		for (int c = 0; c < row.cCols; c++) {
@@ -361,21 +394,30 @@ void TableRender() noexcept {
 				acol[c] = w;
 			}
 		}
-	}
-	for (int r = 0; r < g_st.cRows; r++) {
-		const Row &row = g_st.rows[r];
-		LineStart(PreviewStyle_Table);
-		for (int c = 0; c < row.cCols; c++) {
-			if (c > 0) {
-				AddStr(" | ", PreviewStyle_Table);
-			}
-			Add(row.cells[c].sz, row.cells[c].cb, row.bHead ? PreviewStyle_TableHead : PreviewStyle_Table);
-			for (int k = DisplayWidth(row.cells[c].sz, row.cells[c].cb); k < acol[c]; k++) {
-				AddStr(" ", PreviewStyle_Table);
-			}
+		if (row.cCols > cCols) {
+			cCols = row.cCols;
 		}
-		Newline(PreviewStyle_Table);
 	}
+	if (cCols <= 0) {
+		TableReset();
+		return;
+	}
+
+	TableRule(acol, cCols, "+", "+", "+");
+	int r = 0;
+	int cHeader = 0;
+	while (r < g_st.cRows && g_st.rows[r].bHead && r < 1) {
+		TableRow(g_st.rows[r], acol, cCols);
+		r++;
+		cHeader++;
+	}
+	if (cHeader > 0 && r < g_st.cRows) {
+		TableRule(acol, cCols, "+", "+", "+");
+	}
+	for (; r < g_st.cRows; r++) {
+		TableRow(g_st.rows[r], acol, cCols);
+	}
+	TableRule(acol, cCols, "+", "+", "+");
 	PutNewlines(1, PreviewStyle_Table);
 	TableReset();
 }
@@ -441,9 +483,10 @@ int OnEnterBlock(MD_BLOCKTYPE type, void *pDetail, void *) noexcept {
 		}
 		char szMark[16];
 		if (pLi != nullptr && pLi->is_task) {
-			// plain ASCII boxes: U+2610/U+2611 have no glyph in several UI fonts and
-			// came out as tofu in the pane
-			AddStr((pLi->task_mark == 'x' || pLi->task_mark == 'X') ? "[x] " : "[ ] ", PreviewStyle_Task);
+			// ballot boxes read as check boxes; the bracketed ASCII pair looked like
+			// leftover Markdown syntax
+			AddStr((pLi->task_mark == 'x' || pLi->task_mark == 'X')
+				? "\xE2\x98\x91 " : "\xE2\x98\x90 ", PreviewStyle_Task);
 		} else if (g_st.cList > 0 && g_st.list[g_st.cList - 1].bOrdered) {
 			ListFrame &f = g_st.list[g_st.cList - 1];
 			snprintf(szMark, sizeof(szMark), "%u. ", f.uNext);
@@ -775,6 +818,7 @@ int MdPreviewRunCount() noexcept {
 const MdPreviewRun *MdPreviewRuns() noexcept {
 	return g_out.runs;
 }
+
 
 
 

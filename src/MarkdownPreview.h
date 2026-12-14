@@ -24,6 +24,7 @@ enum PreviewStyleId {
 	PreviewStyle_Table = 16,
 	PreviewStyle_TableHead = 17,
 	PreviewStyle_Task = 18,
+	PreviewStyle_TableBorder = 19,
 };
 
 struct MdPreviewRun {
@@ -42,3 +43,4 @@ int MdPreviewRunCount() noexcept;
 const MdPreviewRun *MdPreviewRuns() noexcept;
 
 #endif
+

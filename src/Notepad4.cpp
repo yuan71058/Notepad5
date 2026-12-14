@@ -3545,6 +3545,10 @@ static void PreviewSetupStyles() noexcept {
 	// face name in UTF-8 for SCI_STYLESETFONT, empty name falls back below
 	char szFaceUtf8[LF_FACESIZE * 4] = "";
 	WideCharToMultiByte(CP_UTF8, 0, szFace, -1, szFaceUtf8, COUNTOF(szFaceUtf8), nullptr, nullptr);
+	// A table is laid out as a box drawn with characters, and that box only closes
+	// up in a monospaced face: in the UI face one wide CJK glyph is not exactly two
+	// narrow ones, so the vertical borders drifted a pixel per cell.
+	static const char szMonoUtf8[] = "Consolas";
 
 	const bool bDark = DarkMode_IsActive();
 
@@ -3601,8 +3605,9 @@ static void PreviewSetupStyles() noexcept {
 	PreviewSetStyle(PreviewStyle_Link, iPt, false, false, crLink, crBack, szFaceUtf8, true);
 	PreviewSetStyle(PreviewStyle_Dim, iPtDim, false, false, crQuote, crBack, szFaceUtf8);
 	PreviewSetStyle(PreviewStyle_Del, iPt, false, true, crQuote, crBack, szFaceUtf8);
-	PreviewSetStyle(PreviewStyle_Table, iPt, false, false, crText, crBack, szFaceUtf8);
-	PreviewSetStyle(PreviewStyle_TableHead, iPt, true, false, crText, crBack, szFaceUtf8);
+	PreviewSetStyle(PreviewStyle_Table, iPt, false, false, crText, crBack, szMonoUtf8);
+	PreviewSetStyle(PreviewStyle_TableHead, iPt, true, false, crText, crBack, szMonoUtf8);
+	PreviewSetStyle(PreviewStyle_TableBorder, iPt, false, false, crQuote, crBack, szMonoUtf8);
 	PreviewSetStyle(PreviewStyle_Task, iPt, true, false, crHead, crBack, szFaceUtf8);
 
 	// Match the editor's zoom and line pitch now that every style is in place.
@@ -12113,6 +12118,7 @@ void Session_Restore() noexcept {
 		TabSwitchTo(iActive);
 	}
 }
+
 
 
 
