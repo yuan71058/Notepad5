@@ -1,6 +1,6 @@
 # Notepad5 Code Wiki
 
-This document describes the working tree at `E:\SRC\notepad4-main`, version `26.18.6392` (upstream `r6392`, `VERSION_HASH 7b269f54`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
+This document describes the working tree at `E:\SRC\notepad4-main`, version `26.21.6392` (upstream `r6392`, `VERSION_HASH 2ae1e9e5`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
 
 Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the release is a single exe carrying both Chinese and English UI, and the matepath file browser is compiled into that exe. Project files and source file names are still upstream's `Notepad4.*`; only the executable name and the product identifiers inside resources say Notepad5.
 
@@ -15,8 +15,8 @@ Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the rele
 | UI | Raw Win32 + Common Controls, owner-drawn menus, dark mode, per-monitor DPI |
 | Language | C++20; Scintilla is C/C++; helper scripts in Python / PowerShell |
 | Main project | `build/VisualStudio/Notepad4.vcxproj` (MSVC); `build/singlefile_build.ps1` (MinGW) |
-| Release shape | four packages per architecture: *single-file* (one exe, five files) plus the *folder* shape in three language flavours — bilingual / Chinese / English (eight, eight and six files) — eight zips in total |
-| Version | `src/VersionRev.h`: MINOR 26 / BUILD 17 / REV 6392 |
+| Release shape | three packages per architecture: *single-file* (one exe, five files) plus the *folder* shape in Chinese and English flavours (eight and six files) — six zips in total |
+| Version | `src/VersionRev.h`: MINOR 26 / BUILD 21 / REV 6392 |
 | Platforms | Windows Vista to 11, Server 2008 to 2025; Win32 and x64 only in this fork |
 
 Five things differ from upstream: the two release shapes (single-file / folder, the folder one in three language flavours), the in-app UI language switch, settings and resources living under `%LOCALAPPDATA%`, help links pointing at this repository, and matepath following the editor's theme.
@@ -29,6 +29,7 @@ Five things differ from upstream: the two release shapes (single-file / folder, 
 | `src/EditLexers/` | One `stl*.cpp` per language, each defining `EDITLEXER` tables |
 | `scintilla/` | Embedded Scintilla: `src/` core, `lexers/`, `lexlib/`, `win32/` platform layer |
 | `matepath/` | File browser, standalone Win32 project; embedded as RCDATA in the single-file package, shipped beside the exe in the folder ones |
+| `md4c/` | Markdown preview parser (upstream mity/md4c C sources, MIT); must be compiled as C |
 | `locale/` | Per-language resource projects; only `zh-Hans` is built here |
 | `res/` | Icons, toolbar bitmaps, manifests |
 | `build/` | `singlefile_build.ps1`, `mingw/pack_release.ps1`, VS projects, `BuildAll.py` |
@@ -59,7 +60,7 @@ The IDs are defined in `src/resource.h:7-9`.
 ### 3.2 At run time
 
 - `wWinMain` (`src/Notepad4.cpp:508`) → `FindIniFile()` → `LoadFlags()` → `ExtractEmbeddedLocaleDLLs()` (call site `src/Notepad4.cpp:587`, implementation `src/Helpers.cpp:1752`).
-- `ExtractEmbeddedLocaleDLLs()` builds the path from `GetEmbeddedRuntimeDir()` (`src/Helpers.cpp:1680`) — `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>` — creates `locale\zh-Hans\`, and calls `ExtractEmbeddedResource()` (`src/Helpers.cpp:1712`) for payloads 202 and 203. A file of the expected size is reused instead of rewritten. In portable mode (a `Notepad5.ini` next to the exe, detected by `IsPortableMode()`) that folder *is* the program folder: no version subdirectory and nothing under `%LOCALAPPDATA%`.
+- `ExtractEmbeddedLocaleDLLs()` builds the path from `GetEmbeddedRuntimeDir()` (`src/Helpers.cpp:1680`) — `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>` — creates `locale\zh-Hans\`, and calls `ExtractEmbeddedResource()` (`src/Helpers.cpp:1712`) for payloads 202 and 203. An existing file is compared byte by byte (memory map plus `memcmp`) and only reused when it matches, otherwise overwritten — the earlier "same size, keep it" rule kept serving a stale DLL after a text-only rebuild. In portable mode (a `Notepad5.ini` next to the exe, detected by `IsPortableMode()`) that folder *is* the program folder: no version subdirectory and nothing under `%LOCALAPPDATA%`.
 - `LoadLocalizedResourceDLL()` (`src/Helpers.cpp:1624`, called at `src/Notepad4.cpp:596` and `:644`) first looks for `locale\<lang>\` next to the exe, then falls back to the unpacked copy. If the Chinese DLL is missing it returns `nullptr` and the UI stays on the English resources compiled into the exe.
 - matepath is not started with the editor: `TryBrowseFile()` (`src/Edit.cpp:6774`) calls `ExtractEmbeddedMatepath()` (`src/Edit.cpp:6759`) to unpack payload 201 into the version directory and then `ShellExecuteEx`. matepath keeps its own `matepath.ini` in that same directory.
 
@@ -78,7 +79,9 @@ The same sources build a second shape: compile `NP2_ENABLE_EMBED_LOCALE_DLL` and
 | Files per package | 5 | 8 (`matepath.exe` plus the two DLLs); 6 in the English flavour |
 | Writes to the user profile | creates the version directory, three files (in portable mode: the program folder) | only `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (settings; portable mode keeps it in the program folder) |
 
-The folder shape also comes in three default-language flavours (the same sources plus `-DNP2_DEFAULT_UILANGUAGE=1033` or `2052`, see 7.2): bilingual `Folder_<arch>` follows the system, Chinese `Folder_<arch>_zh`, English `Folder_<arch>_en` (no `locale\` folder). The baked default only decides what `UILanguage` means when the ini has no such key; the *Settings → Language* choice still wins and is still written to the ini.\n\nThe folder build has to be moved as a whole; carrying the exe away alone drops the UI back to English and loses matepath. In that layout matepath writes its ini beside its exe (its portable rule: any location outside `C:\Program Files` counts as portable), and the pack script strips such leftovers recursively.
+The folder shape also comes in two published default-language flavours (the same sources plus `-DNP2_DEFAULT_UILANGUAGE=1033` or `2052`, see 7.2): Chinese `Folder_<arch>_zh` and English `Folder_<arch>_en` (no `locale\` folder). A bilingual `Folder_<arch>` that follows the system can still be built, but it is not published. The baked default only decides what `UILanguage` means when the ini has no such key; the *Settings → Language* choice still wins and is still written to the ini.
+
+The folder build has to be moved as a whole; carrying the exe away alone drops the UI back to English and loses matepath. In that layout matepath writes its ini beside its exe (its portable rule: any location outside `C:\Program Files` counts as portable), and the pack script strips such leftovers recursively.
 
 ## 4. Layers
 
@@ -149,6 +152,7 @@ flowchart TB
 | `LoadFlags` | 7208 | Reads `[Settings2]`: single instance, language, window modes |
 | `FindIniFile` | 7289 | Chooses portable or `%LOCALAPPDATA%` ini |
 | `FileLoad` / `FileSave` | 7744 / 8023 | Top-level open / save |
+| `TabsSaveAll` | 4087 | Walks every tab and saves it; the exit path (1086) and the *Save All* command (6067, `IDM_FILE_SAVEALL`, `Ctrl+Alt+Shift+S`) both route through it |
 | `ValidateUILangauge` / `SetUILanguage` | 3141 / 3185 | Language mapping, switching, persistence |
 
 `FindIniFile()` rule: a `Notepad5.ini` next to the exe means portable mode; otherwise `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, created along with the folder and seeded from `Notepad5.ini-default` and `Notepad5 DarkTheme.ini-default` beside the exe. The portable test is shared through `IsPortableMode()` (`src/Helpers.cpp`), which also picks the `GetAppDataFolder()` result, so the unpacked resources and the `AutoSave` / `Recover` / `Session` folders follow the ini into the program folder.
@@ -216,6 +220,26 @@ How its theme follows the editor:
 
 So three things hold at once: the browser matches the editor when launched from it, follows the system when launched on its own, and never overwrites a theme the user picked inside matepath.
 
+### 5.8 Markdown preview
+
+Parsing is delegated to `md4c/` (upstream mity/md4c, CommonMark 0.31 compliant, MIT); our layer is `src/MarkdownPreview.cpp` / `src/MarkdownPreview.h`: `MdPreviewRender()` turns UTF-8 text into two parallel results — plain text plus style runs (`MdPreviewText/Length`, `MdPreviewRuns/RunCount`) — with runs carrying only `{iStyle, iStart, iLength}`; both buffers grow dynamically, so there is no fixed run cap any more. Style ids live in `PreviewStyleId` (`PreviewStyle_Body = 1` … `PreviewStyle_TableBorder = 19`, `PreviewStyle_TableGrid = 20`).
+
+The window side lives in `src/Notepad4.cpp`:
+
+| Function | Line | Responsibility |
+| --- | --- | --- |
+| `PreviewEnsureWindow` | 3805 | Creates the pane, a second Scintilla instance |
+| `PreviewRender` | 3851 | Takes the active document text → `MdPreviewRender()` → feeds the pane and numbers its styles |
+| `PreviewShow` | 3940 | Shows / hides the pane and re-lays out the editor |
+| `PreviewSetupStyles` | 3504 | Assigns fonts and colours per style id for the current theme; headings pick a font that has CJK glyphs (`PreviewFaceHasCjk`, 3477) |
+| `PreviewSyncScroll` | 3439 | Keeps both sides on the same first visible line |
+| `PreviewSyncLineHeight` / `PreviewSyncZoom` | 3403 / 3424 | Panel line pitch and zoom follow the editor |
+| `PreviewDrawTableGrid` | 3684 | Paints the solid table rules (below) |
+
+Solid table rules: the border characters are demoted to `PreviewStyle_TableGrid` (foreground = background = `crBack`, still one cell wide but invisible), and the real lines are painted by `PreviewDrawTableGrid()` from `PreviewSubclassProc`'s `WM_PAINT` / `WM_PRINTCLIENT` with GDI at 3 px — horizontal lines through the row box centre, vertical lines spanning the box height, colour taken from `PreviewStyle_TableBorder`. Three traps: ① the first visible line is a *display* line and differs from the document line once wrapping kicks in, so it must be converted with `SCI_DOCLINEFROMVISIBLE` or tables above the viewport lose their rules; ② Scintilla scrolls by blitting, so `WM_VSCROLL` / `WM_HSCROLL` / `WM_MOUSEWHEEL` / `WM_KEYDOWN` / `WM_MBUTTONDOWN` / `WM_SIZE` must be followed by `RedrawWindow(..., RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE)` to paint the newly exposed strip; ③ programmatic scrolling (`SCI_SETFIRSTVISIBLELINE` inside `PreviewSyncScroll()`) needs the same repaint. Screenshot scripts go through `PrintWindow` → `WM_PRINTCLIENT`, so both branches must paint.
+
+Commands: `IDM_VIEW_MARKDOWN_PREVIEW` (`src/resource.h`, 40542, `Ctrl+Alt+M`, on the toolbar and in the View menu), toggled by `PreviewShow()` from `MsgCommand` (7075) and ticked from `bPreviewVisible` in `MsgInitMenu` (5892). `md4c/*.c` must be compiled as C (`-x c -std=gnu11`); as C++ it fails on implicit `void*` conversions.
+
 ## 6. Settings and UI language
 
 - INI: `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, or `Notepad5.ini` beside the exe in portable mode (the unpacked resources and the `AutoSave` / `Recover` / `Session` folders stay there too).
@@ -264,12 +288,12 @@ The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mi
 ### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.18.6392 -Arch all -Layout all
+build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
 ```
 
-`-Layout` takes `embedded`, `folder`, `folder-zh`, `folder-en`, `both` or `all`: the single-file package keeps `Notepad5-<ver>-<arch>.zip`, the folder ones add `-folder`, `-folder-zh` or `-folder-en` (`Notepad5-<ver>-win64-folder.zip` and friends). `both` means single-file plus the bilingual folder build (four zips), `all` means eight (four per architecture).
+`-Layout` takes `embedded`, `folder`, `folder-zh`, `folder-en`, `both`, `all` or `langs`. Shipping uses `langs`: three packages per architecture — single-file `Notepad5-<ver>-win64.zip`, Chinese folder `Notepad5-<ver>-win64-zh-folder.zip`, English folder `Notepad5-<ver>-win64-en-folder.zip` (win32 likewise) — six zips, twelve files. `all` and `both` mean single-file plus the bilingual folder build only (two per architecture), because `singlefile_build.ps1` produces just `Folder_<arch>`; without `Folder_<arch>_zh` / `_en` output there is nothing to pack. The bilingual folder build is not published either (output folders carry the `_zh` / `_en` suffix, zip names the `-zh-folder` / `-en-folder` one).
 
-Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The bilingual and Chinese folder packages hold eight: they add `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, gets a pinned timestamp and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash.
+Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.21.6392`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, gets a pinned timestamp and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash.
 
 The pack script also refuses to run when `Notepad5.exe` in the output folder is older than the newest file under `src\`, `matepath\src\` or `locale\`, printing the rebuild command instead — that guard exists because a stale embedded binary once shipped with a fixed bug missing.
 
@@ -345,12 +369,16 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 | Chinese UI does not appear | Is `locale\zh-Hans\Notepad5.dll` present in the version directory? Check the two-step lookup in `LoadLocalizedResourceDLL` |
 | Language switch has no effect | Was `UILanguage` written to the ini? Resources only reload on restart |
 | INI cannot be found | `FindIniFile` (`src/Notepad4.cpp:7289`) |
+| Preview table rules drift or vanish after scrolling | First-visible-line conversion (`SCI_DOCLINEFROMVISIBLE`) and the post-scroll `RedrawWindow` around `PreviewDrawTableGrid` (`src/Notepad4.cpp:3684`) |
+| Preview does not refresh | Whether `PreviewRender` (3851) runs, and what `MdPreviewRender()` returns |
+| *Save All* stays greyed out | The result of `TabsAnyModified()` (`MsgInitMenu`, 5725) |
 | Browse does nothing | Failure path of `TryBrowseFile` (`src/Edit.cpp:6774`), write permission on the version directory |
 | Package hash changes every run | Pinned entry timestamps and `-mtc/-mta` on the 7-Zip command line |
 
 ## 11. Documentation map
 
 - `readme.md` / `readme.en.md`: features, upgrading, build entry points.
+- `doc/release-notes-v26.21.6392.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
 - Chinese version of this document: `CODE_WIKI.md`.
 - `doc/release.md`: upstream version history and system requirements (upstream view).
 - `doc/Readme.txt`: Notepad2-era historical notes.

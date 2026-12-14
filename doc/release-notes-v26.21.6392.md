@@ -10,10 +10,10 @@ x64 与 win32 各三套：单文件（中英合一）、中文目录版、英文
 
 ### 本版改动
 
-- **Markdown 预览换内核**：接入 md4c 0.6.0（MIT），按 CommonMark + GFM 解析，表格、删除线、任务列表、自动链接都能认；输出缓冲改为动态增长，长文档不再丢尾部。
+- **Markdown 预览换内核**：接入 md4c（MIT，CommonMark 0.31 兼容），表格、删除线、任务列表、自动链接都能认；输出缓冲改为动态增长，长文档不再丢尾部。
 - **表格是实线网格**：顶边框、表头分隔线、每行横线、左右竖线、底边框齐全；网格线由预览窗口用 GDI 画 3px 实线（字符只留占位宽度并涂成背景色），滚动、缩放后仍闭合。
 - **任务列表显示 ☐ / ☑**；列表嵌套缩进与松散列表空行修好。
-- **全部保存**：文件菜单 / 标签右键 / 工具栏 / `Ctrl+Alt+Shift+S`，只保存改动过的标签。
+- **全部保存**：文件菜单 / 工具栏 / `Ctrl+Alt+Shift+S`，只保存改动过的标签。
 - **编辑器右键首项改为「打开链接」**。
 - **便携模式**：exe 同级有 `Notepad5.ini` 时，内嵌 DLL、AutoSave、Recover、Session 全落程序目录，不再建 `%LOCALAPPDATA%\Notepad5`。
 - **查找替换勾选项重启后保留。**
@@ -30,7 +30,7 @@ x64 与 win32 各三套：单文件（中英合一）、中文目录版、英文
 
 ### 体积与许可
 
-x64 单文件 5,393,408 字节，x86 单文件 5,595,136 字节。md4c 为 MIT，许可已并入 `doc\License.txt`。
+x64 单文件 5,393,408 字节，x86 单文件 5,595,136 字节。md4c 为 MIT，许可已并入随包发布的 `License.txt`（`doc\md4c-License.txt` 为同一份全文）。
 
 ### 已知限制
 
@@ -51,10 +51,10 @@ Three packages per architecture (x64 / win32): single-file (both languages), Chi
 
 ### What's new
 
-- **New Markdown engine**: md4c 0.6.0 (MIT) with CommonMark + GFM, so tables, strikethrough, task lists and autolinks work; output buffers grow dynamically, so long documents no longer lose their tail.
+- **New Markdown engine**: md4c (MIT, CommonMark 0.31 compliant), so tables, strikethrough, task lists and autolinks work; output buffers grow dynamically, so long documents no longer lose their tail.
 - **Tables are solid grids**: top border, header rule, a rule between every row, verticals and bottom border; the pane paints 3 px GDI lines (glyphs only keep their cell width and are inked in the background colour), and the grid stays closed after scrolling or zooming.
 - **Task lists show ☐ / ☑**; nested list indentation and loose-list blank lines fixed.
-- **Save all**: File menu, tab context menu, toolbar and `Ctrl+Alt+Shift+S`; only modified tabs are written.
+- **Save all**: File menu, toolbar and `Ctrl+Alt+Shift+S`; only modified tabs are written.
 - **Editor context menu starts with "Open link"**.
 - **Portable mode**: with `Notepad5.ini` beside the exe, embedded DLLs, AutoSave, Recover and Session stay in the program folder - no `%LOCALAPPDATA%\Notepad5` is created.
 - **Find/replace checkboxes survive a restart.**
@@ -71,7 +71,7 @@ All three support portable mode (a `Notepad5.ini` beside the exe).
 
 ### Size and licence
 
-x64 single-file 5,393,408 bytes, x86 single-file 5,595,136 bytes. md4c is MIT; its notice is merged into `doc\License.txt`.
+x64 single-file 5,393,408 bytes, x86 single-file 5,595,136 bytes. md4c is MIT; its notice now sits in the shipped `License.txt` (`doc\md4c-License.txt` holds the same text).
 
 ### Known limitations
 

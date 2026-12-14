@@ -4,7 +4,7 @@
 
 **A lightweight, native, customisable text editor for Windows**
 
-Enhanced fork of [zufuliu/notepad4](https://github.com/zufuliu/notepad4) r6392 · multi-tab · dark theme · automatic encoding detection · admin-free shell integration
+Enhanced fork of [zufuliu/notepad4](https://github.com/zufuliu/notepad4) r6392 · multi-tab · dark theme · Markdown preview · automatic encoding detection · admin-free shell integration
 
 [中文](readme.md) · **English**
 
@@ -23,8 +23,9 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 | Multiple files | one document per window | **tabs**, each keeping its own encoding, line ends, lexer, undo history and scroll position |
 | Dark theme | editor and some controls | window, menus, toolbar, **tab strip** and editor all dark, optionally following the system |
 | Chinese encodings | GBK / UTF-8 | **GB18030** four-byte range, Korean UHC and more, with far fewer misdetections |
+| Markdown | no preview | **built-in preview pane** (md4c parser, tables drawn with solid rules) |
 | Shell integration | requires administrator | file associations and notepad replacement work **per user** (HKCU) |
-| Release shape | main exe + `matepath.exe` + locale resource DLLs | **two packages**: *embedded* (one exe, resources unpacked into the user profile on first run) and *folder* (`locale\zh-Hans\` plus `matepath.exe` beside the exe) |
+| Release shape | main exe + `matepath.exe` + locale resource DLLs | **two shapes**: *single-file* (one exe, resources unpacked on first run) and *folder* (`locale\zh-Hans\` plus `matepath.exe` beside the exe); the folder shape comes in Chinese and English flavours |
 | Builds | x64 / Win32 / ARM64 | **win64 + win32** (no ARM64 build here) |
 
 ---
@@ -39,7 +40,7 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ![Light theme](doc/images/light-theme.png)
 
-**About dialog**: version and build info (`26.19 r6392`, built with GCC 15.2.0), plus the GitHub project page and this project's Gitee repository link.
+**About dialog**: version and build info (`26.21 r6392`, with compiler and build date), plus the GitHub project page and this project's Gitee repository link.
 
 <p align="center"><img src="doc/images/about-gitee.png" alt="About dialog" width="594"></p>
 
@@ -53,28 +54,28 @@ Every package carries the same features; pick whichever packaging you prefer.
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.19.6392-win64.zip` | x64 | single-file build, recommended |
-| `Notepad5-v26.19.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
+| `Notepad5-v26.21.6392-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.21.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
 
-**Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; three language flavours:
+**Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; two language flavours:
 
 | Package | Arch | UI language |
 | --- | :---: | --- |
-| `Notepad5-v26.19.6392-win64-folder.zip` | x64 | bilingual, follows the system |
-| `Notepad5-v26.19.6392-win32-folder.zip` | x86 | bilingual, follows the system |
-| `Notepad5-v26.19.6392-win64-folder-zh.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
-| `Notepad5-v26.19.6392-win32-folder-zh.zip` | x86 | **Chinese**, same |
-| `Notepad5-v26.19.6392-win64-folder-en.zip` | x64 | **English**: no Chinese DLL, smallest package |
-| `Notepad5-v26.19.6392-win32-folder-en.zip` | x86 | **English**, same |
+| `Notepad5-v26.21.6392-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.21.6392-win32-zh-folder.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.21.6392-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.21.6392-win32-en-folder.zip` | x86 | **English**, same |
+
+Want a bilingual folder build (follows the system language)? Compile it yourself with `build\singlefile_build.ps1 -Layout folder`; it is not published.
 
 Unzip anywhere and run `Notepad5.exe` — portable, no registry writes, no installer.
 Every package ships `SHA256SUMS.txt`; verify with `certutil -hashfile <file> SHA256`.
 
 **Single-file build**: apart from the readme files the package holds nothing but the exe. English lives in the exe resources, the Chinese `Notepad5.dll` / `matepath.dll` ride along as RCDATA and are unpacked on first start into `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; matepath is embedded too, and the first *File → Browse* or the toolbar Browse button (Ctrl+M) unpacks it into `%LOCALAPPDATA%\Notepad5\<version>\`.
 
-**Folder build**: the package also carries `matepath.exe`, and the bilingual and Chinese flavours add `locale\zh-Hans\Notepad5.dll` and `locale\zh-Hans\matepath.dll`, all read from the program folder; nothing is ever written to `%LOCALAPPDATA%\Notepad5\<version>\`. The catch: you cannot copy the exe alone, move the whole folder. The Chinese and English flavours compile their default UI language into the exe (2052 / 1033), so they open in the labelled language on any Windows regardless of the system locale.
+**Folder build**: the package also carries `matepath.exe`, and the Chinese flavour adds `locale\zh-Hans\Notepad5.dll` and `locale\zh-Hans\matepath.dll`, all read from the program folder; nothing is ever written to `%LOCALAPPDATA%\Notepad5\<version>\`. The catch: you cannot copy the exe alone, move the whole folder. The Chinese and English flavours compile their default UI language into the exe (2052 / 1033), so they open in the labelled language on any Windows regardless of the system locale.
 
-Every package keeps settings in `%LOCALAPPDATA%\Notepad5\Notepad5.ini` (put a `Notepad5.ini` next to the exe for portable mode). The 32-bit build also runs on 64-bit Windows.
+Every package keeps settings in `%LOCALAPPDATA%\Notepad5\Notepad5.ini`; put a `Notepad5.ini` next to the exe for portable mode, and then the settings, unpacked resources, auto-save, recovery snapshots and session list all stay in the program folder — no directory is created under `%LOCALAPPDATA%` at all. The 32-bit build also runs on 64-bit Windows.
 
 ### UI language
 
@@ -88,7 +89,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 - Every package comes from the same sources; the differences are three compile-time macros — `NP2_ENABLE_EMBED_LOCALE_DLL` (Chinese DLLs inside the exe), `NP2_ENABLE_EMBED_MATEPATH` (`matepath.exe` inside the exe) and `NP2_DEFAULT_UILANGUAGE` (the UI language used when the ini has no `UILanguage` key: 1024 follows the system, 2052 Chinese, 1033 English).
 - **Single-file build** (embedded): a package contains a single `Notepad5.exe`. The English menus, dialogs and string tables are compiled in, the Chinese set travels as an embedded DLL (resource id 202), so no `locale\<language>\Notepad5.dll` has to sit next to it.
 - On startup the Chinese DLLs are unpacked to `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\` (`Notepad5.dll` and matepath's `matepath.dll`) and loaded according to the language setting; `matepath.exe` is an embedded RCDATA resource that the first *File → Browse* or the toolbar Browse button (Ctrl+M) unpacks into the same version folder and starts. A new build unpacks into a new version folder, so a stale copy is never reused.
-- **Folder**: `locale\zh-Hans\Notepad5.dll`, `locale\zh-Hans\matepath.dll` and `matepath.exe` are shipped beside the exe and read from there; nothing is unpacked to `%LOCALAPPDATA%` at all, which suits read-only media or setups where you want to know exactly what files the program consists of. It comes in three flavours: bilingual (follows the system), Chinese (default 2052) and English (default 1033, no Chinese DLL), the last two opening in the labelled language on any Windows.
+- **Folder**: `locale\zh-Hans\Notepad5.dll`, `locale\zh-Hans\matepath.dll` and `matepath.exe` are shipped beside the exe and read from there; nothing is unpacked to `%LOCALAPPDATA%` at all, which suits read-only media or setups where you want to know exactly what files the program consists of. Two flavours are published: Chinese (default 2052) and English (default 1033, no Chinese DLL), the latter opening in the labelled language on any Windows; a bilingual folder build that follows the system is available by compiling with `-Layout folder`.
 - Settings default to `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, so the program folder may be read-only; a `Notepad5.ini` next to the exe switches to portable mode.
 - Both shapes import system DLLs only (`kernel32/user32/gdi32/comctl32/comdlg32/advapi32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`) — no MinGW runtime DLLs.
 
@@ -103,8 +104,18 @@ Switch inside the program: **Settings → Language** offers System Language / En
 - Each tab carries a `×` close button on its right; a tab is at most 240 px wide, then they split the strip width evenly and shrink as more open (down to 64 px, all DPI scaled).
 - Right-click a tab for **Close Tab / Close Other Tabs / Close All Tabs**; the *File* menu also gains **Close Tab**.
 - Closing the window walks every dirty tab, so nothing is silently lost.
+- **Save All**: the toolbar icon and *File → Save All* (`Ctrl+Alt+Shift+S`) save every modified tab in one go; untitled tabs still ask for a path one by one.
 - **Find and replace across tabs**: tick *Search in all tabs* at the bottom of the Find and Replace dialogs. Find next / previous then walks the tabs, switching to the one with a hit and selecting it; Find all counts and marks the hits of every tab and opens a hit list where a double-click or Enter jumps to that match; Replace all edits every tab, each document keeping its own undo step.
 - **Per-tab view state**: zoom, whitespace and EOL display, indent guides and long line markers are stored per tab, restored when switching back, and inherited by a new tab.
+
+### Markdown preview
+- *View → Markdown Preview* (`Ctrl+Alt+M`) opens a pane on the right of the same window; editor and preview scroll in sync, and pressing it again (or closing the pane) returns to a full-width editor.
+- Parsing is done by [md4c](https://github.com/mity/md4c) (MIT, CommonMark 0.31 compliant) instead of a hand-written line-by-line converter: headings 1–6, ordered / unordered / loose lists, task lists (`☐` / `☑`), block quotes, fenced and inline code, strikethrough, tables, and bare URLs / e-mail addresses.
+- Tables in the preview are drawn with **solid GDI rules** (horizontal lines through the row centre, vertical lines spanning the row box), so they stay unbroken with Chinese or monospaced fonts; the pane width is draggable.
+- Preview only, no export: convert with an external tool if you need HTML.
+
+### Links and right-click
+- The first entry of the editor's right-click menu is **Open Link**: URLs, `file://` and local paths go to the default system handler; cut / copy / paste and the rest follow below it.
 
 ### Appearance
 - The dark theme covers window, menus, toolbar, tab strip and editor, and is compiled into the exe — a single folder is enough.
@@ -155,6 +166,10 @@ Switch inside the program: **Settings → Language** offers System Language / En
 | Switching tabs reported the other file as deleted or changed | The switch replaced the document pointer but never reinstalled file watching, so the new path was compared against the old timestamp; it is reinstalled on every switch now |
 | A running "find all" scan kept working on the wrong document after a switch | The scan is driven by a timer in slices and was not stopped on switching; it is stopped before the switch |
 | Zoom, whitespace, EOLs, indent guides and long line markers leaked between tabs | Those live on the Scintilla *view*, not the document; each tab now stores its own copy, restores it on switching, and a new tab inherits the current settings |
+| Markdown preview was a hand-written line converter that mis-parsed tables, nested lists and quotes | Replaced by **md4c** (C sources vendored under `md4c\`, which must be compiled as C), with preview text and style runs growing dynamically, so the old 4096-run cap is gone |
+| Table borders had to be spelled out with characters, and `─` turns into a short dash in Chinese fonts while fallback fonts break the alignment | Border characters became invisible placeholders, and the preview window paints 3 px solid rules with GDI; lines are repainted after scrolling, programmatic scrolling and redraws |
+| Saving several tabs meant saving them one at a time | Added **Save All** (toolbar icon + File menu + `Ctrl+Alt+Shift+S`) |
+| The link entry sat further down the right-click menu as "Open" | Renamed to **Open Link** and moved to the first row |
 
 ---
 
@@ -195,7 +210,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # packages: -Layout embedded|folder|folder-zh|folder-en|both|all|langs
 # langs emits three per architecture: single-file (both languages) + -zh-folder + -en-folder
 # doc\release-notes-<ver>.md, when present, is copied to build\release\发布说明-<ver>.md
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.
@@ -209,6 +224,7 @@ The script drives g++ / windres with the same switches as `build\mingw\Makefile`
 - With a GCC `@response-file`, an option and its value must sit on **the same line** (`-Isrc`, never `-I` newline `src`), and paths must use forward slashes: backslash is an escape character there, so `src\EditLexers` collapses into `srcEditLexers`.
 - The MSYS2 i686 g++ needs `E:\path\msys64\mingw32\bin` on `PATH` (its own libisl/libmpc DLLs live there); called directly without it, the compiler exits with status 1 and prints nothing at all.
 - Resource scripts have the same rule: a `RCDATA "…"` path must use forward slashes, otherwise `\S` / `\n` are read as escape sequences and windres reports `unrecognized escape sequence`.
+- `md4c\` (the Markdown preview parser) is plain C: the script compiles those files separately with `-x c -std=gnu11 -Os`, since compiling them as C++ fails on implicit `void*` conversions.
 
 </details>
 
@@ -223,7 +239,7 @@ The script drives g++ / windres with the same switches as `build\mingw\Makefile`
 
 ## Licence
 
-BSD 3-Clause, inherited from upstream — see [License.txt](License.txt). Scintilla 5.6.9 keeps its own licence; the Lucide icons are ISC licensed.
+BSD 3-Clause, inherited from upstream — see [License.txt](License.txt). Scintilla 5.6.9 keeps its own licence; the Markdown preview uses md4c (MIT); the Lucide icons are ISC licensed — all three have their own section in `License.txt`.
 
 - Gitee: <https://gitee.com/yuan71058/notepad5>
 - GitHub: <https://github.com/yuan71058/Notepad5>

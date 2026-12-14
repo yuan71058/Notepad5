@@ -4,7 +4,7 @@
 
 **轻量 · 原生 · 可定制的 Windows 文本编辑器**
 
-[zufuliu/notepad4](https://github.com/zufuliu/notepad4) r6392 的增强分支 · 多标签 · 暗色主题 · 编码自动识别 · 免管理员系统集成
+[zufuliu/notepad4](https://github.com/zufuliu/notepad4) r6392 的增强分支 · 多标签 · 暗色主题 · Markdown 预览 · 编码自动识别 · 免管理员系统集成
 
 **中文** · [English](readme.en.md)
 
@@ -23,8 +23,9 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 多文件 | 一次一个窗口 | **标签页**，各自保留编码 / 换行 / 语法 / 撤销 / 滚动位置 |
 | 暗色主题 | 编辑区与部分控件 | 窗口、菜单、工具栏、**标签栏**、编辑区统一暗色，可跟随系统 |
 | 中文编码 | GBK / UTF-8 | 补上 **GB18030 四字节区**、韩文 UHC 等，误判明显减少 |
+| Markdown | 无预览 | **内置预览面板**（md4c 解析，表格用实线网格） |
 | 系统集成 | 需要管理员 | 文件关联、替换记事本都支持**按当前用户**生效（HKCU） |
-| 发布形态 | 主程序 + `matepath.exe` + 语言资源 DLL | 两种包：**集成版**（一个 exe，资源内嵌、首次运行释放到用户目录）与**目录版**（`locale\zh-Hans\` + `matepath.exe` 放在 exe 旁边） |
+| 发布形态 | 主程序 + `matepath.exe` + 语言资源 DLL | 两种形态：**单文件版**（一个 exe，资源内嵌、首次运行释放）与**目录版**（`locale\zh-Hans\` + `matepath.exe` 放在 exe 旁边）；目录版再分中文 / 英文 |
 | 构建 | x64 / Win32 / ARM64 | **win64 + win32**（未出 ARM64） |
 
 ---
@@ -39,7 +40,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ![亮色主题](doc/images/light-theme.png)
 
-**关于对话框**：版本与构建信息（`26.19 r6392`、GCC 15.2.0 编译日期），下方是项目 GitHub 主页与本项目 Gitee 仓库链接。
+**关于对话框**：版本与构建信息（`26.21 r6392`、编译器与编译日期），下方是项目 GitHub 主页与本项目 Gitee 仓库链接。
 
 <p align="center"><img src="doc/images/about-gitee.png" alt="关于对话框" width="594"></p>
 
@@ -53,19 +54,19 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.19.6392-win64.zip` | x64 | 单文件版，推荐 |
-| `Notepad5-v26.19.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
+| `Notepad5-v26.21.6392-win64.zip` | x64 | 单文件版，推荐 |
+| `Notepad5-v26.21.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
 
-**目录版**——`matepath.exe`（及中文 DLL）就在 exe 旁边，运行期不写用户目录；按界面语言分三种：
+**目录版**——`matepath.exe`（及中文 DLL）就在 exe 旁边，运行期不写用户目录；按默认界面语言分两种：
 
 | 包 | 架构 | 界面语言 |
 | --- | :---: | --- |
-| `Notepad5-v26.19.6392-win64-folder.zip` | x64 | 双语，默认跟随系统 |
-| `Notepad5-v26.19.6392-win32-folder.zip` | x86 | 双语，默认跟随系统 |
-| `Notepad5-v26.19.6392-win64-folder-zh.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
-| `Notepad5-v26.19.6392-win32-folder-zh.zip` | x86 | **中文**，同上 |
-| `Notepad5-v26.19.6392-win64-folder-en.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
-| `Notepad5-v26.19.6392-win32-folder-en.zip` | x86 | **英文**，同上 |
+| `Notepad5-v26.21.6392-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
+| `Notepad5-v26.21.6392-win32-zh-folder.zip` | x86 | **中文**，同上 |
+| `Notepad5-v26.21.6392-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
+| `Notepad5-v26.21.6392-win32-en-folder.zip` | x86 | **英文**，同上 |
+
+想要「目录版 + 跟随系统语言」的双语目录版，用 `build\singlefile_build.ps1 -Layout folder` 自行编译，不随发布提供。
 
 解压到任意目录直接运行 `Notepad5.exe` 即可——绿色版，不写注册表、不需要安装。
 每个包内附 `SHA256SUMS.txt`，可用 `certutil -hashfile 文件名 SHA256` 校验。
@@ -102,8 +103,18 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 - 每个标签右侧带 `×` 关闭按钮；标签少时最宽 240 px，多了按窗口宽度平分并自动缩窄（最小 64 px，均按 DPI 缩放）。
 - 标签右键菜单：**关闭标签 / 关闭其他标签 / 全部关闭**；「文件」菜单也新增 **关闭标签**。
 - 关闭窗口或退出时逐个标签提示保存，不会漏存。
+- **全部保存**：工具栏图标与「文件 → 全部保存」（`Ctrl+Alt+Shift+S`）一次保存所有改动过的标签，未命名的仍逐个询问保存位置。
 - **跨标签查找 / 替换**：查找与替换对话框底部勾「在所有标签中搜索」，查找下一个 / 上一个会顺着标签环绕着找，命中就切标签并选中；查找全部跨标签统计、着色标记，并弹出一张命中列表，双击或回车直接跳到那一处；替换全部逐个标签执行，每个文档各留一条撤销记录。
 - **视图设置按标签记忆**：缩放、空白符、行尾符、缩进参考线、长行标记各标签各一份，切过去恢复、切回来还原，新建标签继承当前设置。
+
+### Markdown 预览
+- 「视图 → Markdown 预览」（`Ctrl+Alt+M`）在同窗右侧开预览面板，编辑与预览滚动同步；再按一次或关掉面板回到整窗编辑。
+- 解析交给 [md4c](https://github.com/mity/md4c)（MIT，CommonMark 0.31 兼容），不用手写逐行转换：标题 1–6 级、有序 / 无序 / 松散列表、任务列表（`☐` / `☑`）、引用、代码块与行内代码、删除线、表格、自动识别裸 URL 与邮箱。
+- 预览里的表格用 **GDI 实线网格**画（横线在行中心、竖线铺满行高），中文 / 等宽字体下也不会断线；面板宽度可拖动。
+- 只做预览，不导出：需要 HTML 请另存后用外部工具转换。
+
+### 右键与链接
+- 编辑区右键第一行是「**打开链接**」（`Open Link`）：URL、`file://`、本地路径都交给系统默认程序打开；其余剪切 / 复制 / 粘贴 / 全选等项顺延到其后。
 
 ### 外观
 - 暗色主题覆盖窗口、菜单、工具栏、标签栏与编辑区，主题内嵌进 exe，单文件夹即可用。
@@ -155,6 +166,10 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 切标签后误报「当前文件已被删除 / 被修改」 | 切标签只换文档指针、没重装文件监视，新文档的路径被拿去和旧文档的时间戳比；改为切标签时重装 |
 | 切标签后「查找全部」的后台着色扫描继续在另一个文档上跑 | 扫描靠定时器分片进行，切标签时没停；改为切标签前先停 |
 | 缩放 / 空白符 / 行尾符 / 缩进参考线 / 长行标记切标签互相串 | 这些状态在 Scintilla 里属于视图而非文档；改为每个标签各存一份，切回时恢复，新标签继承当前设置 |
+| Markdown 预览是手写逐行转换，表格、嵌套列表、引用常解析错 | 换成 **md4c**（C 源码 vendored 到 `md4c\`，必须按 C 编译），预览的文本与样式 run 全动态增长，旧的 4096 条上限消失 |
+| 表格只能用字符拼框线，中文字体里 `─` 变短横、回退字体后线宽对不上 | 框线字符降级为不可见占位，由预览窗口用 GDI 画 3px 实线；滚动、程序化滚动、重绘后都会补画 |
+| 多标签下要逐个标签保存 | 新增「全部保存」（工具栏图标 + 文件菜单 + `Ctrl+Alt+Shift+S`） |
+| 文本里的链接右键要翻到「打开」 | 菜单项改名「打开链接」并提到右键第一行 |
 
 ---
 
@@ -194,7 +209,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # 打包：-Layout embedded|folder|folder-zh|folder-en|both|all|langs
 # langs 每个架构出三套：单文件版（中英合一）+ -zh-folder + -en-folder，产物在 build\release
 # 若 doc\release-notes-<版本>.md 存在，会一并复制成 build\release\发布说明-<版本>.md
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.20.6392 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
 ```
 
 脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：每种布局（含语言变体）每个架构编一套目标文件，因为内嵌开关与默认语言不同、不能共用；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，单文件版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL，英文版不放），靠 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>` 走读取与默认语言路径。所有布局都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。
@@ -208,6 +223,7 @@ powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v
 - 用 GCC 的 `@响应文件` 批量编译时，**选项和它的值必须写在同一行**（`-Isrc`，不能 `-I` 换行再写 `src`），行内路径要用正斜杠：反斜杠在响应文件里是转义符，`src\EditLexers` 会被吃成 `srcEditLexers`。
 - MSYS2 的 i686 g++ 需要 `E:\path\msys64\mingw32\bin` 在 `PATH` 里（它自己的 libisl/libmpc 等 DLL 在那儿），否则直接调用会一声不响地以退出码 1 结束，连 stderr 都没有。
 - 同理，资源脚本里的文件路径（`RCDATA "…"`）也要用正斜杠，否则 `\S`、`\n` 这类会被当转义序列，报 `unrecognized escape sequence`。
+- `md4c\`（Markdown 预览的解析器）是纯 C 源码，脚本里对这几个文件单独用 `-x c -std=gnu11 -Os` 编译；当 C++ 编译会对 `void*` 的隐式转换报错。
 
 </details>
 
@@ -222,7 +238,7 @@ powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v
 
 ## 许可
 
-BSD 3-Clause，沿用上游，见 [License.txt](License.txt)。Scintilla 5.6.9 采用其自身许可；Lucide 图标为 ISC 许可。
+BSD 3-Clause，沿用上游，见 [License.txt](License.txt)。Scintilla 5.6.9 采用其自身许可；Markdown 预览解析用 md4c（MIT）；Lucide 图标为 ISC 许可，均由 `License.txt` 内的对应小节覆盖。
 
 - Gitee：<https://gitee.com/yuan71058/notepad5>
 - GitHub：<https://github.com/yuan71058/Notepad5>

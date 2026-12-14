@@ -1,6 +1,6 @@
 # Notepad5 代码文档（Code Wiki）
 
-本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.18.6392`（上游 `r6392`，`VERSION_HASH 7b269f54`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
+本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.21.6392`（上游 `r6392`，`VERSION_HASH 2ae1e9e5`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
 
 Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态改成一个 exe 同时带中英文界面，并把 matepath 文件浏览器一起编进去。工程文件、源码文件名仍是上游的 `Notepad4.*`，只有可执行文件名与资源里的产品标识换成了 Notepad5。
 
@@ -15,8 +15,8 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | UI | 原生 Win32 + Common Controls，自绘菜单与深色模式，高 DPI |
 | 语言 | C++20；Scintilla 为 C/C++；辅助脚本 Python / PowerShell |
 | 主工程 | `build/VisualStudio/Notepad4.vcxproj`（VS）；`build/singlefile_build.ps1`（MinGW） |
-| 发布形态 | 每架构四种包：单文件版（1 个 exe，包内 5 个文件）与目录版（exe + `locale\zh-Hans\` + `matepath.exe`）的双语 / 中文 / 英文三个变体（包内 8 / 8 / 6 个文件），共 8 个 zip |
-| 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 17 / REV 6392 |
+| 发布形态 | 每架构三种包：单文件版（1 个 exe，包内 5 个文件）与目录版的中文 / 英文两个变体（包内 8 / 6 个文件） |
+| 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 21 / REV 6392 |
 | 支持系统 | Windows Vista ~ 11、Server 2008 ~ 2025；Win32 / x64（本分支只出这两者） |
 
 与上游的差异集中在五处：两种发布形态（集成 / 目录）、界面语言切换、配置与资源落 `%LOCALAPPDATA%`、帮助链接指向本仓库、matepath 跟随主程序主题。
@@ -29,6 +29,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | `src/EditLexers/` | 每种语言一个 `stl*.cpp`，定义 `EDITLEXER` 静态表 |
 | `scintilla/` | 内嵌 Scintilla：`src/` 内核、`lexers/` 词法、`lexlib/`、`win32/` 平台层 |
 | `matepath/` | 文件浏览器，独立 Win32 工程；单文件版作为 RCDATA 内嵌，目录版随包同目录发布 |
+| `md4c/` | Markdown 预览的解析器（上游 mity/md4c 的 C 源码，MIT），必须按 C 编译 |
 | `locale/` | 各语言资源工程；本分支只编 `zh-Hans` |
 | `res/` | 主程序图标、工具栏位图、manifest |
 | `build/` | 构建脚本：`singlefile_build.ps1`、`mingw/pack_release.ps1`、VS 工程、`BuildAll.py` |
@@ -59,7 +60,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 ### 3.2 运行期
 
 - `wWinMain`（`src/Notepad4.cpp:508`）→ `FindIniFile()` → `LoadFlags()` → `ExtractEmbeddedLocaleDLLs()`（调用点 `src/Notepad4.cpp:587`，实现在 `src/Helpers.cpp:1752`）。
-- `ExtractEmbeddedLocaleDLLs()` 用 `GetEmbeddedRuntimeDir()`（`src/Helpers.cpp:1680`）算出 `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>`，建 `locale\zh-Hans\`，再逐个调 `ExtractEmbeddedResource()`（`src/Helpers.cpp:1712`）写出 202 / 203 两个 DLL。已有同尺寸文件直接跳过，不重复写。便携模式（exe 同级有 `Notepad5.ini`，由 `IsPortableMode()` 判定）下这个目录就是 exe 所在目录本身，不建版本子目录，也不碰 `%LOCALAPPDATA%`。
+- `ExtractEmbeddedLocaleDLLs()` 用 `GetEmbeddedRuntimeDir()`（`src/Helpers.cpp:1680`）算出 `%LOCALAPPDATA%\Notepad5\<VERSION_FILEVERSION>`，建 `locale\zh-Hans\`，再逐个调 `ExtractEmbeddedResource()`（`src/Helpers.cpp:1712`）写出 202 / 203 两个 DLL。已存在的同名文件按内容比较（内存映射 + `memcmp`），字节一致才复用，否则覆盖——早先「同尺寸即跳过」会让只改文案的旧 DLL 一直被沿用。便携模式（exe 同级有 `Notepad5.ini`，由 `IsPortableMode()` 判定）下这个目录就是 exe 所在目录本身，不建版本子目录，也不碰 `%LOCALAPPDATA%`。
 - 随后 `LoadLocalizedResourceDLL()`（`src/Helpers.cpp:1624`，调用点 `src/Notepad4.cpp:596` 与 `:644`）先看 exe 同级 `locale\<lang>\`，没有再回落到释放目录。找不到中文 DLL 就返回 `nullptr`，界面保持 exe 内的英文资源。
 - matepath 不常驻：`TryBrowseFile()`（`src/Edit.cpp:6774`）在首次「浏览」时调 `ExtractEmbeddedMatepath()`（`src/Edit.cpp:6759`）释放 201 到版本目录，再 `ShellExecuteEx` 拉起。matepath 自己读 `matepath.ini`，也在同一个版本目录。
 
@@ -78,7 +79,9 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | 包内文件 | 5 个 | 8 个（多 `matepath.exe` + 两个 DLL）；英文变体 6 个 |
 | 用户目录写入 | 建版本目录、放三个文件（便携模式下改为程序目录） | 只写 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`（配置；便携模式下也在程序目录） |
 
-目录版还按默认界面语言分三个变体（同一份源码再加 `-DNP2_DEFAULT_UILANGUAGE=1033` 或 `2052`，见 7.2）：双语 `Folder_<arch>` 跟随系统、中文 `Folder_<arch>_zh`、英文 `Folder_<arch>_en`（不带 `locale\` 目录）。编进 exe 的默认值只决定 ini 里没有 `UILanguage` 键时用哪种语言，用户仍可在「设置 → 语言」里改，改了照样写 ini。\n\n目录版要求整个文件夹一起移动；把 exe 单独拎走会退回英文界面、且找不到 matepath。matepath 的 ini 在目录版里写在 exe 旁（它的 portable 规则：exe 不在 `C:\Program Files` 下就写同目录），打包脚本会递归清掉这类残留。
+目录版还按默认界面语言分两个变体（同一份源码再加 `-DNP2_DEFAULT_UILANGUAGE=1033` 或 `2052`，见 7.2）：中文 `Folder_<arch>_zh`、英文 `Folder_<arch>_en`（不带 `locale\` 目录）。跟随系统的双语 `Folder_<arch>` 仍可编译，但不随发布出包。编进 exe 的默认值只决定 ini 里没有 `UILanguage` 键时用哪种语言，用户仍可在「设置 → 语言」里改，改了照样写 ini。
+
+目录版要求整个文件夹一起移动；把 exe 单独拎走会退回英文界面、且找不到 matepath。matepath 的 ini 在目录版里写在 exe 旁（它的 portable 规则：exe 不在 `C:\Program Files` 下就写同目录），打包脚本会递归清掉这类残留。
 
 ## 4. 架构分层
 
@@ -149,6 +152,7 @@ flowchart TB
 | `LoadFlags` | 7208 | 读 `[Settings2]`：单实例、语言、窗口模式等 |
 | `FindIniFile` | 7289 | 决定 ini 位置（便携 / `%LOCALAPPDATA%`） |
 | `FileLoad` / `FileSave` | 7744 / 8023 | 打开 / 保存顶层流程 |
+| `TabsSaveAll` | 4087 | 遍历所有标签、逐个保存；退出流程（1086）与「全部保存」命令（6067，`IDM_FILE_SAVEALL`，`Ctrl+Alt+Shift+S`）都走它 |
 | `ValidateUILangauge` / `SetUILanguage` | 3141 / 3185 | 语言映射、切换与持久化 |
 
 `FindIniFile()` 的规则：exe 同级存在 `Notepad5.ini` 就走便携模式；否则用 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，目录不存在时创建，并从 exe 同级的 `Notepad5.ini-default`、`Notepad5 DarkTheme.ini-default` 复制初始配置。便携模式的判定统一走 `IsPortableMode()`（`src/Helpers.cpp`），同一开关还决定 `GetAppDataFolder()` 的返回值，所以释放的资源、`AutoSave`、`Recover`、`Session` 跟着 ini 一起留在程序目录。
@@ -216,6 +220,26 @@ flowchart TB
 
 所以三件事同时成立：被主程序拉起时明暗一致、matepath 单独启动时跟随系统、用户在 matepath 里的独立选择不会被主程序覆盖掉。
 
+### 5.8 Markdown 预览
+
+解析交给 `md4c/`（上游 mity/md4c，CommonMark 0.31 兼容，MIT），我们这层封装在 `src/MarkdownPreview.cpp` / `src/MarkdownPreview.h`：`MdPreviewRender()` 把 UTF-8 文本渲染成「纯文本 + 样式 run」两条并行结果（`MdPreviewText/Length`、`MdPreviewRuns/RunCount`），run 只有 `{iStyle, iStart, iLength}` 三列；文本缓冲与 run 数组都动态增长，没有固定条数上限。样式 id 见 `PreviewStyleId`（`PreviewStyle_Body = 1` … `PreviewStyle_TableBorder = 19`，`PreviewStyle_TableGrid = 20`）。
+
+窗口侧在 `src/Notepad4.cpp`：
+
+| 函数 | 行号 | 职责 |
+| --- | --- | --- |
+| `PreviewEnsureWindow` | 3805 | 建预览的第二个 Scintilla 实例（面板） |
+| `PreviewRender` | 3851 | 取当前文档文本 → `MdPreviewRender()` → 灌进面板并编号样式 |
+| `PreviewShow` | 3940 | 显示 / 隐藏面板，重排主编辑区 |
+| `PreviewSetupStyles` | 3504 | 按当前主题给每个样式 id 设字体与配色，标题挑含 CJK 字形的字体（`PreviewFaceHasCjk`，3477） |
+| `PreviewSyncScroll` | 3439 | 按首个可见行同步两侧滚动 |
+| `PreviewSyncLineHeight` / `PreviewSyncZoom` | 3403 / 3424 | 面板行高、缩放与编辑器保持一致 |
+| `PreviewDrawTableGrid` | 3684 | 在面板上画表格实线（见下） |
+
+表格实线：框线字符降级成 `PreviewStyle_TableGrid`（前景＝背景＝`crBack`，仍占一格宽但看不见），真线由 `PreviewSubclassProc` 的 `WM_PAINT` / `WM_PRINTCLIENT` 调 `PreviewDrawTableGrid()` 用 GDI 画 3px 实线——横线落在行盒中心，竖线铺满行盒高度，颜色取 `PreviewStyle_TableBorder`。三个易漏点：① 首个可见行是**显示行**，折行后与文档行号不同，必须 `SCI_DOCLINEFROMVISIBLE` 换算，否则滚动后上方表格没线；② Scintilla 滚动是位块搬运，`WM_VSCROLL` / `WM_HSCROLL` / `WM_MOUSEWHEEL` / `WM_KEYDOWN` / `WM_MBUTTONDOWN` / `WM_SIZE` 之后要 `RedrawWindow(..., RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE)` 补画新露出的一条；③ 程序化滚动（`PreviewSyncScroll()` 里的 `SCI_SETFIRSTVISIBLELINE`）之后同样要重绘。截图脚本走 `PrintWindow` → `WM_PRINTCLIENT`，两处分支都得画。
+
+命令：`IDM_VIEW_MARKDOWN_PREVIEW`（`src/resource.h`，40542，`Ctrl+Alt+M`，工具栏与「视图」菜单各一份），`MsgCommand`（7075）切 `PreviewShow()`，`MsgInitMenu`（5892）按 `bPreviewVisible` 打勾。`md4c/*.c` 必须按 C 编译（`-x c -std=gnu11`），当 C++ 编会在 `void*` 隐式转换上报错。
+
 ## 6. 配置与界面语言
 
 - 配置文件：`%LOCALAPPDATA%\Notepad5\Notepad5.ini`（便携模式为 exe 同级 `Notepad5.ini`，此时释放的资源与 `AutoSave` / `Recover` / `Session` 也在 exe 目录）。
@@ -264,12 +288,12 @@ build\singlefile_build.ps1 x64   -Layout folder -UILanguage en   # 目录版（�
 ### 7.3 打包
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.18.6392 -Arch all -Layout all
+build\mingw\pack_release.ps1 -Version v26.21.6392 -Arch all -Layout langs
 ```
 
-`-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all`，决定打哪几种包：单文件版沿用 `Notepad5-<ver>-<arch>.zip`，目录版加 `-folder`、`-folder-zh`、`-folder-en` 后缀（`Notepad5-<ver>-win64-folder.zip` 等）。`both` = 单文件版 + 双语目录版（4 个包），`all` = 八种（每架构 4 个）。
+`-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all` / `langs`，决定打哪几种包。发布用的是 `langs`：每架构三套，单文件版 `Notepad5-<ver>-win64.zip`、中文目录版 `Notepad5-<ver>-win64-zh-folder.zip`、英文目录版 `Notepad5-<ver>-win64-en-folder.zip`（win32 同理），共 6 个 zip（12 个文件）。`all` 与 `both` 都只指单文件版 + 双语目录版（每架构 2 个），因为 `singlefile_build.ps1` 只产出 `Folder_<arch>`，没有 `Folder_<arch>_zh` / `_en` 的编译产物时不能打；双语目录版也不随发布提供（编号后缀的目录名分别是 `_zh`/`_en`，zip 名用 `-zh-folder`/`-en-folder` 前缀）。
 
-单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；双语与中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）时间戳钉死，并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致。
+单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.21.6392`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）时间戳钉死，并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致。
 
 打包脚本还会检查输出目录里的 `Notepad5.exe` 是否比 `src\` / `matepath\src\` / `locale\` 里最新的源文件更旧，旧了就报错并打印重编命令——避免把旧二进制打进新包。
 
@@ -345,12 +369,16 @@ classDiagram
 | 中文界面没生效 | 释放目录是否存在 `locale\zh-Hans\Notepad5.dll`；`LoadLocalizedResourceDLL` 的两级查找顺序 |
 | 切语言后没变 | `UILanguage` 是否写进 ini；重启前不会换资源 |
 | 找不到 ini | `FindIniFile`（`src/Notepad4.cpp:7289`） |
+| 预览表格滚动后竖线/横线错位或消失 | `PreviewDrawTableGrid`（`src/Notepad4.cpp:3684`）的首可见行换算（`SCI_DOCLINEFROMVISIBLE`）与滚动后的 `RedrawWindow` |
+| 预览内容不刷新 | `PreviewRender`（3851）是否被调用、`MdPreviewRender()` 的返回 |
+| 「全部保存」灰着 | `TabsAnyModified()` 的结果（`MsgInitMenu`，5725） |
 | 「浏览」打不开 | `TryBrowseFile`（`src/Edit.cpp:6774`）的释放失败提示、版本目录写权限 |
 | 打包哈希每次都变 | 归档时间戳是否被钉死、`-mtc/-mta` 是否关闭 |
 
 ## 11. 文档地图
 
 - `readme.md` / `readme.en.md`：功能、升级、构建入口。
+- `doc/release-notes-v26.21.6392.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
 - 本文英文版：`CODE_WIKI.en.md`。
 - `doc/release.md`：上游版本历史与系统要求（上游视角，本分支的发布说明另发）。
 - `doc/Readme.txt`：Notepad2 时代的历史说明。

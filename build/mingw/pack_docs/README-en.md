@@ -28,7 +28,7 @@ Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme, better en
 ## What's new in this release
 
 - **Markdown preview (Ctrl+Alt+M)**: parsing is done by md4c (CommonMark + GFM), so tables, strikethrough, task lists and autolinks work; tables are drawn as solid box grids and task lists show ☐ / ☑.
-- **Multi-tab + Save all**: File menu, tab context menu, toolbar and `Ctrl+Alt+Shift+S` save every modified tab at once.
+- **Multi-tab + Save all**: File menu, toolbar and `Ctrl+Alt+Shift+S` save every modified tab at once.
 - **Portable mode fixed**: with a `Notepad5.ini` beside the exe no `%LOCALAPPDATA%` folder is created any more.
 - **Find/replace checkboxes survive a restart**; the editor context menu starts with "Open link".
 - UI: self-drawn tab strip that follows light/dark, Lucide line toolbar icons, dark palette polish.

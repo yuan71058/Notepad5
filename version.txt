@@ -31,3 +31,7 @@ init submodule:
 	git submodule init
 update submodule:
 	git submodule update --remote --merge
+
+md4c (Markdown preview parser, vendored)
+https://github.com/mity/md4c
+md4c\ (MIT, see doc\md4c-License.txt)

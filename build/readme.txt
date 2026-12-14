@@ -58,3 +58,7 @@ Disabled Code Analysis warnings:
 	C26485: No array to pointer decay (bounds.3).
 	C26486: Don't pass a pointer that may be invalid to a function. Parameter (lifetime.1).
 	C26489: Don't dereference a pointer that may be invalid (lifetime.1).
+
+Markdown preview parser (md4c\*.c) must be compiled as C, not C++:
+	gcc -x c -std=gnu11 -Os -c md4c\md4c.c md4c\entity.c
+	cl /TC /O2 /c md4c\md4c.c md4c\entity.c

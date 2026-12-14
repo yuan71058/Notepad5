@@ -30,5 +30,5 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-Markdown 预览的解析部分使用 md4c v0.6.0 (MIT License, Copyright (c) 2016-2024 Martin Mitas)。
-许可证全文见 doc\md4c-License.txt，源码位于 md4c\。
+Markdown 预览的解析部分使用 md4c (MIT License, Copyright © 2016-2026 Martin Mitáš)。
+许可证全文见 doc\md4c-License.txt，源码位于 md4c\；随包发布的 License.txt 里也有同一份全文。
