@@ -26,7 +26,7 @@ x64 与 win32 各三套：单文件（中英合一）、中文目录版、英文
 
 ### 体积与许可
 
-x64 单文件 5,394,048 字节，x86 单文件 5,595,392 字节。BSD 3-Clause 沿用上游，Scintilla 5.6.9、md4c（MIT）、Lucide（ISC）的全文都在随包的 `License.txt` 里。
+x64 单文件 5,393,920 字节，x86 单文件 5,596,160 字节。BSD 3-Clause 沿用上游，Scintilla 5.6.9、md4c（MIT）、Lucide（ISC）的全文都在随包的 `License.txt` 里。
 
 ### 下载
 
@@ -58,7 +58,7 @@ All three support portable mode (a `Notepad5.ini` beside the exe).
 
 ### Size and licence
 
-x64 single-file 5,394,048 bytes, x86 single-file 5,595,392 bytes. BSD 3-Clause inherited from upstream; the full texts of Scintilla 5.6.9, md4c (MIT) and Lucide (ISC) ship in `License.txt`.
+x64 single-file 5,393,920 bytes, x86 single-file 5,596,160 bytes. BSD 3-Clause inherited from upstream; the full texts of Scintilla 5.6.9, md4c (MIT) and Lucide (ISC) ship in `License.txt`.
 
 ### Downloads
 

@@ -1,6 +1,6 @@
 # Notepad5 代码文档（Code Wiki）
 
-本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.22.6392`（上游 `r6392`，`VERSION_HASH 2ae1e9e5`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
+本文对应工作树 `E:\SRC\notepad4-main`，版本 `26.22.6392`（上游 `r6392`，`VERSION_HASH 0bd04a79`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
 
 Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态改成一个 exe 同时带中英文界面，并把 matepath 文件浏览器一起编进去。工程文件、源码文件名仍是上游的 `Notepad4.*`，只有可执行文件名与资源里的产品标识换成了 Notepad5。
 

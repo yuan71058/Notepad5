@@ -1,6 +1,6 @@
 # Notepad5 Code Wiki
 
-This document describes the working tree at `E:\SRC\notepad4-main`, version `26.22.6392` (upstream `r6392`, `VERSION_HASH 2ae1e9e5`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
+This document describes the working tree at `E:\SRC\notepad4-main`, version `26.22.6392` (upstream `r6392`, `VERSION_HASH 0bd04a79`). All paths are relative to the repository root; line numbers come from the current sources and will drift as code changes.
 
 Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the release is a single exe carrying both Chinese and English UI, and the matepath file browser is compiled into that exe. Project files and source file names are still upstream's `Notepad4.*`; only the executable name and the product identifiers inside resources say Notepad5.
 
