@@ -44,7 +44,7 @@ This is the part to understand first. English resources are compiled into the ex
 ### 3.1 At build time
 
 1. `windres` compiles `locale/zh-Hans/Notepad4.rc` and `locale/zh-Hans/matepath.rc` into `.res` files.
-2. `g++ -shared -nostdlib -Wl,--no-insert-timestamp` links them into `Notepad5.dll` (~158 KB) and `matepath.dll` (~191 KB) — resources only, no code.
+2. `g++ -shared -nostdlib -Wl,--no-insert-timestamp` links them into `Notepad5.dll` (~160 KB) and `matepath.dll` (~191 KB) — resources only, no code.
 3. The script writes a small `embed.rc` declaring three binaries as RCDATA:
 
 | Resource ID | Constant | Payload | Unpacked to |

@@ -44,7 +44,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 ### 3.1 编译期
 
 1. `windres` 把 `locale/zh-Hans/Notepad4.rc`、`locale/zh-Hans/matepath.rc` 各编成 `.res`。
-2. `g++ -shared -nostdlib -Wl,--no-insert-timestamp` 把两个 `.res` 分别链接成 `Notepad5.dll`（约 158 KB）、`matepath.dll`（约 191 KB）——只有资源段，没有代码。
+2. `g++ -shared -nostdlib -Wl,--no-insert-timestamp` 把两个 `.res` 分别链接成 `Notepad5.dll`（约 160 KB）、`matepath.dll`（约 191 KB）——只有资源段，没有代码。
 3. 脚本生成一小段 `embed.rc`，把三个二进制作为 RCDATA 声明：
 
 | 资源 ID | 常量 | 内容 | 运行时落点 |
