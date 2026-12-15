@@ -274,9 +274,11 @@ void Session_Restore() noexcept;
 // docked panes, defined with the tab code further down
 static bool bSidebarVisibleInit;
 static bool bPreviewVisibleInit;
+static bool bPreviewOnlyInit;
 static bool bVimModeInit;
 static void SidebarShow(bool bShow) noexcept;
 static void PreviewShow(bool bShow) noexcept;
+static void PreviewOnlySet(bool bOnly) noexcept;
 
 static Sci_Line iInitialLine;
 static Sci_Position iInitialColumn;
@@ -1041,6 +1043,9 @@ void InitInstance(HINSTANCE hInstance, int nCmdShow) {
 	}
 	if (bPreviewVisibleInit) {
 		PreviewShow(true);
+		if (bPreviewOnlyInit) {
+			PreviewOnlySet(true);
+		}
 	}
 	Session_Restore();
 	// offer the snapshots left behind by an unclean exit, then start the session
@@ -1173,6 +1178,7 @@ static void TabDrawItem(const DRAWITEMSTRUCT *dis) noexcept;
 static void PreviewRender() noexcept;
 static void PreviewSetupStyles() noexcept;
 static void PreviewShow(bool bShow) noexcept;
+static HWND PreviewFocusTarget() noexcept;
 static void SidebarApplyTheme() noexcept;
 static void SidebarRefresh() noexcept;
 static int cyTabStrip;
@@ -1350,7 +1356,9 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 		return DefWindowProc(hwnd, umsg, wParam, lParam);
 
 	case WM_SETFOCUS:
-		SetFocus(hwndEdit);
+		// in preview only mode the editor is hidden: giving it the focus would leave
+		// the window with no focused child at all
+		SetFocus(PreviewFocusTarget());
 		//if (bPendingChangeNotify)
 		//	PostMessage(hwnd, APPM_CHANGENOTIFY, 0, 0);
 		break;
@@ -1838,13 +1846,24 @@ static void SidebarShow(bool bShow) noexcept;
 // markdown preview (right docked, read only Scintilla window)
 static HWND hwndPreview = nullptr;
 static bool bPreviewVisible = false;
+// the pane fills the window and the editor steps aside, for reading a document
+static bool bPreviewOnly = false;
 static int iPreviewWidth = 0;
 static int iPreviewWidth96 = 460;
 static HWND hwndPreviewSplitter = nullptr;
+// number of monospace cells the pane had when the preview was last rendered: a
+// resize that changes it re-renders, one that does not can skip that work
+static int s_iTableColumnsApplied = 0;
+static int PreviewTableColumns() noexcept;
 static void PreviewRender() noexcept;
 static void PreviewSetupStyles() noexcept;
 static void PreviewShow(bool bShow) noexcept;
+static void PreviewOnlySet(bool bOnly) noexcept;
 static void SidebarApplyTheme() noexcept;
+// the child that owns the keyboard: the pane while it covers the editor
+static HWND PreviewFocusTarget() noexcept {
+	return (bPreviewOnly && hwndPreview != nullptr) ? hwndPreview : hwndEdit;
+}
 // a document that just arrived through FileLoad() swaps the Scintilla document
 // without an edit notification, so the panes have to be told to catch up
 static void PanelsFollowDocument() noexcept {
@@ -2951,7 +2970,15 @@ static LPWSTR s_pSidebarPath[SidebarMaxItems];
 static constexpr int SidebarMinWidth96 = 120;
 static constexpr int SidebarMaxWidth96 = 600;
 static constexpr int PreviewMinWidth96 = 200;
-static constexpr int PreviewMaxWidth96 = 900;
+// the pane is only bounded by the window itself; this cap just keeps a stored
+// width from a huge monitor sane on a small one
+static constexpr int PreviewMaxWidth96 = 8000;
+// the editor keeps at least this much room while the preview is dragged, so the
+// splitter can never squeeze it out of reach
+static constexpr int EditorMinWidth96 = 160;
+// the grab gutter between a pane and the editor; MsgSize() lays it out and both
+// width limits below have to leave room for it
+static constexpr int PaneSplitterWidth96 = 8;
 
 // Splitter between two docked panes: a thin, cursor shaping child window
 // instead of hit testing inside the editor, which would steal the clicks
@@ -2969,12 +2996,13 @@ static void PaneSetWidth(HWND hwndSplitter, int cxWanted) noexcept {
 	GetClientRect(hwndMain, &rcClient);
 	const int cxClient = static_cast<int>(rcClient.right);
 	const UINT dpi = GetWindowDPI(hwndMain);
-	// the editor keeps a quarter of the client width, a fixed 160 px lets the panes
-	// squeeze it into a strip on a wide screen
-	const int cxMinEditor = max(MulDiv(160, static_cast<int>(dpi), 96), cxClient / 4);
+	// a dragged pane may take everything but a narrow editor strip: capping it at a
+	// fraction of the window left the splitter stuck well before the pane was as
+	// wide as the user wanted it
+	const int cxMinEditor = MulDiv(EditorMinWidth96, static_cast<int>(dpi), 96);
 	const bool bSidebar = PaneIsSidebar(hwndSplitter);
-	const int cxOther = bSidebar ? (bPreviewVisible ? iPreviewWidth : 0) : (bSidebarVisible ? iSidebarWidth : 0);
-	int cxMax = cxClient - cxOther - cxMinEditor;
+	const int cxOther = bSidebar ? (bPreviewVisible && !bPreviewOnly ? iPreviewWidth : 0) : (bSidebarVisible ? iSidebarWidth : 0);
+	int cxMax = cxClient - cxOther - cxMinEditor - MulDiv(PaneSplitterWidth96, static_cast<int>(dpi), 96);
 	if (bSidebar) {
 		cxMax = min(cxMax, MulDiv(SidebarMaxWidth96, static_cast<int>(dpi), 96));
 		cxWanted = clamp(cxWanted, MulDiv(SidebarMinWidth96, static_cast<int>(dpi), 96), max(cxMax, MulDiv(SidebarMinWidth96, static_cast<int>(dpi), 96)));
@@ -3025,6 +3053,27 @@ static LRESULT CALLBACK PaneSplitterProc(HWND hwnd, UINT umsg, WPARAM wParam, LP
 	case WM_SETCURSOR:
 		SetCursor(LoadCursor(nullptr, IDC_SIZEWE));
 		return TRUE;
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_PAINT: {
+		// the gutter is painted rather than left transparent: an unpainted child
+		// window shows whatever stale pixels the parent had there
+		PAINTSTRUCT ps{};
+		HDC hdc = BeginPaint(hwnd, &ps);
+		RECT rc{};
+		GetClientRect(hwnd, &rc);
+		const bool bDark = DarkMode_IsActive() != FALSE;
+		HBRUSH hbr = CreateSolidBrush(bDark ? RGB(0x2D, 0x2D, 0x2D) : GetSysColor(COLOR_BTNFACE));
+		FillRect(hdc, &rc, hbr);
+		DeleteObject(hbr);
+		// a hairline down the middle, so the gutter reads as a divider
+		RECT rcLine{ (rc.right - 1) / 2, rc.top, (rc.right - 1) / 2 + 1, rc.bottom };
+		hbr = CreateSolidBrush(bDark ? RGB(0x3F, 0x3F, 0x3F) : GetSysColor(COLOR_BTNSHADOW));
+		FillRect(hdc, &rcLine, hbr);
+		DeleteObject(hbr);
+		EndPaint(hwnd, &ps);
+		return 0;
+	}
 	case WM_LBUTTONDOWN: {
 		// keep the grabbed point of the pane edge under the cursor while dragging
 		POINT ptDown{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
@@ -3660,6 +3709,8 @@ static void PreviewShowContextMenu(HWND hwnd, POINT pt) noexcept {
 	GetString(IDS_PREVIEW_ZOOM_OUT, szText, COUNTOF(szText));
 	AppendMenuW(hMenu, MF_STRING, 5, szText);
 	AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+	GetString(IDS_PREVIEW_ONLY, szText, COUNTOF(szText));
+	AppendMenuW(hMenu, MF_STRING | (bPreviewOnly ? MF_CHECKED : 0), 7, szText);
 	GetString(IDS_PREVIEW_CLOSE, szText, COUNTOF(szText));
 	AppendMenuW(hMenu, MF_STRING, 6, szText);
 
@@ -3689,6 +3740,9 @@ static void PreviewShowContextMenu(HWND hwnd, POINT pt) noexcept {
 	case 6:
 		PostWMCommand(hwndMain, IDM_VIEW_MARKDOWN_PREVIEW);
 		break;
+	case 7:
+		PreviewOnlySet(!bPreviewOnly);
+		break;
 	default:
 		break;
 	}
@@ -3706,8 +3760,6 @@ static void PreviewDrawTableGrid(HWND hwnd, HDC hdc) noexcept {
 	if (cLine <= 0) {
 		return;
 	}
-	const int cyExtraA = static_cast<int>(SendMessage(hwnd, SCI_GETEXTRAASCENT, 0, 0));
-	const int cyExtraD = static_cast<int>(SendMessage(hwnd, SCI_GETEXTRADESCENT, 0, 0));
 	const COLORREF crGrid = static_cast<COLORREF>(SendMessage(hwnd, SCI_STYLEGETFORE, PreviewStyle_TableBorder, 0));
 	HBRUSH hbr = CreateSolidBrush(crGrid);
 	if (hbr == nullptr) {
@@ -3750,33 +3802,65 @@ static void PreviewDrawTableGrid(HWND hwnd, HDC hdc) noexcept {
 		const int x0 = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posLine));
 		const int yText = static_cast<int>(SendMessage(hwnd, SCI_POINTYFROMPOSITION, 0, posLine));
 		const int cyLine = static_cast<int>(SendMessage(hwnd, SCI_TEXTHEIGHT, iLine, 0));
-		const int yTop = yText - cyExtraA;
-		if (bRule) {
-			const int x1 = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posEnd));
-			const int yMid = yText + (cyLine - cyExtraA - cyExtraD) / 2 - 1;
-			RECT rc{ x0, yMid, x1 + 1, yMid + 3 };
-			FillRect(hdc, &rc, hbr);
+		// A document line can be split over several display rows when it wraps. The
+		// bytes past this row belong to the next one, where the glyphs already are,
+		// so inking them here would draw a second grid over this row: stop at the
+		// end of the display line instead of the end of the document line.
+		int cbRow = cb;
+		{
+			const int posRowEnd = static_cast<int>(SendMessage(hwnd, SCI_POSITIONFROMPOINT, 32000,
+				static_cast<LPARAM>(yText + cyLine / 2)));
+			if (posRowEnd > posLine && posRowEnd < posEnd) {
+				cbRow = posRowEnd - posLine;
+			}
 		}
-		// the cell advance is measured on the padding space after the leading border
+		// The pitch comes from the distance to the next line, not from TEXTHEIGHT plus
+		// the extra ascent/descent: that distance is the one value that is always the
+		// real row height, and a stroke exactly one pitch tall meets the neighbouring
+		// row's stroke without a seam, which is what keeps borders from reading as
+		// dashed lines.
+		int cyPitch = cyLine;
+		if (iLine + 1 < cLineAll) {
+			const int yNext = static_cast<int>(SendMessage(hwnd, SCI_POINTYFROMPOSITION, 0,
+				static_cast<LPARAM>(posEnd + 1)));
+			if (yNext > yText && yNext - yText <= cyLine * 4) {
+				cyPitch = yNext - yText;
+			}
+		}
+		const int yTop = yText;
+		// The cell advance is measured on the padding space after the leading border.
 		const int xSp0 = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posLine + 3));
 		const int xSp1 = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posLine + 4));
-		const int cx = xSp1 > xSp0 ? xSp1 - xSp0 : 6;
-		// every box character that carries a vertical stroke gets one as tall as the line
-		// box: the glyph only reaches the font cell, so stacked lines would otherwise leave
-		// a gap. '━' has no vertical part and is skipped.
-		for (int o = 0; o + 2 < cb; o++) {
-			if (static_cast<unsigned char>(szLine[o]) != 0xE2) {
-				continue;
+		const int cxCell = xSp1 > xSp0 ? xSp1 - xSp0 : 8;
+		// Every box character that carries a vertical stroke gets one as tall as the
+		// line box: the glyph only reaches the font cell, so stacked lines would
+		// otherwise leave a gap. '━' has no vertical part and is skipped.
+		//
+		// The strokes are placed on the cell grid the layout used, not on the glyph
+		// positions: the fallback face draws a CJK glyph narrower than the two cells
+		// it is counted as, so every row would put its borders at a slightly
+		// different x and the borders would no longer line up between rows. Cell
+		// positions are the same in every row of a table by construction.
+		int cCell = 0;
+		for (int o = 0; o < cbRow;) {
+			const unsigned char ch = static_cast<unsigned char>(szLine[o]);
+			const int cch = ch < 0x80 ? 1 : ch < 0xE0 ? 2 : ch < 0xF0 ? 3 : 4;
+			const unsigned char u4 = cch == 3 && o + 1 < cbRow ? static_cast<unsigned char>(szLine[o + 1]) : 0;
+			const unsigned char u5 = cch == 3 && o + 2 < cbRow ? static_cast<unsigned char>(szLine[o + 2]) : 0;
+			// the box characters of the table are single cells of the monospace face;
+			// a wide (CJK) glyph is the two cells the layout counted it as
+			const bool bBox = cch == 3 && ch == 0xE2 && (u4 == 0x94 || u4 == 0x95);
+			if (bBox && !(u4 == 0x94 && u5 == 0x81)) {	// U+2501 '━' carries no vertical part
+				const int x = x0 + cCell * cxCell + cxCell / 2;
+				RECT rc{ x - 1, yTop, x + 2, yTop + cyPitch + 1 };
+				FillRect(hdc, &rc, hbr);
 			}
-			const unsigned char u4 = static_cast<unsigned char>(szLine[o + 1]);
-			if (u4 != 0x94 && u4 != 0x95) {
-				continue;
-			}
-			if (u4 == 0x94 && static_cast<unsigned char>(szLine[o + 2]) == 0x81) {
-				continue;
-			}
-			const int x = static_cast<int>(SendMessage(hwnd, SCI_POINTXFROMPOSITION, 0, posLine + o));
-			RECT rc{ x + cx / 2 - 1, yTop, x + cx / 2 + 2, yTop + cyLine + 1 };
+			cCell += bBox || ch < 0xE0 ? 1 : 2;
+			o += cch;
+		}
+		if (bRule) {
+			const int yMid = yTop + cyPitch / 2 - 1;
+			RECT rc{ x0, yMid, x0 + cCell * cxCell + 1, yMid + 3 };
 			FillRect(hdc, &rc, hbr);
 		}
 	}
@@ -3812,8 +3896,19 @@ static LRESULT CALLBACK PreviewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, 
 	// uncovered, so painted grid lines would be left behind at stale offsets. A full
 	// repaint after any scroll keeps the painted grid attached to its text.
 	if (msg == WM_VSCROLL || msg == WM_HSCROLL || msg == WM_MOUSEWHEEL ||
-		msg == WM_KEYDOWN || msg == WM_MBUTTONDOWN || msg == WM_SIZE) {
+		msg == WM_KEYDOWN || msg == WM_MBUTTONDOWN) {
 		const LRESULT lr = DefSubclassProc(hwnd, msg, wParam, lParam);
+		RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+		return lr;
+	}
+	if (msg == WM_SIZE) {
+		const LRESULT lr = DefSubclassProc(hwnd, msg, wParam, lParam);
+		// The table grid is laid out in cells, so the pane has to be rendered again
+		// when its width crosses a cell boundary; the same debounce the editor uses
+		// keeps a live drag from re-parsing the document at every pixel.
+		if (PreviewTableColumns() != s_iTableColumnsApplied) {
+			SetTimer(hwndMain, ID_PREVIEWTIMER, 120, nullptr);
+		}
 		RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
 		return lr;
 	}
@@ -3866,6 +3961,32 @@ static bool PreviewEnsureWindow() noexcept {
 	return true;
 }
 
+// How many monospace cells the pane can show. Tables are laid out in cells and
+// must stay on one line each: a row wider than the pane would wrap, and a wrapped
+// row splits the box so the painted grid falls apart. The pane therefore tells
+// the renderer how much room it has and the table is fitted to it, which is also
+// what makes the grid follow the window instead of keeping its own width.
+static int PreviewTableColumns() noexcept {
+	if (hwndPreview == nullptr) {
+		return 0;
+	}
+	RECT rc{};
+	GetClientRect(hwndPreview, &rc);
+	const double cxCell = static_cast<int>(SendMessage(hwndPreview, SCI_TEXTWIDTH, PreviewStyle_Table,
+		AsInteger<LPARAM>("  "))) / 2.0;
+	if (cxCell <= 0.0) {
+		return 0;
+	}
+	// leave a margin on the right so the closing border never sits on the wrap
+	// column, and nothing is returned until the pane has a usable width
+	const int cxAvail = static_cast<int>(rc.right) - MulDiv(8, static_cast<int>(GetWindowDPI(hwndPreview)), 96);
+	if (cxAvail <= 0) {
+		return 0;
+	}
+	const int cCols = static_cast<int>(cxAvail / cxCell) - 2;
+	return cCols > 8 ? cCols : 8;
+}
+
 static void PreviewRender() noexcept {
 	if (hwndPreview == nullptr || !bPreviewVisible) {
 		return;
@@ -3905,6 +4026,7 @@ static void PreviewRender() noexcept {
 			SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
 			SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
 		}
+		s_iTableColumnsApplied = PreviewTableColumns();
 		return;
 	}
 	char *pszText = static_cast<char *>(NP2HeapAlloc(static_cast<size_t>(cbText) + 1));
@@ -3914,11 +4036,16 @@ static void PreviewRender() noexcept {
 	SciCall_GetText(static_cast<int>(cbText) + 1, pszText);
 	pszText[cbText] = '\0';
 
+	// the table layout follows the pane width, so the renderer has to know it
+	// before the document is laid out
+	const int cCols = PreviewTableColumns();
+	MdPreviewSetTableColumns(cCols);
 	bool bRendered = MdPreviewRender(pszText, static_cast<size_t>(cbText));
 	NP2HeapFree(pszText);
 	if (!bRendered) {
 		return;
 	}
+	s_iTableColumnsApplied = cCols;
 
 	SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
 	SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
@@ -3970,7 +4097,10 @@ static void PreviewShow(bool bShow) noexcept {
 		}
 	} else {
 		bPreviewVisible = false;
+		// the pane cannot take the whole window while it is hidden
+		bPreviewOnly = false;
 		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 0);
+		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewOnly", 0);
 		if (hwndPreview != nullptr) {
 			ShowWindow(hwndPreview, SW_HIDE);
 		}
@@ -3983,6 +4113,32 @@ static void PreviewShow(bool bShow) noexcept {
 	MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rc.right), static_cast<int>(rc.bottom)));
 	UpdateToolbar();
 	UpdateStatusbar();
+	InvalidateRect(hwndMain, nullptr, TRUE);
+}
+
+// Preview only: the pane takes the whole window and the editor (and its tab
+// strip) step aside, which is the way to read a long document without a strip of
+// source next to it. Leaving it puts the editor back where it was.
+static void PreviewOnlySet(bool bOnly) noexcept {
+	if (bOnly && !bPreviewVisible) {
+		PreviewShow(true);
+		if (!bPreviewVisible) {
+			return;
+		}
+	}
+	const bool bNew = bOnly && bPreviewVisible;
+	if (bNew == bPreviewOnly) {
+		return;
+	}
+	bPreviewOnly = bNew;
+	IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewOnly", bPreviewOnly ? 1 : 0);
+	RECT rc{};
+	GetClientRect(hwndMain, &rc);
+	MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rc.right), static_cast<int>(rc.bottom)));
+	SetFocus(PreviewFocusTarget());
+	UpdateToolbar();
+	UpdateStatusbar();
+	UpdateWindowTitle();
 	InvalidateRect(hwndMain, nullptr, TRUE);
 }
 
@@ -5410,8 +5566,13 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	// the docked panes take their slices off the editor, on the left and on the
 	// right; their widths are worked out first so the tab strip can be kept
 	// between them instead of running across the pane captions
-	const int cxSplit = MulDiv(6, static_cast<int>(g_uCurrentDPI), 96);
-	const int cxMinEditor = max(MulDiv(160, static_cast<int>(g_uCurrentDPI), 96), cx / 4);
+	// the splitter gutter: wide enough to grab, and it sits entirely beside the pane
+	// it resizes (a half covered handle was the reason the preview looked like it
+	// could not be dragged at all)
+	const int cxSplit = MulDiv(PaneSplitterWidth96, static_cast<int>(g_uCurrentDPI), 96);
+	// the editor only needs a narrow strip left: the preview splitter is how a wide
+	// pane is asked for, and preview only mode keeps no editor at all
+	const int cxMinEditor = bPreviewOnly ? 0 : MulDiv(EditorMinWidth96, static_cast<int>(g_uCurrentDPI), 96);
 	int cxSidebar = 0;
 	if (hwndSidebar != nullptr && bSidebarVisible) {
 		cxSidebar = iSidebarWidth;
@@ -5422,19 +5583,21 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 			cxSidebar = 0;
 		}
 	}
-	const int cxSidebarTotal = (cxSidebar > 0) ? cxSidebar + cxSplit / 2 : 0;
+	const int cxSidebarTotal = (cxSidebar > 0) ? cxSidebar + cxSplit : 0;
 
 	int cxPreview = 0;
 	if (hwndPreview != nullptr && bPreviewVisible) {
-		cxPreview = iPreviewWidth;
-		if (cxPreview > cx - cxSidebarTotal - cxMinEditor) {
-			cxPreview = cx - cxSidebarTotal - cxMinEditor;
+		// no gutter is laid out while the pane covers the window
+		const int cxGutter = bPreviewOnly ? 0 : cxSplit;
+		cxPreview = bPreviewOnly ? cx - cxSidebarTotal : iPreviewWidth;
+		if (cxPreview > cx - cxSidebarTotal - cxGutter - cxMinEditor) {
+			cxPreview = cx - cxSidebarTotal - cxGutter - cxMinEditor;
 		}
 		if (cxPreview < 0) {
 			cxPreview = 0;
 		}
 	}
-	const int cxPreviewTotal = (cxPreview > 0) ? cxPreview + cxSplit / 2 : 0;
+	const int cxPreviewTotal = (cxPreview > 0) ? cxPreview + (bPreviewOnly ? 0 : cxSplit) : 0;
 
 	// the panes start right under the toolbar and use the full height, the tab
 	// strip is only laid out over the editor in between
@@ -5465,7 +5628,7 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	}
 	if (hwndSidebarSplitter != nullptr) {
 		if (cxSidebarTotal > 0) {
-			SetWindowPos(hwndSidebarSplitter, HWND_TOP, x + cxSidebar - cxSplit / 2, yPanes, cxSplit, cyPanes,
+			SetWindowPos(hwndSidebarSplitter, HWND_TOP, x + cxSidebar, yPanes, cxSplit, cyPanes,
 				SWP_NOACTIVATE);
 			ShowWindow(hwndSidebarSplitter, SW_SHOWNA);
 		} else {
@@ -5484,8 +5647,8 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		cxPreview = 0;
 	}
 	if (hwndPreviewSplitter != nullptr) {
-		if (cxPreviewTotal > 0) {
-			SetWindowPos(hwndPreviewSplitter, HWND_TOP, x + cx - cxPreview - cxSplit / 2, yPanes, cxSplit, cyPanes,
+		if (cxPreviewTotal > 0 && !bPreviewOnly) {
+			SetWindowPos(hwndPreviewSplitter, HWND_TOP, x + cx - cxPreview - cxSplit, yPanes, cxSplit, cyPanes,
 				SWP_NOACTIVATE);
 			ShowWindow(hwndPreviewSplitter, SW_SHOWNA);
 		} else {
@@ -5495,6 +5658,12 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 	SetWindowPos(hwndEdit, nullptr, x + cxSidebarTotal, y, cx - cxSidebarTotal - cxPreviewTotal, cy,
 		SWP_NOZORDER | SWP_NOACTIVATE);
+	// preview only: the pane covers the editor, and leaving that mode brings it back
+	if (bPreviewOnly) {
+		ShowWindow(hwndEdit, SW_HIDE);
+	} else if (!IsWindowVisible(hwndEdit)) {
+		ShowWindow(hwndEdit, SW_SHOWNA);
+	}
 
 	// resize Statusbar items
 	UpdateStatusbar();
@@ -5940,6 +6109,7 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 	CheckCmd(hmenu, IDM_VIEW_SIDEBAR, bSidebarVisible);
 	CheckCmd(hmenu, IDM_VIEW_MARKDOWN_PREVIEW, bPreviewVisible);
+	CheckCmd(hmenu, IDM_VIEW_PREVIEW_ONLY, bPreviewOnly);
 	CheckCmd(hmenu, IDM_VIEW_VIM_MODE, VimIsEnabled());
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
@@ -7125,6 +7295,10 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDT_VIEW_PREVIEW:
 	case IDM_VIEW_MARKDOWN_PREVIEW:
 		PreviewShow(!bPreviewVisible);
+		break;
+
+	case IDM_VIEW_PREVIEW_ONLY:
+		PreviewOnlySet(!bPreviewOnly);
 		break;
 
 	case IDM_VIEW_SIDEBAR:
@@ -8653,6 +8827,9 @@ void LoadSettings() noexcept {
 	// the docked panes come back with the window, the handles exist by then
 	bSidebarVisibleInit = section.GetBool(L"SidebarVisible", false);
 	bPreviewVisibleInit = section.GetBool(L"PreviewVisible", false);
+	// preview only is remembered on its own: it is ignored when the pane itself
+	// was closed, which PreviewShow() enforces at startup
+	bPreviewOnlyInit = bPreviewVisibleInit && section.GetBool(L"PreviewOnly", false);
 	bVimModeInit = section.GetBool(L"VimMode", false);
 
 	iValue = section.GetInt(L"SaveRecentFiles", MRU_MAXITEMS << 1);
@@ -9069,6 +9246,7 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetIntEx(L"PreviewWidth", iPreviewWidth96, 460);
 	section.SetBoolEx(L"SidebarVisible", bSidebarVisible, false);
 	section.SetBoolEx(L"PreviewVisible", bPreviewVisible, false);
+	section.SetBoolEx(L"PreviewOnly", bPreviewOnly, false);
 	section.SetBoolEx(L"VimMode", VimIsEnabled(), false);
 
 	section.SetIntEx(L"EscFunction", static_cast<int>(iEscFunction), EscFunction_None);

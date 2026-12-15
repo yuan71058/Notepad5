@@ -812,6 +812,7 @@
 #define CMD_CALCULATE_EXPR				40588
 #define CMD_EVALUATE_JS_EXPR			40589
 #define IDM_SET_RESTORE_SESSION			40590
+#define IDM_VIEW_PREVIEW_ONLY			40591	// Ctrl+Alt+Shift+M
 
 #define IDT_FILE_NEW					40600
 #define IDT_FILE_OPEN					40601
@@ -1104,6 +1105,7 @@
 #define IDS_PANE_SIDEBAR_TITLE		61233
 #define IDS_PANE_PREVIEW_TITLE		61234
 #define IDS_TAB_SAVE_ALL			61235
+#define IDS_PREVIEW_ONLY				61236
 // Lexer and Style 63000
 
 // Next default values for new objects

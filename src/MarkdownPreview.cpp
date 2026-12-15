@@ -29,27 +29,42 @@ struct Out {
 
 Out g_out;
 
+// Width of the pane in monospace cells (see MdPreviewSetTableColumns). Tables
+// are fitted to it so the box always spans the pane and never wraps.
+int g_iTableColumns = 0;
+
+// One UTF-8 sequence: how many bytes it takes and how many cells it occupies in
+// the monospace grid the table is drawn with (a wide CJK glyph counts as two).
+int Utf8CellWidth(const unsigned char *psz, int cb, int *pcb) noexcept {
+	const unsigned char ch = psz[0];
+	if (ch < 0x80) {
+		*pcb = 1;
+		return 1;
+	}
+	if ((ch & 0xE0) == 0xC0) {
+		*pcb = cb >= 2 ? 2 : 1;
+		return 1;
+	}
+	if ((ch & 0xF0) == 0xE0) {
+		*pcb = cb >= 3 ? 3 : 1;
+		return 2;
+	}
+	if ((ch & 0xF8) == 0xF0) {
+		*pcb = cb >= 4 ? 4 : 1;
+		return 2;
+	}
+	*pcb = 1;
+	return 1;
+}
+
 // bytes that do not count as "visible" when the table width is measured
 int DisplayWidth(const char *psz, int cb) noexcept {
 	int w = 0;
 	for (int i = 0; i < cb;) {
-		const unsigned char ch = static_cast<unsigned char>(psz[i]);
-		if (ch < 0x80) {
-			w += 1;
-			i += 1;
-		} else if ((ch & 0xE0) == 0xC0) {
-			w += 1;
-			i += 2;
-		} else if ((ch & 0xF0) == 0xE0) {
-			w += 2;
-			i += 3;
-		} else if ((ch & 0xF8) == 0xF0) {
-			w += 2;
-			i += 4;
-		} else {
-			w += 1;
-			i += 1;
-		}
+		int cch = 0;
+		const int cw = Utf8CellWidth(reinterpret_cast<const unsigned char *>(psz) + i, cb - i, &cch);
+		w += cw;
+		i += cch;
 	}
 	return w;
 }
@@ -375,6 +390,94 @@ void TableRule(const int *acol, int cCols, const char *pszLeft, const char *pszM
 	Newline(PreviewStyle_TableGrid);
 }
 
+// One cell padded out to its column. A cell wider than the column it got is cut
+// at a character boundary and ended with an ellipsis: the row has to stay on one
+// line at exactly the grid width, a wrapped row would break the painted box.
+void TableCellOut(const char *psz, int cb, int iStyle, int cWidth) noexcept {
+	if (cWidth <= 0) {
+		return;
+	}
+	const int w = DisplayWidth(psz, cb);
+	if (w <= cWidth) {
+		Add(psz, cb, iStyle);
+		for (int k = w; k < cWidth; k++) {
+			AddStr(" ", iStyle);
+		}
+		return;
+	}
+	int i = 0;
+	int wAcc = 0;
+	while (i < cb) {
+		int cch = 0;
+		const int cw = Utf8CellWidth(reinterpret_cast<const unsigned char *>(psz) + i, cb - i, &cch);
+		if (wAcc + cw > cWidth - 1) {
+			break;
+		}
+		wAcc += cw;
+		i += cch;
+	}
+	Add(psz, i, iStyle);
+	AddStr("\xE2\x80\xA6", iStyle);	// …
+	for (int k = wAcc + 1; k < cWidth; k++) {
+		AddStr(" ", iStyle);
+	}
+}
+
+// Give (or take) cells across the columns, weighted by the natural widths, so a
+// wide pane gets a table that spans it and a narrow one keeps every column.
+void TableFitColumns(int *acol, const int *aNatural, int cCols) noexcept {
+	if (g_iTableColumns <= 0 || cCols <= 0) {
+		return;
+	}
+	// | + " " + cells + " ┃ " between columns + " ┃"
+	const int cOverhead = 3 * cCols + 1;
+	int cWant = g_iTableColumns - cOverhead;
+	// never narrower than an ellipsis plus a cell: below that the box degenerates
+	if (cWant < cCols * 3) {
+		cWant = cCols * 3;
+	}
+	int cSum = 0;
+	int cNatural = 0;
+	for (int c = 0; c < cCols; c++) {
+		cSum += acol[c];
+		cNatural += aNatural[c];
+	}
+	if (cWant > cSum) {
+		int cExtra = cWant - cSum;
+		if (cNatural > 0) {
+			int cGiven = 0;
+			for (int c = 0; c < cCols; c++) {
+				const int add = cExtra * aNatural[c] / cNatural;
+				acol[c] += add;
+				cGiven += add;
+			}
+			cExtra -= cGiven;
+		}
+		int iWide = 0;
+		for (int c = 1; c < cCols; c++) {
+			if (acol[c] > acol[iWide]) {
+				iWide = c;
+			}
+		}
+		acol[iWide] += cExtra;
+		return;
+	}
+	// too wide for the pane: take from the widest column until it fits
+	while (cSum > cWant) {
+		int iWide = -1;
+		for (int c = 0; c < cCols; c++) {
+			if (acol[c] > 3 && (iWide < 0 || acol[c] > acol[iWide])) {
+				iWide = c;
+			}
+		}
+		if (iWide < 0) {
+			break;
+		}
+		acol[iWide]--;
+		cSum--;
+	}
+}
+
 // One row with vertical borders on both sides; a short row is padded out so the
 // right hand border of ragged tables still closes.
 void TableRow(const Row &row, const int *acol, int cCols) noexcept {
@@ -385,10 +488,7 @@ void TableRow(const Row &row, const int *acol, int cCols) noexcept {
 	for (int c = 0; c < cCols; c++) {
 		const char *psz = c < row.cCols ? row.cells[c].sz : "";
 		const int cb = c < row.cCols ? row.cells[c].cb : 0;
-		Add(psz, cb, iStyle);
-		for (int k = DisplayWidth(psz, cb); k < acol[c]; k++) {
-			AddStr(" ", iStyle);
-		}
+		TableCellOut(psz, cb, iStyle, acol[c]);
 		AddStr(c + 1 < cCols ? kBoxVSep : kBoxVEnd, PreviewStyle_TableGrid);
 	}
 	Newline(PreviewStyle_Table);
@@ -416,6 +516,15 @@ void TableRender() noexcept {
 		TableReset();
 		return;
 	}
+	// an empty column still needs one cell, otherwise its two borders collide
+	for (int c = 0; c < cCols; c++) {
+		if (acol[c] < 1) {
+			acol[c] = 1;
+		}
+	}
+	int aNatural[MaxCols] = {};
+	memcpy(aNatural, acol, sizeof(int) * static_cast<size_t>(cCols));
+	TableFitColumns(acol, aNatural, cCols);
 
 	TableRule(acol, cCols, kBoxTopL, kBoxTopM, kBoxTopR);
 	int r = 0;
@@ -835,6 +944,10 @@ int MdPreviewRunCount() noexcept {
 
 const MdPreviewRun *MdPreviewRuns() noexcept {
 	return g_out.runs;
+}
+
+void MdPreviewSetTableColumns(int cCols) noexcept {
+	g_iTableColumns = cCols > 0 ? cCols : 0;
 }
 
 

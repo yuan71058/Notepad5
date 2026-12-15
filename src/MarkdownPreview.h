@@ -41,6 +41,13 @@ struct MdPreviewRun {
 // valid until the next call, so the caller can push them into Scintilla.
 bool MdPreviewRender(const char *pszUtf8, size_t cb);
 
+// How many monospace cells the pane can show, called before MdPreviewRender().
+// Tables are laid out to fill that width instead of keeping their natural one,
+// which is what makes the grid follow the window: a row that does not fit would
+// wrap, and a wrapped row splits the box so the painted grid falls apart.
+// Zero (the default) keeps the natural width.
+void MdPreviewSetTableColumns(int cCols) noexcept;
+
 const char *MdPreviewText() noexcept;
 size_t MdPreviewLength() noexcept;
 int MdPreviewRunCount() noexcept;
