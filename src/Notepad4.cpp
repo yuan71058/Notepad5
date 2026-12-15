@@ -2998,6 +2998,7 @@ static constexpr int PaneSplitterWidth96 = 8;
 // meant for text selection.  The pane it resizes is recorded in its window id.
 static HWND hwndPaneDragging = nullptr;
 static int iPaneDragOffset = 0;
+static int iPaneDragAnchorX = 0;
 
 // which pane a splitter resizes: its window id is the control id of that pane
 static bool PaneIsSidebar(HWND hwndSplitter) noexcept {
@@ -3036,11 +3037,18 @@ static void PaneBeginDrag(HWND hwndSplitter, int xClient) noexcept {
 	hwndPaneDragging = hwndSplitter;
 	const int xEdge = PaneIsSidebar(hwndSplitter) ? iSidebarWidth : (static_cast<int>(rcClient.right) - iPreviewWidth);
 	iPaneDragOffset = xEdge - xClient;
+	// A press on the gutter without any movement is a click, not a drag: the grabbed
+	// point would otherwise become the new edge and the pane would jump to wherever
+	// the gutter happened to be, which reads as the pane resizing itself.
+	iPaneDragAnchorX = xClient;
 }
 
 static void PaneDragTo(HWND hwndSplitter, int xClient) noexcept {
 	RECT rcClient{};
 	GetClientRect(hwndMain, &rcClient);
+	if (abs(xClient - iPaneDragAnchorX) < 3) {
+		return;
+	}
 	const int xEdge = xClient + iPaneDragOffset;
 	if (PaneIsSidebar(hwndSplitter)) {
 		PaneSetWidth(hwndSplitter, xEdge);
