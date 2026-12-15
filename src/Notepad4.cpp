@@ -277,8 +277,9 @@ static bool bPreviewVisibleInit;
 static bool bPreviewOnlyInit;
 static bool bVimModeInit;
 static void SidebarShow(bool bShow) noexcept;
-static void PreviewShow(bool bShow) noexcept;
+static void PreviewShow(bool bShow, bool bPersist = true) noexcept;
 static void PreviewOnlySet(bool bOnly) noexcept;
+static void PreviewUpdateForDocument() noexcept;
 
 static Sci_Line iInitialLine;
 static Sci_Position iInitialColumn;
@@ -1043,6 +1044,9 @@ void InitInstance(HINSTANCE hInstance, int nCmdShow) {
 	}
 	if (bPreviewVisibleInit) {
 		PreviewShow(true);
+		// the pane only belongs to Markdown documents: a session restored on a
+		// script keeps it out of the way instead of greeting with a wall of source
+		PreviewUpdateForDocument();
 		if (bPreviewOnlyInit) {
 			PreviewOnlySet(true);
 		}
@@ -1177,7 +1181,7 @@ static void SaveAllSettings(bool destroy) noexcept {
 static void TabDrawItem(const DRAWITEMSTRUCT *dis) noexcept;
 static void PreviewRender() noexcept;
 static void PreviewSetupStyles() noexcept;
-static void PreviewShow(bool bShow) noexcept;
+static void PreviewUpdateForDocument() noexcept;
 static HWND PreviewFocusTarget() noexcept;
 static void SidebarApplyTheme() noexcept;
 static void SidebarRefresh() noexcept;
@@ -1854,10 +1858,13 @@ static HWND hwndPreviewSplitter = nullptr;
 // number of monospace cells the pane had when the preview was last rendered: a
 // resize that changes it re-renders, one that does not can skip that work
 static int s_iTableColumnsApplied = 0;
+// the pane is hidden because the document in front of it is not Markdown; it
+// comes back by itself once a Markdown document is active again
+static bool bPreviewAutoHidden = false;
 static int PreviewTableColumns() noexcept;
 static void PreviewRender() noexcept;
 static void PreviewSetupStyles() noexcept;
-static void PreviewShow(bool bShow) noexcept;
+static void PreviewUpdateForDocument() noexcept;
 static void PreviewOnlySet(bool bOnly) noexcept;
 static void SidebarApplyTheme() noexcept;
 // the child that owns the keyboard: the pane while it covers the editor
@@ -1868,6 +1875,7 @@ static HWND PreviewFocusTarget() noexcept {
 // without an edit notification, so the panes have to be told to catch up
 static void PanelsFollowDocument() noexcept {
 	SidebarRefresh();
+	PreviewUpdateForDocument();
 	PreviewRender();
 }
 // index of the tab under the mouse, or -1; the tab control does not report hot
@@ -2014,6 +2022,7 @@ static bool TabSwitchTo(int index) noexcept {
 		SendMessage(hwndTab, TCM_SETCURSEL, index, 0);
 	}
 	SidebarRefresh();
+	PreviewUpdateForDocument();
 	PreviewRender();
 	return true;
 }
@@ -2046,6 +2055,8 @@ static int TabNewEmpty() noexcept {
 	TabLoadState();
 	TabUpdateLabels();
 	TabUpdateVisibility(hwndMain);
+	PreviewUpdateForDocument();
+	PreviewRender();
 	return index;
 }
 
@@ -2060,6 +2071,7 @@ static bool TabCloseActive() noexcept {
 		UpdateWindowTitle();
 		// the reused tab is now an empty document: the panes must not keep the old one
 		SidebarRefresh();
+		PreviewUpdateForDocument();
 		PreviewRender();
 		return closed;
 	}
@@ -2083,6 +2095,7 @@ static bool TabCloseActive() noexcept {
 	TabUpdateVisibility(hwndMain);
 	// the neighbour that just became active is a different document
 	SidebarRefresh();
+	PreviewUpdateForDocument();
 	PreviewRender();
 	return true;
 }
@@ -3987,6 +4000,37 @@ static int PreviewTableColumns() noexcept {
 	return cCols > 8 ? cCols : 8;
 }
 
+// A Markdown document is the one the Markdown lexer was picked for, from the file
+// name or from a mode line. Nothing else gets rendered as Markdown.
+static bool PreviewIsMarkdownDocument() noexcept {
+	return pLexCurrent != nullptr && pLexCurrent->rid == NP2LEX_MARKDOWN;
+}
+
+// Put a short explanatory text into the pane: first line as a heading, the rest
+// dim. Used for an empty document and for one the preview cannot render.
+static void PreviewSetHint(const char *szHint, int cchHint) noexcept {
+	SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
+	SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
+	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+	unsigned char *pszStyles = static_cast<unsigned char *>(NP2HeapAlloc(static_cast<size_t>(cchHint)));
+	if (pszStyles == nullptr) {
+		return;
+	}
+	int cchTitle = 0;
+	while (cchTitle < cchHint && szHint[cchTitle] != '\r' && szHint[cchTitle] != '\n') {
+		cchTitle++;
+	}
+	memset(pszStyles, PreviewStyle_Dim, static_cast<size_t>(cchHint));
+	memset(pszStyles, PreviewStyle_H4, static_cast<size_t>(cchTitle));
+	SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
+	SendMessage(hwndPreview, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
+	SendMessage(hwndPreview, SCI_APPENDTEXT, static_cast<WPARAM>(cchHint), AsInteger<LPARAM>(szHint));
+	SendMessage(hwndPreview, SCI_STARTSTYLING, 0, 0);
+	SendMessage(hwndPreview, SCI_SETSTYLINGEX, static_cast<WPARAM>(cchHint), AsInteger<LPARAM>(pszStyles));
+	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+	NP2HeapFree(pszStyles);
+}
+
 static void PreviewRender() noexcept {
 	if (hwndPreview == nullptr || !bPreviewVisible) {
 		return;
@@ -3994,6 +4038,19 @@ static void PreviewRender() noexcept {
 	// pick up a changed editor font size/face or theme without extra notifications
 	PreviewSetupStyles();
 	const Sci_Position cbText = static_cast<Sci_Position>(SciCall(SCI_GETLENGTH, 0, 0));
+	// the pane renders Markdown and nothing else: reflowing a script or a binary
+	// file as Markdown text is noise, so it says what it is and stops there.  An
+	// empty buffer is not worth that verdict - it gets the starting hint below.
+	if (!PreviewIsMarkdownDocument() && cbText > 0) {
+		static const char szNotMarkdown[] =
+			"Markdown 预览\r\n"
+			"\r\n"
+			"当前文档不是 Markdown 文档，预览只对 .md 一类的文件生效。\r\n"
+			"把文件另存为 .md，或在「语法高亮」里选 Markdown 即可。\r\n";
+		PreviewSetHint(szNotMarkdown, static_cast<int>(sizeof(szNotMarkdown) - 1));
+		s_iTableColumnsApplied = -1;
+		return;
+	}
 	if (cbText <= 0) {
 		// an empty document has nothing to render, and an empty pane just looks broken
 		static const char szHint[] =
@@ -4004,28 +4061,7 @@ static void PreviewRender() noexcept {
 			"# 一级标题\r\n"
 			"- 列表项\r\n"
 			"**粗体** `行内代码` [链接](https://example.com)\r\n";
-		const int cchHint = static_cast<int>(sizeof(szHint) - 1);
-		int cchTitle = 0;
-		while (cchTitle < cchHint && szHint[cchTitle] != '\r' && szHint[cchTitle] != '\n') {
-			cchTitle++;
-		}
-		unsigned char *pszStyles = static_cast<unsigned char *>(NP2HeapAlloc(static_cast<size_t>(cchHint)));
-		if (pszStyles != nullptr) {
-			memset(pszStyles, PreviewStyle_Dim, static_cast<size_t>(cchHint));
-			memset(pszStyles, PreviewStyle_H4, static_cast<size_t>(cchTitle));
-			SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
-			SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
-			SendMessage(hwndPreview, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
-			SendMessage(hwndPreview, SCI_APPENDTEXT, static_cast<WPARAM>(cchHint), AsInteger<LPARAM>(szHint));
-			SendMessage(hwndPreview, SCI_STARTSTYLING, 0, 0);
-			SendMessage(hwndPreview, SCI_SETSTYLINGEX, static_cast<WPARAM>(cchHint), AsInteger<LPARAM>(pszStyles));
-			SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
-			NP2HeapFree(pszStyles);
-		} else {
-			SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
-			SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
-			SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
-		}
+		PreviewSetHint(szHint, static_cast<int>(sizeof(szHint) - 1));
 		s_iTableColumnsApplied = PreviewTableColumns();
 		return;
 	}
@@ -4082,13 +4118,15 @@ static void PreviewRender() noexcept {
 	PreviewSyncScroll();
 }
 
-static void PreviewShow(bool bShow) noexcept {
+static void PreviewShow(bool bShow, bool bPersist) noexcept {
 	if (bShow) {
 		if (!PreviewEnsureWindow()) {
 			return;
 		}
 		bPreviewVisible = true;
-		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 1);
+		if (bPersist) {
+			IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 1);
+		}
 		PreviewSetupStyles();
 		PreviewRender();
 		ShowWindow(hwndPreview, SW_SHOWNA);
@@ -4099,7 +4137,9 @@ static void PreviewShow(bool bShow) noexcept {
 		bPreviewVisible = false;
 		// the pane cannot take the whole window while it is hidden
 		bPreviewOnly = false;
-		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 0);
+		if (bPersist) {
+			IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 0);
+		}
 		if (hwndPreview != nullptr) {
 			ShowWindow(hwndPreview, SW_HIDE);
 		}
@@ -4115,10 +4155,38 @@ static void PreviewShow(bool bShow) noexcept {
 	InvalidateRect(hwndMain, nullptr, TRUE);
 }
 
+// Keep the pane in step with what is in front of it: it belongs to Markdown
+// documents, so switching to a script takes it out of the way and switching back
+// brings it in again. Only a pane this function hid comes back by itself - one the
+// user closed by hand stays closed - and neither move is written to the ini, so
+// the preference survives a detour through a non-Markdown file.
+static void PreviewUpdateForDocument() noexcept {
+	if (hwndPreview == nullptr) {
+		return;
+	}
+	// an empty buffer cannot mis-render: keep the pane, and its hint, so a document
+	// can be started from scratch without hunting for the toggle first
+	const bool bKeep = PreviewIsMarkdownDocument() || SciCall_GetLength() <= 0;
+	if (bKeep) {
+		if (bPreviewAutoHidden) {
+			bPreviewAutoHidden = false;
+			PreviewShow(true, false);
+		}
+	} else if (bPreviewVisible) {
+		bPreviewAutoHidden = true;
+		PreviewShow(false, false);
+	}
+}
+
 // Preview only: the pane takes the whole window and the editor (and its tab
 // strip) step aside, which is the way to read a long document without a strip of
 // source next to it. Leaving it puts the editor back where it was.
 static void PreviewOnlySet(bool bOnly) noexcept {
+	// preview only is a Markdown view: there is nothing to fill the window with
+	// for any other document
+	if (bOnly && !PreviewIsMarkdownDocument()) {
+		return;
+	}
 	if (bOnly && !bPreviewVisible) {
 		PreviewShow(true);
 		if (!bPreviewVisible) {
@@ -6121,6 +6189,8 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	CheckCmd(hmenu, IDM_VIEW_SIDEBAR, bSidebarVisible);
 	CheckCmd(hmenu, IDM_VIEW_MARKDOWN_PREVIEW, bPreviewVisible);
 	CheckCmd(hmenu, IDM_VIEW_PREVIEW_ONLY, bPreviewOnly);
+	// the whole window of preview is meaningless for a document that is not Markdown
+	DisableCmd(hmenu, IDM_VIEW_PREVIEW_ONLY, !PreviewIsMarkdownDocument());
 	CheckCmd(hmenu, IDM_VIEW_VIM_MODE, VimIsEnabled());
 	CheckCmd(hmenu, IDM_VIEW_WORDWRAP, fvCurFile.fWordWrap);
 	i = IDM_VIEW_FONTQUALITY_DEFAULT + iFontQuality;
@@ -8265,6 +8335,8 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	default: {
 		if (LOWORD(wParam) >= IDM_LEXER_TEXTFILE && LOWORD(wParam) < IDM_LEXER_LEXER_COUNT) {
 			Style_SetLexerByLangIndex(LOWORD(wParam));
+			// switching to or away from Markdown moves the preview pane with it
+			PanelsFollowDocument();
 			break;
 		}
 

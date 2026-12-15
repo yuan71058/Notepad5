@@ -38,7 +38,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ![亮色主题](doc/images/light-theme.png)
 
-**Markdown 预览**：左侧源码，右侧实时预览——标题层级、列表、任务列表、删除线、引用与表格（实线网格，列宽随窗格宽度重排）。`Ctrl+Alt+M` 开关面板；拖动中间分隔条可把预览拉到任意宽度（编辑器保底 160 dip），`Ctrl+Alt+Shift+M` 只留预览，编辑器和标签条一起收起。
+**Markdown 预览**：左侧源码，右侧实时预览——标题层级、列表、任务列表、删除线、引用与表格（实线网格，列宽随窗格宽度重排）。`Ctrl+Alt+M` 开关面板；拖动中间分隔条可把预览拉到任意宽度（编辑器保底 160 dip），`Ctrl+Alt+Shift+M` 只留预览，编辑器和标签条一起收起。面板只跟着 Markdown 文档走：打开或切到 `.md` 自动出现，切到别的文档自动收起（手动打开则只显示「不是 Markdown 文档」的提示）。
 
 ![Markdown 预览](doc/images/md-preview.png)
 

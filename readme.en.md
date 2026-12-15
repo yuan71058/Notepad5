@@ -38,7 +38,7 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ![Light theme](doc/images/light-theme.png)
 
-**Markdown preview**: source on the left, live preview on the right — headings, lists, task list, strikethrough, quotes, and tables whose solid rules re-flow with the pane width. `Ctrl+Alt+M` toggles the pane, the splitter gives the preview any width it is dragged to (the editor keeps 160 dip), and `Ctrl+Alt+Shift+M` keeps only the preview, hiding the editor and the tab strip.
+**Markdown preview**: source on the left, live preview on the right — headings, lists, task list, strikethrough, quotes, and tables whose solid rules re-flow with the pane width. `Ctrl+Alt+M` toggles the pane, the splitter gives the preview any width it is dragged to (the editor keeps 160 dip), and `Ctrl+Alt+Shift+M` keeps only the preview, hiding the editor and the tab strip. The pane follows Markdown documents: it opens by itself for a `.md` file and collapses when you switch to any other document (opening it by hand there shows a "not a Markdown document" note).
 
 ![Markdown preview](doc/images/md-preview.png)
 
