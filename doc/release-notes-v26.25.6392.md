@@ -16,6 +16,7 @@ x64 与 win32 各三套：单文件（中英合一）、中文目录版、英文
 - **单击分隔条不再把窗格点歪**：按下分隔条后移动不足 3 px 视为点击而非拖动，窗格宽度保持不变，也就不会把那个宽度写进配置。
 - **预览宽度不再莫名变宽**：`PreviewWidth` 只在真正拖动分隔条时更新，之前一次误点会把约 2/3 窗宽的数值存进 `Notepad5.ini`，下次启动就「自己变大了」。
 - **帮助菜单精简**：保留「最新发布版本 / 问题反馈 / 在线 Wiki / 命令行帮助 / 关于 Notepad5」，其中前三项都指向本项目的 GitHub 仓库（在线 Wiki 打开 `CODE_WIKI.md`，中英文合为一份文档，中文在前），只删掉 `项目主页` 与 `最新测试版本` 两项（中英文资源一并删除）；关于对话框的「项目地址」改为 `github.com/yuan71058/Notepad5`。readme 中英文两版同步核对了本轮的预览、标签条与帮助菜单行为。
+- **代码文档中英文合并**：`CODE_WIKI.md` 一个文件同时放中文版与 `## English` 英文版，原来的 `CODE_WIKI.en.md` 删除，帮助菜单的在线 Wiki 不再按界面语言分流。
 
 ### 三套包的区别
 
@@ -51,6 +52,7 @@ Six packages per release, same source: x64 and win32, each as a bilingual single
 - **A click on the splitter is just a click**: moving less than 3 px after pressing the splitter keeps the pane width, so a stray click cannot move the edge or persist a new width.
 - **Preview width no longer grows by itself**: `PreviewWidth` is only written by a real drag; a stray click used to store roughly two thirds of the window into `Notepad5.ini`, which looked like the pane resizing itself on the next start.
 - **Leaner Help menu**: *Latest Release*, *Report Issue* and *Online Wiki* stay and all point at this project's GitHub repository (Online Wiki opens `CODE_WIKI.md`, one document holding both editions, Chinese first), with *Command Line Help* and *About Notepad5* below them; only *Project Home* and *Latest Build* were dropped, from both the English and the Chinese resources. The About box's project link now reads `github.com/yuan71058/Notepad5`. Both readme editions were re-checked against the preview, tab strip and Help menu behaviour of this release.
+- **One code wiki, both languages**: `CODE_WIKI.md` now carries the Chinese edition and the `## English` edition in the same file, `CODE_WIKI.en.md` is gone, and the Online Wiki entry no longer switches by UI language.
 
 ### The three builds
 
