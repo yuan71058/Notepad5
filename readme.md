@@ -52,17 +52,17 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.24.6392-win64.zip` | x64 | 单文件版，推荐 |
-| `Notepad5-v26.24.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
+| `Notepad5-v26.25.6392-win64.zip` | x64 | 单文件版，推荐 |
+| `Notepad5-v26.25.6392-win32.zip` | x86 | 单文件版，给 32 位系统 |
 
 **目录版**——`matepath.exe`（及中文 DLL）就在 exe 旁边，运行期不写用户目录；按默认界面语言分两种：
 
 | 包 | 架构 | 界面语言 |
 | --- | :---: | --- |
-| `Notepad5-v26.24.6392-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
-| `Notepad5-v26.24.6392-win32-zh-folder.zip` | x86 | **中文**，同上 |
-| `Notepad5-v26.24.6392-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
-| `Notepad5-v26.24.6392-win32-en-folder.zip` | x86 | **英文**，同上 |
+| `Notepad5-v26.25.6392-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
+| `Notepad5-v26.25.6392-win32-zh-folder.zip` | x86 | **中文**，同上 |
+| `Notepad5-v26.25.6392-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
+| `Notepad5-v26.25.6392-win32-en-folder.zip` | x86 | **英文**，同上 |
 
 想要「目录版 + 跟随系统语言」的双语目录版，用 `build\singlefile_build.ps1 -Layout folder` 自行编译，不随发布提供。
 
@@ -158,7 +158,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 默认改为集成版：英文资源编进 exe，中文资源做成 `Notepad5.dll` / `matepath.dll` 以 RCDATA（202 / 203）内嵌，启动时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`，加载器在原路径找不到时回落到该目录；`matepath.exe`（201）在 `TryBrowseFile()` 里按需释放，发布包只剩一个 exe。同时保留目录版（`-Layout folder`，编译期把两个内嵌开关关掉），两版并行发布 |
 | 配置只能写在 exe 同级，装到 Program Files 就得提权 | `FindIniFile()` 改为默认 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，只有 exe 同级已存在 `Notepad5.ini` 时才走便携模式 |
 | 界面语言固定死在包里，换语言要换包 | 语言菜单恢复为「系统语言 / English / 中文(简体)」并移到「设置 → 语言」；未出包的 10 种语言从菜单里去掉；缺资源 DLL 的语种（如英文目录版里的中文）启动时自动从菜单移除 |
-| 帮助菜单里一堆入口指向上游 zufuliu/notepad4 | 只留「最新发布版本」与「问题反馈」，都走 `github.com/yuan71058/Notepad5`；Project Home / Latest Build / Feature Request / Online Wiki 四项连同中英文资源一起删掉，关于对话框补 `gitee.com/yuan71058/notepad5` 镜像链接，matepath 的关于页同步 |
+| 帮助菜单里一堆入口指向上游 zufuliu/notepad4 | 保留「最新发布版本 / 问题反馈 / 在线 Wiki / 命令行帮助 / 关于」，前三项都走 `github.com/yuan71058/Notepad5`（在线 Wiki 按界面语言打开 `CODE_WIKI.md` / `CODE_WIKI.en.md`）；Project Home 与 Latest Build 两项连同中英文资源删掉；关于对话框的「项目地址」改为 `github.com/yuan71058/Notepad5` |
 | 关掉未保存的文档时，「是否保存」弹两次 | 退出流程里 `TabsSaveAll()` 已逐个标签提示（含当前标签），之后又对当前文档调了一次 `FileSave(FileSaveFlag_Ask)`；删掉重复调用，`ExitApplication()` 只留 `TabsSaveAll()` |
 | 一次拖入多个文件只打开第一个，其余被静默丢弃 | `MsgDropFiles()` 只向 `DragQueryFile()` 取了索引 0；改为按文件总数逐个装载，每个文件各占一个标签（`FileLoad()` 会自动要新标签），文件夹仍只弹选择框且仅当它是唯一一项 |
 | 集成版改了对话框 / 菜单文字，重新编译后界面没变，目录版却正常 | `ExtractEmbeddedResource()` 原本「文件大小相同即复用」，而只改 DLU 数值或文案时字节数不变，`%LOCALAPPDATA%` 里的旧 DLL 一直被沿用；改为内存映射 + `memcmp` 逐字节比对，内容一致才复用，否则覆盖 |
@@ -217,7 +217,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # 若 doc\release-notes-<版本>.md 存在，会一并复制成 build\release\发布说明-<版本>.md
 # 打完包会在 HEAD 建附注 tag v<版本> 并推送到 origin(Gitee) 与 github(GitHub)
 # 同名 tag 已存在时不移动（-Retag 强制移动，-NoTag 跳过）
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.24.6392 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.25.6392 -Arch all -Layout langs
 ```
 
 脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：每种布局（含语言变体）每个架构编一套目标文件，因为内嵌开关与默认语言不同、不能共用；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，单文件版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL，英文版不放），靠 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>` 走读取与默认语言路径。所有布局都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。

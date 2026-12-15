@@ -206,7 +206,7 @@ void OpenHelpLink(HWND hwnd, int cmd) noexcept {
 		link = GetOnlineWikiLink();
 		break;
 	case IDC_GITEE_LINK:
-		link = HELP_LINK_GITEE;
+		link = VERSION_NEWPAGE_DISPLAY;
 		break;
 	}
 

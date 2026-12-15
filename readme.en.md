@@ -52,17 +52,17 @@ Every package carries the same features; pick whichever packaging you prefer.
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.24.6392-win64.zip` | x64 | single-file build, recommended |
-| `Notepad5-v26.24.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
+| `Notepad5-v26.25.6392-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.25.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
 
 **Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; two language flavours:
 
 | Package | Arch | UI language |
 | --- | :---: | --- |
-| `Notepad5-v26.24.6392-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
-| `Notepad5-v26.24.6392-win32-zh-folder.zip` | x86 | **Chinese**, same |
-| `Notepad5-v26.24.6392-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
-| `Notepad5-v26.24.6392-win32-en-folder.zip` | x86 | **English**, same |
+| `Notepad5-v26.25.6392-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.25.6392-win32-zh-folder.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.25.6392-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.25.6392-win32-en-folder.zip` | x86 | **English**, same |
 
 Want a bilingual folder build (follows the system language)? Compile it yourself with `build\singlefile_build.ps1 -Layout folder`; it is not published.
 
@@ -154,7 +154,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 | The matepath toolbar still used the old colour bitmaps | matepath's resource script points at its own `matepath\res\Toolbar*.bmp` (15 slots) rather than the same-named files under `res\`, so swapping the editor icons never touched it; all five sizes (16/24/32/40/48) were re-rendered from the same Lucide line art |
 | matepath was always dark and ignored the editor's theme | Two causes: matepath's `StyleTheme` key defaulted to Dark instead of follow-system, and the editor never told it the current brightness. `TryBrowseFile()` now passes `-T light|dark`; matepath applies it to that run only and keeps its own ini choice intact |
 | The context-menu entry still read `Edit with Notepad&4` | In the resource string the digit 4 doubled as the program name and as the mnemonic; after the rename to Notepad5 the name moved on but the mnemonic did not, so all 12 upstream resource sets now use `Notepad&5` |
-| Every Help menu entry (project home, latest release, issue, feature request, online wiki) went to upstream `zufuliu/notepad4` | Only *Latest Release* and *Report Issue* remain, both on `github.com/yuan71058/Notepad5`; Project Home / Latest Build / Feature Request / Online Wiki are gone from both the English and the Chinese resources, the About box shows the `gitee.com/yuan71058/notepad5` mirror, and matepath's about box follows |
+| Every Help menu entry (project home, latest release, issue, feature request, online wiki) went to upstream `zufuliu/notepad4` | *Latest Release*, *Report Issue* and *Online Wiki* remain, all on `github.com/yuan71058/Notepad5` (Online Wiki opens `CODE_WIKI.md` or `CODE_WIKI.en.md` by UI language), followed by *Command Line Help* and *About*; Project Home and Latest Build are gone from both the English and the Chinese resources; the About box's project link now reads `github.com/yuan71058/Notepad5` |
 | The Chinese package opened in English | A previous single-language build left objects behind, so the "multi-language" exe was linked with the locale loader compiled out; the build script now cleans up, and that Chinese package shipped `UILanguage=2052` (the language is now picked in Settings → Language instead of by package) |
 | Packages needed a `locale\` tree plus `matepath.exe` | The default is now the embedded package: English resources are compiled into the exe, the Chinese ones become `Notepad5.dll` / `matepath.dll`, embedded as RCDATA (202 / 203) and unpacked at startup by `ExtractEmbeddedLocaleDLLs()` to `%LOCALAPPDATA%\Notepad5\<version>\locale\zh-Hans\`; the loader falls back to that folder, and `matepath.exe` (201) is unpacked on demand by `TryBrowseFile()` — the package holds one exe. The folder package is kept as well (`-Layout folder`, both embed switches compiled out), and both shapes ship side by side |
 | Settings could only live next to the exe, so installing under Program Files needed rights | `FindIniFile()` defaults to `%LOCALAPPDATA%\Notepad5\Notepad5.ini` and only uses portable mode when a `Notepad5.ini` already sits next to the exe |
@@ -218,7 +218,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # doc\release-notes-<ver>.md, when present, is copied to build\release\发布说明-<ver>.md
 # packing also creates an annotated tag v<ver> at HEAD and pushes it to origin (Gitee)
 # and github (GitHub); an existing tag is not moved (-Retag forces it, -NoTag skips)
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.24.6392 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.25.6392 -Arch all -Layout langs
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.

@@ -30,7 +30,7 @@
 #define VERSION_MODPAGE_DISPLAY		L"https://xhmikosr.github.io/notepad2-mod/"
 #define VERSION_NEWPAGE_DISPLAY		L"https://github.com/yuan71058/Notepad5"
 #define VERSION_SCIPAGE_DISPLAY		L"https://www.scintilla.org/"
-#define VERSION_GITEE_DISPLAY		L"gitee.com/yuan71058/notepad5"
+#define VERSION_GITEE_DISPLAY		L"github.com/yuan71058/Notepad5"
 
 #define HELP_LINK_LATEST_RELEASE	L"https://github.com/yuan71058/Notepad5/releases"
 #define HELP_LINK_LATEST_BUILD		L"https://github.com/yuan71058/Notepad5/actions"
