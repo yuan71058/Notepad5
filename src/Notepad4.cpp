@@ -5787,10 +5787,19 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		MapWindowPoints(HWND_DESKTOP, hwndMain, reinterpret_cast<POINT *>(&rcTabNew), 2);
 		if (!EqualRect(&rcTabOld, &rcTabNew)) {
 			// Whatever the strip covered before this resize belongs to nobody now: the
-			// band above the preview header is window background, so the old frames and
-			// close buttons would stay there as a row of crosses. Ask for it again.
-			InvalidateRect(hwndMain, &rcTabOld, TRUE);
-			InvalidateRect(hwndMain, &rcTabNew, TRUE);
+			// band above the preview header is window background, and the header itself
+			// has not moved, so the old tab frames and their close crosses stay behind as
+			// a row of x marks - visible only after the pane gets narrower, which is why
+			// it showed up as "dragging the window leaves a row of crosses over the
+			// preview". Repaint the whole strip row across the window, children included,
+			// instead of guessing which window owns which stale pixel.
+			RECT rcBand{};
+			GetClientRect(hwndMain, &rcBand);
+			rcBand.top = rcTabNew.top;
+			rcBand.bottom = rcTabNew.bottom;
+			rcBand.left = 0;
+			RedrawWindow(hwndMain, &rcBand, nullptr,
+				RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 		}
 		if (bTabShown) {
 			y += cyTab;
