@@ -38,7 +38,7 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 
 ![Light theme](doc/images/light-theme.png)
 
-**Markdown preview**: source on the left, live preview on the right — headings, lists, task list, strikethrough, quotes and tables with solid rules. `Ctrl+Alt+M` toggles the pane, and the splitter in between resizes it.
+**Markdown preview**: source on the left, live preview on the right — headings, lists, task list, strikethrough, quotes, and tables whose solid rules re-flow with the pane width. `Ctrl+Alt+M` toggles the pane, the splitter gives the preview any width it is dragged to (the editor keeps 160 dip), and `Ctrl+Alt+Shift+M` keeps only the preview, hiding the editor and the tab strip.
 
 ![Markdown preview](doc/images/md-preview.png)
 
@@ -52,17 +52,17 @@ Every package carries the same features; pick whichever packaging you prefer.
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.22.6392-win64.zip` | x64 | single-file build, recommended |
-| `Notepad5-v26.22.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
+| `Notepad5-v26.23.6392-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.23.6392-win32.zip` | x86 | single-file build for 32-bit Windows |
 
 **Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; two language flavours:
 
 | Package | Arch | UI language |
 | --- | :---: | --- |
-| `Notepad5-v26.22.6392-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
-| `Notepad5-v26.22.6392-win32-zh-folder.zip` | x86 | **Chinese**, same |
-| `Notepad5-v26.22.6392-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
-| `Notepad5-v26.22.6392-win32-en-folder.zip` | x86 | **English**, same |
+| `Notepad5-v26.23.6392-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.23.6392-win32-zh-folder.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.23.6392-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.23.6392-win32-en-folder.zip` | x86 | **English**, same |
 
 Want a bilingual folder build (follows the system language)? Compile it yourself with `build\singlefile_build.ps1 -Layout folder`; it is not published.
 
@@ -169,6 +169,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 | Table borders had to be spelled out with characters, and `─` turns into a short dash in Chinese fonts while fallback fonts break the alignment | Border characters became invisible placeholders, and the preview window paints 3 px solid rules with GDI; lines are repainted after scrolling, programmatic scrolling and redraws |
 | Saving several tabs meant saving them one at a time | Added **Save All** (toolbar icon + File menu + `Ctrl+Alt+Shift+S`) |
 | The link entry sat further down the right-click menu as "Open" | Renamed to **Open Link** and moved to the first row |
+| The preview pane could not be dragged and the table grid tore apart on resize | The 900 dip preview cap is gone (the editor keeps a fixed 160 dip minimum) and the splitter is its own 8 dip groove that can be grabbed anywhere; table columns are redistributed over the pane width, an over-wide cell is cut at a character boundary with an ellipsis instead of wrapping, and borders are painted on the cell grid so vertical strokes run through the row boundaries; new **preview only** mode on `Ctrl+Alt+Shift+M` |
 
 ---
 
@@ -211,7 +212,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # doc\release-notes-<ver>.md, when present, is copied to build\release\发布说明-<ver>.md
 # packing also creates an annotated tag v<ver> at HEAD and pushes it to origin (Gitee)
 # and github (GitHub); an existing tag is not moved (-Retag forces it, -NoTag skips)
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.22.6392 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.23.6392 -Arch all -Layout langs
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.
