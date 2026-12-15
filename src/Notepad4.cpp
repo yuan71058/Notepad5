@@ -5756,7 +5756,15 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	const int yPanes = y;
 	const int cyPanes = cy;
 
-	if (hwndTab != nullptr && IsWindowVisible(hwndTab)) {
+	// The strip is laid out even while it is hidden: a hidden strip that keeps the
+	// width it had when the preview was off comes back as a full width band over the
+	// preview, with the item rects of that width still in place. Only the space it
+	// takes is conditional on being shown.
+	if (hwndTab != nullptr) {
+		const bool bTabShown = IsWindowVisible(hwndTab) != FALSE;
+		RECT rcTabOld{};
+		GetWindowRect(hwndTab, &rcTabOld);
+		MapWindowPoints(HWND_DESKTOP, hwndMain, reinterpret_cast<POINT *>(&rcTabOld), 2);
 		const int cyTab = cyTabStrip;
 		const int cxTab = max(cx - cxSidebarTotal - cxPreviewTotal, 0);
 		SetWindowPos(hwndTab, nullptr, x + cxSidebarTotal, y, cxTab, cyTab, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -5774,8 +5782,20 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 			SendMessage(hwndTab, TCM_SETCURSEL, s_iTabActive, 0);
 			InvalidateRect(hwndTab, nullptr, TRUE);
 		}
-		y += cyTab;
-		cy -= cyTab;
+		RECT rcTabNew{};
+		GetWindowRect(hwndTab, &rcTabNew);
+		MapWindowPoints(HWND_DESKTOP, hwndMain, reinterpret_cast<POINT *>(&rcTabNew), 2);
+		if (!EqualRect(&rcTabOld, &rcTabNew)) {
+			// Whatever the strip covered before this resize belongs to nobody now: the
+			// band above the preview header is window background, so the old frames and
+			// close buttons would stay there as a row of crosses. Ask for it again.
+			InvalidateRect(hwndMain, &rcTabOld, TRUE);
+			InvalidateRect(hwndMain, &rcTabNew, TRUE);
+		}
+		if (bTabShown) {
+			y += cyTab;
+			cy -= cyTab;
+		}
 	}
 
 	const int cyHeader = PaneHeaderHeight();
