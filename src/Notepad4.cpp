@@ -4100,7 +4100,6 @@ static void PreviewShow(bool bShow) noexcept {
 		// the pane cannot take the whole window while it is hidden
 		bPreviewOnly = false;
 		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewVisible", 0);
-		IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewOnly", 0);
 		if (hwndPreview != nullptr) {
 			ShowWindow(hwndPreview, SW_HIDE);
 		}
@@ -4131,7 +4130,6 @@ static void PreviewOnlySet(bool bOnly) noexcept {
 		return;
 	}
 	bPreviewOnly = bNew;
-	IniSetInt(INI_SECTION_NAME_SETTINGS, L"PreviewOnly", bPreviewOnly ? 1 : 0);
 	RECT rc{};
 	GetClientRect(hwndMain, &rc);
 	MsgSize(hwndMain, SIZE_RESTORED, MAKELPARAM(static_cast<int>(rc.right), static_cast<int>(rc.bottom)));
@@ -4165,8 +4163,10 @@ static int TabItemWidth() noexcept {
 static void TabApplyItemWidth() noexcept {
 	if (hwndTab != nullptr) {
 		// owner draw fixed items are as wide as this says, so re-send it whenever
-		// the tab count or the window width changes
-		SendMessage(hwndTab, TCM_SETITEMSIZE, 0, MAKELPARAM(TabItemWidth(), cyTabStrip - MulDiv(4, static_cast<int>(g_uCurrentDPI), 96)));
+		// the tab count or the window width changes; a zero height would make every
+		// item invisible and leave an apparently empty strip behind
+		const int cyItem = max(cyTabStrip - MulDiv(4, static_cast<int>(g_uCurrentDPI), 96), 1);
+		SendMessage(hwndTab, TCM_SETITEMSIZE, 0, MAKELPARAM(TabItemWidth(), cyItem));
 	}
 }
 
@@ -5611,6 +5611,17 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 		// fixed owner draw items take their size from here; the control ignores it
 		// while its own window is still 0x0, so re-apply it after every resize
 		TabApplyItemWidth();
+		// A width change also has to re-place the items, not just resize them:
+		// comctl32 keeps the scroll offset it used to bring the active tab into
+		// view, and once the window gets narrower that offset can push every tab
+		// outside the visible band - the strip then reads as empty, or as a row of
+		// lone close buttons sitting where the old item rects were. Re-selecting the
+		// active tab scrolls it back into view, and repainting the strip whole
+		// discards whatever the previous geometry left behind.
+		if (cxTab > 0) {
+			SendMessage(hwndTab, TCM_SETCURSEL, s_iTabActive, 0);
+			InvalidateRect(hwndTab, nullptr, TRUE);
+		}
 		y += cyTab;
 		cy -= cyTab;
 	}
@@ -8827,9 +8838,10 @@ void LoadSettings() noexcept {
 	// the docked panes come back with the window, the handles exist by then
 	bSidebarVisibleInit = section.GetBool(L"SidebarVisible", false);
 	bPreviewVisibleInit = section.GetBool(L"PreviewVisible", false);
-	// preview only is remembered on its own: it is ignored when the pane itself
-	// was closed, which PreviewShow() enforces at startup
-	bPreviewOnlyInit = bPreviewVisibleInit && section.GetBool(L"PreviewOnly", false);
+	// preview only stays a view mode of the running window: opening a session in it
+	// hid the editor and spread the preview over the whole window, which is not a
+	// state anybody wants to be greeted with on the next start
+	bPreviewOnlyInit = false;
 	bVimModeInit = section.GetBool(L"VimMode", false);
 
 	iValue = section.GetInt(L"SaveRecentFiles", MRU_MAXITEMS << 1);
@@ -9246,7 +9258,6 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetIntEx(L"PreviewWidth", iPreviewWidth96, 460);
 	section.SetBoolEx(L"SidebarVisible", bSidebarVisible, false);
 	section.SetBoolEx(L"PreviewVisible", bPreviewVisible, false);
-	section.SetBoolEx(L"PreviewOnly", bPreviewOnly, false);
 	section.SetBoolEx(L"VimMode", VimIsEnabled(), false);
 
 	section.SetIntEx(L"EscFunction", static_cast<int>(iEscFunction), EscFunction_None);
