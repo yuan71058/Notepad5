@@ -3516,6 +3516,35 @@ static void PreviewSyncZoom() noexcept {
 // the left and line 100 on the right are not the same content.
 static bool s_bPreviewSyncScroll = true;
 
+// Rebuilding the pane in place is not one repaint but several: the clear paints an
+// empty document, the append leaves the caret at the end (the view jumps to the
+// bottom) and the caret reset jumps back to the top. Each of those is a frame the
+// user sees, which is what made typing flash. Paint is switched off for the whole
+// rebuild and the pane is repainted exactly once at the end.
+static bool s_bPreviewFrozen = false;
+
+// the hint shown for an empty or non-Markdown document: remembering which one is in
+// the pane keeps an unchanged hint from being rebuilt on every keystroke
+static const char *s_szHintApplied = nullptr;
+static int s_cchHintApplied = 0;
+
+static void PreviewFreeze(bool bFreeze) noexcept {
+	if (hwndPreview == nullptr) {
+		return;
+	}
+	if (bFreeze) {
+		if (!s_bPreviewFrozen) {
+			s_bPreviewFrozen = true;
+			SendMessage(hwndPreview, WM_SETREDRAW, FALSE, 0);
+		}
+	} else if (s_bPreviewFrozen) {
+		s_bPreviewFrozen = false;
+		SendMessage(hwndPreview, WM_SETREDRAW, TRUE, 0);
+		// nothing to erase: Scintilla paints its own background in full
+		InvalidateRect(hwndPreview, nullptr, FALSE);
+	}
+}
+
 static void PreviewSyncScroll() noexcept {
 	if (hwndPreview == nullptr || !bPreviewVisible || !s_bPreviewSyncScroll) {
 		return;
@@ -3532,7 +3561,9 @@ static void PreviewSyncScroll() noexcept {
 		SendMessage(hwndPreview, SCI_SETFIRSTVISIBLELINE, iPrevFirst, 0);
 		// a programmatic scroll blits instead of repainting, which would leave the painted
 		// table grid behind at the old offset
-		RedrawWindow(hwndPreview, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+		if (!s_bPreviewFrozen) {
+			RedrawWindow(hwndPreview, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+		}
 	}
 }
 
@@ -3907,11 +3938,14 @@ static LRESULT CALLBACK PreviewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, 
 	}
 	// Scintilla scrolls by blitting the client and repainting only the strip it
 	// uncovered, so painted grid lines would be left behind at stale offsets. A full
-	// repaint after any scroll keeps the painted grid attached to its text.
+	// repaint after any scroll keeps the painted grid attached to its text - but the
+	// blit must not reach the screen first, otherwise every wheel notch shows the
+	// content without its borders and then with them.
 	if (msg == WM_VSCROLL || msg == WM_HSCROLL || msg == WM_MOUSEWHEEL ||
 		msg == WM_KEYDOWN || msg == WM_MBUTTONDOWN) {
+		PreviewFreeze(true);
 		const LRESULT lr = DefSubclassProc(hwnd, msg, wParam, lParam);
-		RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+		PreviewFreeze(false);
 		return lr;
 	}
 	if (msg == WM_SIZE) {
@@ -3922,7 +3956,9 @@ static LRESULT CALLBACK PreviewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, 
 		if (PreviewTableColumns() != s_iTableColumnsApplied) {
 			SetTimer(hwndMain, ID_PREVIEWTIMER, 120, nullptr);
 		}
-		RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+		// a plain invalidate, not an immediate repaint: during a live drag the pane is
+		// resized again before the frame would be worth showing
+		InvalidateRect(hwnd, nullptr, FALSE);
 		return lr;
 	}
 	return DefSubclassProc(hwnd, msg, wParam, lParam);
@@ -4009,25 +4045,35 @@ static bool PreviewIsMarkdownDocument() noexcept {
 // Put a short explanatory text into the pane: first line as a heading, the rest
 // dim. Used for an empty document and for one the preview cannot render.
 static void PreviewSetHint(const char *szHint, int cchHint) noexcept {
-	SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
-	SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
-	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+	// the hint is a constant string that gets re-issued on every keystroke while the
+	// document is empty or is not Markdown; rebuilding an unchanged pane is the flash
+	// itself, so an identical hint is a no-op
+	if (s_szHintApplied == szHint && s_cchHintApplied == cchHint) {
+		return;
+	}
 	unsigned char *pszStyles = static_cast<unsigned char *>(NP2HeapAlloc(static_cast<size_t>(cchHint)));
 	if (pszStyles == nullptr) {
 		return;
 	}
+	s_szHintApplied = szHint;
+	s_cchHintApplied = cchHint;
 	int cchTitle = 0;
 	while (cchTitle < cchHint && szHint[cchTitle] != '\r' && szHint[cchTitle] != '\n') {
 		cchTitle++;
 	}
 	memset(pszStyles, PreviewStyle_Dim, static_cast<size_t>(cchHint));
 	memset(pszStyles, PreviewStyle_H4, static_cast<size_t>(cchTitle));
+	PreviewFreeze(true);
 	SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
+	SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
 	SendMessage(hwndPreview, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
 	SendMessage(hwndPreview, SCI_APPENDTEXT, static_cast<WPARAM>(cchHint), AsInteger<LPARAM>(szHint));
 	SendMessage(hwndPreview, SCI_STARTSTYLING, 0, 0);
 	SendMessage(hwndPreview, SCI_SETSTYLINGEX, static_cast<WPARAM>(cchHint), AsInteger<LPARAM>(pszStyles));
+	SendMessage(hwndPreview, SCI_SETSEL, 0, 0);
+	SendMessage(hwndPreview, SCI_SETFIRSTVISIBLELINE, 0, 0);
 	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
+	PreviewFreeze(false);
 	NP2HeapFree(pszStyles);
 }
 
@@ -4075,14 +4121,38 @@ static void PreviewRender() noexcept {
 	// the table layout follows the pane width, so the renderer has to know it
 	// before the document is laid out
 	const int cCols = PreviewTableColumns();
+	// a theme change or a resize that does not cross a cell boundary asks for a
+	// render of the same document at the same width, which would only repaint it
+	uint64_t uHash = 1469598103934665603ULL;	// FNV-1a over the UTF-8 source
+	for (Sci_Position i = 0; i < cbText; i++) {
+		uHash = (uHash ^ static_cast<unsigned char>(pszText[i])) * 1099511628211ULL;
+	}
+	static uint64_t s_uHashApplied = 0;
+	static Sci_Position s_cbHashApplied = -1;
+	static int s_cColsApplied = -1;
+	if (uHash == s_uHashApplied && cbText == s_cbHashApplied && cCols == s_cColsApplied
+			&& s_szHintApplied == nullptr) {
+		NP2HeapFree(pszText);
+		return;
+	}
 	MdPreviewSetTableColumns(cCols);
 	bool bRendered = MdPreviewRender(pszText, static_cast<size_t>(cbText));
 	NP2HeapFree(pszText);
 	if (!bRendered) {
 		return;
 	}
+	s_uHashApplied = uHash;
+	s_cbHashApplied = cbText;
+	s_cColsApplied = cCols;
 	s_iTableColumnsApplied = cCols;
+	// the pane is about to hold the document instead of a hint
+	s_szHintApplied = nullptr;
+	s_cchHintApplied = 0;
 
+	// the clear, the append and the caret reset each paint on their own: hold the
+	// paint until the document is back in place, then show it once
+	const int iTopLine = static_cast<int>(SendMessage(hwndPreview, SCI_GETFIRSTVISIBLELINE, 0, 0));
+	PreviewFreeze(true);
 	SendMessage(hwndPreview, SCI_SETREADONLY, 0, 0);
 	SendMessage(hwndPreview, SCI_CLEARALL, 0, 0);
 	const size_t cbRender = MdPreviewLength();
@@ -4114,8 +4184,14 @@ static void PreviewRender() noexcept {
 	}
 	SendMessage(hwndPreview, SCI_SETSEL, 0, 0);
 	SendMessage(hwndPreview, SCI_SETREADONLY, 1, 0);
-	// the text was rebuilt from scratch, so restore the editor-relative position
+	// the rebuild put the pane back at the top: put the reading position back before
+	// it is shown, and let the editor-relative sync settle it while still frozen so
+	// the frame the user sees is the final one
+	if (iTopLine > 0) {
+		SendMessage(hwndPreview, SCI_SETFIRSTVISIBLELINE, iTopLine, 0);
+	}
 	PreviewSyncScroll();
+	PreviewFreeze(false);
 }
 
 static void PreviewShow(bool bShow, bool bPersist) noexcept {
