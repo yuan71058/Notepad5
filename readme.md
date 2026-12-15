@@ -108,8 +108,10 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ### Markdown 预览
 - 「视图 → Markdown 预览」（`Ctrl+Alt+M`）在同窗右侧开预览面板，编辑与预览滚动同步；再按一次或关掉面板回到整窗编辑。
+- **面板只跟着 Markdown 文档走**：打开或切到 `.md` 自动展开，切到别的文档自动收起（自动收起不写 config，下次启动仍是正常分栏）；在非 Markdown 文档上手动打开，面板只显示「当前文档不是 Markdown 文档」的提示，空白文档给引导示例，「查看 → 仅显示预览」在非 Markdown 文档上置灰。
 - 解析交给 [md4c](https://github.com/mity/md4c)（MIT，CommonMark 0.31 兼容），不用手写逐行转换：标题 1–6 级、有序 / 无序 / 松散列表、任务列表（`☐` / `☑`）、引用、代码块与行内代码、删除线、表格、自动识别裸 URL 与邮箱。
-- 预览里的表格用 **GDI 实线网格**画（横线在行中心、竖线铺满行高），中文 / 等宽字体下也不会断线；面板宽度可拖动。
+- 预览里的表格用 **GDI 实线网格**画（横线在行中心、竖线铺满行高），中文 / 等宽字体下也不会断线；面板宽度可拖动，表格按窗格宽度重排列宽。
+- 重建预览只在末尾画一帧（期间关重绘），源文本与窗格列数都没变时直接跳过，滚动与拖窗格时先冻结再一次性重绘——打字、滚动都不闪。
 - 只做预览，不导出：需要 HTML 请另存后用外部工具转换。
 
 ### 右键与链接
@@ -156,7 +158,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 默认改为集成版：英文资源编进 exe，中文资源做成 `Notepad5.dll` / `matepath.dll` 以 RCDATA（202 / 203）内嵌，启动时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`，加载器在原路径找不到时回落到该目录；`matepath.exe`（201）在 `TryBrowseFile()` 里按需释放，发布包只剩一个 exe。同时保留目录版（`-Layout folder`，编译期把两个内嵌开关关掉），两版并行发布 |
 | 配置只能写在 exe 同级，装到 Program Files 就得提权 | `FindIniFile()` 改为默认 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，只有 exe 同级已存在 `Notepad5.ini` 时才走便携模式 |
 | 界面语言固定死在包里，换语言要换包 | 语言菜单恢复为「系统语言 / English / 中文(简体)」并移到「设置 → 语言」；未出包的 10 种语言从菜单里去掉；缺资源 DLL 的语种（如英文目录版里的中文）启动时自动从菜单移除 |
-| 帮助菜单里「项目主页 / 最新发布版本 / 问题反馈 / 功能请求 / 在线 Wiki」全指向上游 zufuliu/notepad4 | 改为本项目：主页与 Releases/Issues 走 `github.com/yuan71058/Notepad5`；「在线 Wiki」按界面语言分流，中文界面打开 `CODE_WIKI.md`，英文界面打开 `CODE_WIKI.en.md`；关于对话框补 `gitee.com/yuan71058/notepad5` 镜像链接；matepath 的关于页同步 |
+| 帮助菜单里一堆入口指向上游 zufuliu/notepad4 | 只留「最新发布版本」与「问题反馈」，都走 `github.com/yuan71058/Notepad5`；Project Home / Latest Build / Feature Request / Online Wiki 四项连同中英文资源一起删掉，关于对话框补 `gitee.com/yuan71058/notepad5` 镜像链接，matepath 的关于页同步 |
 | 关掉未保存的文档时，「是否保存」弹两次 | 退出流程里 `TabsSaveAll()` 已逐个标签提示（含当前标签），之后又对当前文档调了一次 `FileSave(FileSaveFlag_Ask)`；删掉重复调用，`ExitApplication()` 只留 `TabsSaveAll()` |
 | 一次拖入多个文件只打开第一个，其余被静默丢弃 | `MsgDropFiles()` 只向 `DragQueryFile()` 取了索引 0；改为按文件总数逐个装载，每个文件各占一个标签（`FileLoad()` 会自动要新标签），文件夹仍只弹选择框且仅当它是唯一一项 |
 | 集成版改了对话框 / 菜单文字，重新编译后界面没变，目录版却正常 | `ExtractEmbeddedResource()` 原本「文件大小相同即复用」，而只改 DLU 数值或文案时字节数不变，`%LOCALAPPDATA%` 里的旧 DLL 一直被沿用；改为内存映射 + `memcmp` 逐字节比对，内容一致才复用，否则覆盖 |
@@ -170,6 +172,10 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 多标签下要逐个标签保存 | 新增「全部保存」（工具栏图标 + 文件菜单 + `Ctrl+Alt+Shift+S`） |
 | 文本里的链接右键要翻到「打开」 | 菜单项改名「打开链接」并提到右键第一行 |
 | 预览窗格拖不动，窗口一变表格线就乱 | 预览宽度上限从 900 dip 取消（编辑器固定保底 160 dip），分隔条改为独立 8 dip 沟槽、整条可点；表格按窗格宽度重排列宽，超宽单元格按字符边界截断加「…」不再折行，网格线按单元格格坐标绘制、竖线贯通行间；新增「仅显示预览」`Ctrl+Alt+Shift+M` |
+| 打开 Python / C++ 源码时右侧也按 Markdown 排版 | 预览改为只在 Markdown 文档上出现：切到别的文档自动收起、切回 `*.md` 自动恢复，非 Markdown 文档上手动打开只给一句提示，「仅显示预览」同时置灰 |
+| 打字时预览一直在闪（空白 / 跳底 / 跳顶各画一帧） | 重建期间冻结重绘、末尾只画一帧；源文本哈希与窗格列数都没变则整次渲染跳过；滚动 / 滚轮 / 拖窗格先冻结再一次性重绘 |
+| 标签条收窄后，预览上方留着一排「×」的旧像素 | 标签条即使隐藏也参与布局；宽度变化后整条标签行连同子窗口一起重画（`RDW_ALLCHILDREN`），旧格子与关闭叉不会残留 |
+| 点一下分隔条，预览就自己变宽了 | 按下分隔条后移动不足 3 px 当点击处理，宽度不变也就不写 config；`PreviewWidth` 只在真实拖动时更新 |
 
 ---
 
