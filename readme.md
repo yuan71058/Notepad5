@@ -158,7 +158,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 发布包要拖一个 `locale\` 目录加一个 `matepath.exe` | 默认改为集成版：英文资源编进 exe，中文资源做成 `Notepad5.dll` / `matepath.dll` 以 RCDATA（202 / 203）内嵌，启动时由 `ExtractEmbeddedLocaleDLLs()` 释放到 `%LOCALAPPDATA%\Notepad5\<版本>\locale\zh-Hans\`，加载器在原路径找不到时回落到该目录；`matepath.exe`（201）在 `TryBrowseFile()` 里按需释放，发布包只剩一个 exe。同时保留目录版（`-Layout folder`，编译期把两个内嵌开关关掉），两版并行发布 |
 | 配置只能写在 exe 同级，装到 Program Files 就得提权 | `FindIniFile()` 改为默认 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，只有 exe 同级已存在 `Notepad5.ini` 时才走便携模式 |
 | 界面语言固定死在包里，换语言要换包 | 语言菜单恢复为「系统语言 / English / 中文(简体)」并移到「设置 → 语言」；未出包的 10 种语言从菜单里去掉；缺资源 DLL 的语种（如英文目录版里的中文）启动时自动从菜单移除 |
-| 帮助菜单里一堆入口指向上游 zufuliu/notepad4 | 保留「最新发布版本 / 问题反馈 / 在线 Wiki / 命令行帮助 / 关于」，前三项都走 `github.com/yuan71058/Notepad5`（在线 Wiki 按界面语言打开 `CODE_WIKI.md` / `CODE_WIKI.en.md`）；Project Home 与 Latest Build 两项连同中英文资源删掉；关于对话框的「项目地址」改为 `github.com/yuan71058/Notepad5` |
+| 帮助菜单里一堆入口指向上游 zufuliu/notepad4 | 保留「最新发布版本 / 问题反馈 / 在线 Wiki / 命令行帮助 / 关于」，前三项都走 `github.com/yuan71058/Notepad5`（在线 Wiki 打开 `CODE_WIKI.md`，中文版与英文版合在这一份文档里）；Project Home 与 Latest Build 两项连同中英文资源删掉；关于对话框的「项目地址」改为 `github.com/yuan71058/Notepad5` |
 | 关掉未保存的文档时，「是否保存」弹两次 | 退出流程里 `TabsSaveAll()` 已逐个标签提示（含当前标签），之后又对当前文档调了一次 `FileSave(FileSaveFlag_Ask)`；删掉重复调用，`ExitApplication()` 只留 `TabsSaveAll()` |
 | 一次拖入多个文件只打开第一个，其余被静默丢弃 | `MsgDropFiles()` 只向 `DragQueryFile()` 取了索引 0；改为按文件总数逐个装载，每个文件各占一个标签（`FileLoad()` 会自动要新标签），文件夹仍只弹选择框且仅当它是唯一一项 |
 | 集成版改了对话框 / 菜单文字，重新编译后界面没变，目录版却正常 | `ExtractEmbeddedResource()` 原本「文件大小相同即复用」，而只改 DLU 数值或文案时字节数不变，`%LOCALAPPDATA%` 里的旧 DLL 一直被沿用；改为内存映射 + `memcmp` 逐字节比对，内容一致才复用，否则覆盖 |
@@ -240,7 +240,7 @@ powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v
 ## 文档
 
 - 代码结构、构建链路、打包与排查索引：[CODE_WIKI.md](CODE_WIKI.md)
-- 英文版：[CODE_WIKI.en.md](CODE_WIKI.en.md)
+- 英文版在同一份文档的下半部分：[CODE_WIKI.md](CODE_WIKI.md) 的 `## English` 一节
 
 ---
 

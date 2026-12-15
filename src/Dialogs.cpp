@@ -155,20 +155,10 @@ void DisplayCmdLineHelp(HWND hwnd) noexcept {
 	DialogHook_Stop();
 }
 
-// The code wiki ships in two editions; open the one matching the current UI
-// language. uiLanguage may still be LANG_USER_DEFAULT ("follow the system"), so
-// resolve that first instead of comparing the raw value.
+// The code wiki is one document carrying both editions (Chinese first, English
+// below), so the Help entry does not depend on the UI language.
 static LPCWSTR GetOnlineWikiLink() noexcept {
-#if NP2_ENABLE_APP_LOCALIZATION_DLL
-	LANGID lang = uiLanguage;
-	if (lang == LANG_USER_DEFAULT) {
-		lang = GetUserDefaultUILanguage();
-	}
-	if (PRIMARYLANGID(lang) == LANG_CHINESE) {
-		return HELP_LINK_ONLINE_WIKI;
-	}
-#endif
-	return HELP_LINK_ONLINE_WIKI_EN;
+	return HELP_LINK_ONLINE_WIKI;
 }
 
 void OpenHelpLink(HWND hwnd, int cmd) noexcept {

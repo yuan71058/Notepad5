@@ -15,7 +15,7 @@ x64 与 win32 各三套：单文件（中英合一）、中文目录版、英文
 - **标签条不再压到预览上**：标签条此前在隐藏状态下不参与布局（单标签、仅预览、切文档的瞬间），会带着上一次的整窗宽度回来，压在预览标题上，右侧只剩一排名叫「×」的按钮。现在标签条无论显示与否都参与布局，宽度变化后整条标签行连同子窗口一起重画，旧格子和叉不会留在预览上方。
 - **单击分隔条不再把窗格点歪**：按下分隔条后移动不足 3 px 视为点击而非拖动，窗格宽度保持不变，也就不会把那个宽度写进配置。
 - **预览宽度不再莫名变宽**：`PreviewWidth` 只在真正拖动分隔条时更新，之前一次误点会把约 2/3 窗宽的数值存进 `Notepad5.ini`，下次启动就「自己变大了」。
-- **帮助菜单精简**：保留「最新发布版本 / 问题反馈 / 在线 Wiki / 命令行帮助 / 关于 Notepad5」，其中前三项都指向本项目的 GitHub 仓库（在线 Wiki 按界面语言打开 `CODE_WIKI.md` 或 `CODE_WIKI.en.md`），只删掉 `项目主页` 与 `最新测试版本` 两项（中英文资源一并删除）；关于对话框的「项目地址」改为 `github.com/yuan71058/Notepad5`。readme 中英文两版同步核对了本轮的预览、标签条与帮助菜单行为。
+- **帮助菜单精简**：保留「最新发布版本 / 问题反馈 / 在线 Wiki / 命令行帮助 / 关于 Notepad5」，其中前三项都指向本项目的 GitHub 仓库（在线 Wiki 打开 `CODE_WIKI.md`，中英文合为一份文档，中文在前），只删掉 `项目主页` 与 `最新测试版本` 两项（中英文资源一并删除）；关于对话框的「项目地址」改为 `github.com/yuan71058/Notepad5`。readme 中英文两版同步核对了本轮的预览、标签条与帮助菜单行为。
 
 ### 三套包的区别
 
@@ -50,7 +50,7 @@ Six packages per release, same source: x64 and win32, each as a bilingual single
 - **Tab strip stays inside the editor column**: while hidden (single tab, preview-only, mid-switch) the strip used to keep the full-window width it had before the preview existed, then came back on top of the preview header as a row of lone close buttons. It is now laid out whether or not it is visible, and a width change repaints the whole strip row, children included, so no old frames or crosses are left behind.
 - **A click on the splitter is just a click**: moving less than 3 px after pressing the splitter keeps the pane width, so a stray click cannot move the edge or persist a new width.
 - **Preview width no longer grows by itself**: `PreviewWidth` is only written by a real drag; a stray click used to store roughly two thirds of the window into `Notepad5.ini`, which looked like the pane resizing itself on the next start.
-- **Leaner Help menu**: *Latest Release*, *Report Issue* and *Online Wiki* stay and all point at this project's GitHub repository (Online Wiki opens `CODE_WIKI.md` or `CODE_WIKI.en.md` by UI language), with *Command Line Help* and *About Notepad5* below them; only *Project Home* and *Latest Build* were dropped, from both the English and the Chinese resources. The About box's project link now reads `github.com/yuan71058/Notepad5`. Both readme editions were re-checked against the preview, tab strip and Help menu behaviour of this release.
+- **Leaner Help menu**: *Latest Release*, *Report Issue* and *Online Wiki* stay and all point at this project's GitHub repository (Online Wiki opens `CODE_WIKI.md`, one document holding both editions, Chinese first), with *Command Line Help* and *About Notepad5* below them; only *Project Home* and *Latest Build* were dropped, from both the English and the Chinese resources. The About box's project link now reads `github.com/yuan71058/Notepad5`. Both readme editions were re-checked against the preview, tab strip and Help menu behaviour of this release.
 
 ### The three builds
 
