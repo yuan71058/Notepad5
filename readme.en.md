@@ -97,7 +97,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 - Chinese comes from `locale\zh-Hans\Notepad5.dll` (embedded then unpacked in the embedded package, shipped in the folder package), English from the exe's own resources.
 
 ### Multi-tab editing
-- Drop or open several files; each one gets its own tab, and the strip appears once the second file is open.
+- **The tab strip is always visible**, even with a single file open; each document gets its own tab, and dropping or opening several files gives each one its own tab.
 - Every tab keeps its own encoding, line ends, lexer and undo history, and remembers its **caret, selection and scroll position** across tab switches (*Settings → Other Settings → Remember Caret Position per Tab*, on by default, ini key `[Settings] RememberCaretPosition`).
 - Each tab carries a `×` close button on its right (a tab is at most 240 px wide, then they split the strip width evenly and shrink as more open, down to 64 px, all DPI scaled); **double-clicking a tab or middle-clicking it** closes that tab as well, and dirty documents still prompt.
 - **Double-click the empty area right of the last tab** to open a new blank tab (*Settings → Other Settings → Double-click Tab Bar Empty Area to New Tab*, on by default, ini key `[Settings] TabBarDoubleClickNewTab`).

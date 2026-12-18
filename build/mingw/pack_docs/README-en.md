@@ -28,7 +28,7 @@ Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme, better en
 ## What's new in this release
 
 - **Open new files in a new tab**: files from Explorer double-click, the command line, drag-and-drop or a second instance land in a new tab of the running window (a file already open is brought to front) instead of opening a new window per file; switchable in *Settings → Other Settings*, and `-n` always forces a separate window.
-- **Double-click the empty tab strip area** for a new blank tab (switchable in *Settings → Other Settings*).
+- **The tab strip is always visible (single file included); double-click its empty area** for a new blank tab (switchable in *Settings → Other Settings*).
 - **Remember caret, selection and scroll position per tab** (switchable in *Settings → Other Settings*).
 - **Restore last session at startup, unsaved content included**: closing no longer prompts tab by tab; modified buffers and untitled documents are written to the `Session` folder and restored with their modified state in the original encoding (ANSI/GBK stays ANSI/GBK); switchable in *Settings → Other Settings*.
 - **Multi-tab + Save all**: File menu, toolbar and `Ctrl+Alt+Shift+S` save every modified tab at once.

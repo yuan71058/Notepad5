@@ -4582,7 +4582,9 @@ static void TabUpdateVisibility(HWND hwnd) noexcept {
 	}
 	// every place that changes the tab set ends here, so keep the labels in sync
 	TabUpdateLabels();
-	const bool bShow = (s_iTabCount > 1);
+	// always show the strip, even with a single document, so its blank area can be
+	// double-clicked to open a tab and every document visibly lives in a tab
+	const bool bShow = (s_iTabCount > 0);
 	if (IsWindowVisible(hwndTab) == bShow) {
 		return;
 	}
@@ -4853,6 +4855,23 @@ static void TabRepairItemFrames(HDC hdc) noexcept {
 // The area right of the last tab is painted by the control itself; erase it with
 // the strip colour so the owner drawn items do not sit on a light band.
 static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) noexcept {
+	if (msg == WM_NCHITTEST) {
+		// comctl32 reports the blank strip right of the last tab as transparent, so
+		// real mouse input there goes to the parent and never reaches this subclass
+		// (synthetic WM_LBUTTONDBLCLK tests still worked). Claim the client area so
+		// double-click on the empty strip opens a tab.
+		LRESULT ht = DefSubclassProc(hwnd, msg, wParam, lParam);
+		if (ht == HTTRANSPARENT) {
+			POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+			ScreenToClient(hwnd, &pt);
+			RECT rc;
+			GetClientRect(hwnd, &rc);
+			if (PtInRect(&rc, pt)) {
+				ht = HTCLIENT;
+			}
+		}
+		return ht;
+	}
 	if (msg == WM_MOUSEMOVE) {
 		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		TCHITTESTINFO hti{};
