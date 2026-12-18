@@ -677,6 +677,9 @@ BEGIN
 		END
 		POPUP "기타 설정(&I)"
 		BEGIN
+			MENUITEM "Open New Files in New &Tabs",	IDM_VIEW_OPENINNEWTAB
+			MENUITEM "Remember Caret Position per Tab",	IDM_VIEW_REMEMBERCARET
+			MENUITEM "Double-click Tab Bar Empty Area to New Tab",	IDM_VIEW_TABDBLCLK_NEW
 			MENUITEM "최근 파일 기억(&F)",								IDM_VIEW_NOSAVERECENT
 			MENUITEM "검색 옵션 기억(&S)",								IDM_VIEW_NOSAVEFINDREPL
 		END

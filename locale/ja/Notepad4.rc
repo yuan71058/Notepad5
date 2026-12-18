@@ -677,6 +677,9 @@ BEGIN
 		END
 		POPUP "他の設定(&I)"
 		BEGIN
+			MENUITEM "Open New Files in New &Tabs",	IDM_VIEW_OPENINNEWTAB
+			MENUITEM "Remember Caret Position per Tab",	IDM_VIEW_REMEMBERCARET
+			MENUITEM "Double-click Tab Bar Empty Area to New Tab",	IDM_VIEW_TABDBLCLK_NEW
 			MENUITEM "保存/最近使ったファイルの履歴(&F)",		IDM_VIEW_NOSAVERECENT
 			MENUITEM "保存/検索文字列(&S)",	IDM_VIEW_NOSAVEFINDREPL
 		END

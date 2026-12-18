@@ -677,6 +677,9 @@ BEGIN
 		END
 		POPUP "&Inne ustawienia"
 		BEGIN
+			MENUITEM "Open New Files in New &Tabs",	IDM_VIEW_OPENINNEWTAB
+			MENUITEM "Remember Caret Position per Tab",	IDM_VIEW_REMEMBERCARET
+			MENUITEM "Double-click Tab Bar Empty Area to New Tab",	IDM_VIEW_TABDBLCLK_NEW
 			MENUITEM "Zapamiętaj ostatnio &otwierane pliki",IDM_VIEW_NOSAVERECENT
 			MENUITEM "Zapamiętaj opcje &wyszukiwania",IDM_VIEW_NOSAVEFINDREPL
 		END

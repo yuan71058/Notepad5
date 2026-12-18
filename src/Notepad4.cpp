@@ -160,9 +160,10 @@ bool bShowCodeFolding;
 extern CallTipInfo callTipInfo;
 static bool bViewWhiteSpace;
 static bool bViewEOLs;
-// reopen the documents of the last run (Settings > Other Settings). Off by
-// default: a start is a blank document unless the user asked otherwise.
-static bool bRestoreSession = false;
+// restore the documents of the last run, including unsaved content
+// (Settings > Other Settings). On by default: closing the window keeps unsaved
+// tabs in the session and they come back on the next start, like Sublime Text.
+static bool bRestoreSession = true;
 
 // DBCS code page
 int		iDefaultCodePage;
@@ -271,6 +272,8 @@ void Recover_RestoreSession() noexcept;
 // Session restore (P0-3): the open documents and the active tab of the last run
 void Session_Save() noexcept;
 void Session_Restore() noexcept;
+// tab helpers used before their definition in the tab section
+static bool TabActivateByPath(LPCWSTR pszPath) noexcept;
 // docked panes, defined with the tab code further down
 static bool bSidebarVisibleInit;
 static bool bPreviewVisibleInit;
@@ -401,6 +404,12 @@ static bool	flagNoReuseWindow		= false;
 static bool	flagReuseWindow			= false;
 static bool bSingleFileInstance		= true;
 static bool bReuseWindow			= false;
+// open files launched from Explorer/command line as a new tab in the running window
+static bool bOpenInNewTab			= true;
+// double click on the empty part of the tab bar opens a blank document
+static bool bTabBarDoubleClickNew	= true;
+// remember caret and scroll position of every tab across switches
+static bool bRememberCaretPos		= true;
 static bool bStickyWindowPosition	= false;
 static int flagReadOnlyMode			= ReadOnlyMode_None;
 static TripleBoolean flagMultiFileArg = TripleBoolean_NotSet;
@@ -1092,6 +1101,13 @@ static bool TabsSaveAll(bool bAsk) noexcept;
 static bool TabsAnyModified() noexcept;
 
 static inline void ExitApplication(HWND hwnd) {
+	// with "restore last session" on, closing the window does not prompt to save
+	// every modified tab: Session_Save() in WM_DESTROY keeps their content and
+	// the next start brings them back, like Sublime Text
+	if (bRestoreSession) {
+		DestroyWindow(hwnd);
+		return;
+	}
 	// TabsSaveAll() already prompts to save every modified tab, including the
 	// active one. Calling FileSave(FileSaveFlag_Ask) again here makes the
 	// active document prompt twice (e.g. answering No leaves it modified).
@@ -1283,6 +1299,10 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 		if (iAutoSaveOption & AutoSaveOption_Shutdown) {
 			AutoSave_DoWork(FileSaveFlag_SaveCopy);
 		}
+		// the session written on shutdown keeps every tab, unsaved content included
+		if (bRestoreSession) {
+			return TRUE;
+		}
 		if (FileSave(static_cast<FileSaveFlag>(FileSaveFlag_Ask | FileSaveFlag_EndSession))) {
 			return TRUE;
 		}
@@ -1409,7 +1429,13 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam)
 						bOpened = FileLoad(FileLoadFlag_Default, tchFile);
 					}
 				} else {
-					bOpened = FileLoad(FileLoadFlag_Default, lpsz);
+					// a file already open in a tab is brought to front instead of
+					// opening a duplicate copy of the same document
+					if (!TabActivateByPath(lpsz)) {
+						bOpened = FileLoad(FileLoadFlag_Default, lpsz);
+					} else {
+						bOpened = true;
+					}
 				}
 
 				if (bOpened) {
@@ -1828,6 +1854,12 @@ struct EditorTabState {
 	bool bShowIndentGuides;
 	bool bMarkLongLines;
 	int iLongLineMode;
+	// caret, selection and scroll position live in the view, not in the document:
+	// save them per tab so switching back restores the place the user left
+	Sci_Position iCurrentPos;
+	Sci_Position iAnchorPos;
+	Sci_Line iFirstVisibleLine;
+	int iXOffset;
 };
 
 static EditorTabState s_tab[NP2_TAB_MAX];
@@ -1911,6 +1943,20 @@ static void TabSaveViewState(EditorTabState &t) noexcept {
 	t.bShowIndentGuides = bShowIndentGuides;
 	t.bMarkLongLines = bMarkLongLines;
 	t.iLongLineMode = iLongLineMode;
+	t.iCurrentPos = SciCall_GetCurrentPos();
+	t.iAnchorPos = SciCall_GetAnchor();
+	t.iFirstVisibleLine = SciCall_GetFirstVisibleLine();
+	t.iXOffset = SciCall_GetXOffset();
+}
+
+// put the caret, selection and scroll position of a tab back into the view
+static void TabApplyCaretState(const EditorTabState &t) noexcept {
+	const Sci_Position iLength = SciCall_GetLength();
+	const Sci_Position iPos = clamp<Sci_Position>(t.iCurrentPos, 0, iLength);
+	const Sci_Position iAnchor = clamp<Sci_Position>(t.iAnchorPos, 0, iLength);
+	SciCall_SetSel(iAnchor, iPos);
+	SciCall_SetFirstVisibleLine(max<Sci_Line>(t.iFirstVisibleLine, 0));
+	SciCall_SetXOffset(max(t.iXOffset, 0));
 }
 
 // apply the view level settings of the tab to the view
@@ -1935,6 +1981,9 @@ static void TabApplyViewState(const EditorTabState &t) noexcept {
 		Style_SetLongLineColors();
 	} else {
 		SciCall_SetEdgeMode(EDGE_NONE);
+	}
+	if (bRememberCaretPos) {
+		TabApplyCaretState(t);
 	}
 }
 
@@ -2024,6 +2073,32 @@ static bool TabSwitchTo(int index) noexcept {
 	SidebarRefresh();
 	PreviewUpdateForDocument();
 	PreviewRender();
+	return true;
+}
+
+// index of the tab that holds this file, or -1
+static int TabFindByPath(LPCWSTR pszPath) noexcept {
+	if (StrIsEmpty(pszPath)) {
+		return -1;
+	}
+	for (int i = 0; i < s_iTabCount; i++) {
+		const LPCWSTR pszTabFile = (i == s_iTabActive) ? szCurFile : s_tab[i].szFile;
+		if (StrNotEmpty(pszTabFile) && PathEquivalent(pszTabFile, pszPath)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// bring the tab that holds this file to the front; false when it is not open
+static bool TabActivateByPath(LPCWSTR pszPath) noexcept {
+	const int iExisting = TabFindByPath(pszPath);
+	if (iExisting < 0) {
+		return false;
+	}
+	if (iExisting != s_iTabActive) {
+		TabSwitchTo(iExisting);
+	}
 	return true;
 }
 
@@ -4373,6 +4448,25 @@ static void ShowTabMenu(HWND hwnd, POINT pt) noexcept {
 	}
 }
 
+// true when the load replaces the document of the current tab instead of
+// getting a fresh tab of its own
+static bool TabWillReuseForLoad(int loadFlag, LPCWSTR lpszFile) noexcept {
+	if (s_bTabReuseForNew) {
+		return true;
+	}
+	if (s_iTabCount == 0) {
+		return true;
+	}
+	if (loadFlag & (FileLoadFlag_Reload | FileLoadFlag_DontSave)) {
+		return true;
+	}
+	if (StrNotEmpty(lpszFile) && PathEqual(lpszFile, szCurFile)) {
+		return true;
+	}
+	// reuse a pristine untitled tab
+	return StrIsEmpty(szCurFile) && !IsDocumentModified() && SciCall_GetLength() == 0;
+}
+
 // A load that replaces the current document gets its own tab.  Returns the new
 // tab index, or -1 when the current tab is reused.
 static int TabPrepareForLoad(int loadFlag, LPCWSTR lpszFile) noexcept {
@@ -4380,17 +4474,7 @@ static int TabPrepareForLoad(int loadFlag, LPCWSTR lpszFile) noexcept {
 		s_bTabReuseForNew = false;
 		return -1;
 	}
-	if (s_iTabCount == 0) {
-		return -1;
-	}
-	if (loadFlag & (FileLoadFlag_Reload | FileLoadFlag_DontSave)) {
-		return -1;
-	}
-	if (StrNotEmpty(lpszFile) && PathEqual(lpszFile, szCurFile)) {
-		return -1;
-	}
-	// reuse a pristine untitled tab
-	if (StrIsEmpty(szCurFile) && !IsDocumentModified() && SciCall_GetLength() == 0) {
+	if (TabWillReuseForLoad(loadFlag, lpszFile)) {
 		return -1;
 	}
 	return TabNewEmpty();
@@ -4843,6 +4927,19 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 				const bool bJustClosed = (GetTickCount() - s_dwTabCloseTick) < 500;
 				if (!PtInRect(&rcClose, pt) && !bJustClosed) {
 					TabCloseIndex(index);
+					return 0;
+				}
+			} else if (bTabBarDoubleClickNew) {
+				// double click on the blank area right of the last tab: new blank document
+				bool bEmptyArea = (s_iTabCount == 0);
+				if (!bEmptyArea) {
+					RECT rcLast{};
+					if (SendMessage(hwnd, TCM_GETITEMRECT, static_cast<WPARAM>(s_iTabCount - 1), AsInteger<LPARAM>(&rcLast))) {
+						bEmptyArea = pt.x >= rcLast.right;
+					}
+				}
+				if (bEmptyArea && s_iTabCount < NP2_TAB_MAX) {
+					TabNewEmpty();
 					return 0;
 				}
 			}
@@ -6365,6 +6462,9 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	CheckCmd(hmenu, IDM_VIEW_HIGHLIGHTCURRENTLINE_SUBLINE, bHighlightCurrentSubLine);
 
 	CheckCmd(hmenu, IDM_VIEW_REUSEWINDOW, bReuseWindow);
+	CheckCmd(hmenu, IDM_VIEW_OPENINNEWTAB, bOpenInNewTab);
+	CheckCmd(hmenu, IDM_VIEW_REMEMBERCARET, bRememberCaretPos);
+	CheckCmd(hmenu, IDM_VIEW_TABDBLCLK_NEW, bTabBarDoubleClickNew);
 	CheckCmd(hmenu, IDM_VIEW_STICKY_WINDOW_POSITION, bStickyWindowPosition);
 	DisableCmd(hmenu, IDM_VIEW_CLEARWINPOS, bStickyWindowPosition);
 	CheckCmd(hmenu, IDM_VIEW_SINGLEFILEINSTANCE, bSingleFileInstance);
@@ -7968,6 +8068,19 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		IniSetBoolEx(INI_SECTION_NAME_FLAGS, L"ReuseWindow", bReuseWindow, false);
 		break;
 
+	case IDM_VIEW_OPENINNEWTAB:
+		bOpenInNewTab = !bOpenInNewTab;
+		IniSetBoolEx(INI_SECTION_NAME_FLAGS, L"OpenInNewTab", bOpenInNewTab, true);
+		break;
+
+	case IDM_VIEW_REMEMBERCARET:
+		bRememberCaretPos = !bRememberCaretPos;
+		break;
+
+	case IDM_VIEW_TABDBLCLK_NEW:
+		bTabBarDoubleClickNew = !bTabBarDoubleClickNew;
+		break;
+
 	case IDM_VIEW_SINGLEFILEINSTANCE:
 		bSingleFileInstance = !bSingleFileInstance;
 		IniSetBoolEx(INI_SECTION_NAME_FLAGS, L"SingleFileInstance", bSingleFileInstance, true);
@@ -9033,8 +9146,10 @@ void LoadSettings() noexcept {
 	bSaveRecentFiles = iValue & true;
 	iMaxRecentFiles = max(iValue >> 1, MRU_MAXITEMS);
 	bSaveFindReplace = section.GetBool(L"SaveFindReplace", false);
-	// startup behaviour: a blank document unless the user asked for the last session
-	bRestoreSession = section.GetBool(L"RestoreSession", false);
+	// startup behaviour: the last session comes back by default, unsaved tabs included
+	bRestoreSession = section.GetBool(L"RestoreSession", true);
+	bRememberCaretPos = section.GetBool(L"RememberCaretPosition", true);
+	bTabBarDoubleClickNew = section.GetBool(L"TabBarDoubleClickNewTab", true);
 	iValue = section.GetInt(L"FindReplaceOption", FindReplaceOption_Default);
 	iFindReplaceOption = iValue & 15;
 	efrData.option = iValue >> 4;
@@ -9351,7 +9466,9 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	int iValue = (iMaxRecentFiles << 1) | static_cast<int>(bSaveRecentFiles);
 	section.SetIntEx(L"SaveRecentFiles", iValue, MRU_MAXITEMS << 1);
 	section.SetBoolEx(L"SaveFindReplace", bSaveFindReplace, false);
-	section.SetBoolEx(L"RestoreSession", bRestoreSession, false);
+	section.SetBoolEx(L"RestoreSession", bRestoreSession, true);
+	section.SetBoolEx(L"RememberCaretPosition", bRememberCaretPos, true);
+	section.SetBoolEx(L"TabBarDoubleClickNewTab", bTabBarDoubleClickNew, true);
 	iValue = iFindReplaceOption | ((efrData.option & FindReplaceOption_BehaviorMask) << 4);
 	section.SetIntEx(L"FindReplaceOption", iValue, FindReplaceOption_Default);
 	// always persisted, see the matching comment in LoadSettings()
@@ -10146,11 +10263,19 @@ void LoadFlags() noexcept {
 
 	bSingleFileInstance = section.GetBool(L"SingleFileInstance", true);
 	bReuseWindow = section.GetBool(L"ReuseWindow", false);
+	bOpenInNewTab = section.GetBool(L"OpenInNewTab", true);
 	bStickyWindowPosition = section.GetBool(L"StickyWindowPosition", false);
 
 	if (!flagReuseWindow && !flagNoReuseWindow) {
-		flagNoReuseWindow = !bReuseWindow;
-		flagSingleFileInstance = bSingleFileInstance;
+		if (bOpenInNewTab) {
+			// a file opened from Explorer or the command line goes into a new
+			// tab of the running window; /n still forces a separate window
+			flagNoReuseWindow = false;
+			flagSingleFileInstance = false;
+		} else {
+			flagNoReuseWindow = !bReuseWindow;
+			flagSingleFileInstance = bSingleFileInstance;
+		}
 	}
 	if (section.GetBool(L"ReadOnlyMode", false)) {
 		flagReadOnlyMode |= ReadOnlyMode_AllFile;
@@ -10695,7 +10820,9 @@ bool FileLoad(FileLoadFlag loadFlag, LPCWSTR lpszFile) {
 		fSuccess = true;
 	}
 	if (!(loadFlag & FileLoadFlag_DontSave)) {
-		if (!FileSave(FileSaveFlag_Ask)) {
+		// a load that lands in a new tab leaves the current document open, so
+		// there is nothing to save first; only replacing the tab asks
+		if (TabWillReuseForLoad(static_cast<int>(loadFlag), lpszFile) && !FileSave(FileSaveFlag_Ask)) {
 			return false;
 		}
 	}
@@ -11353,6 +11480,10 @@ bool ActivatePrevInst() noexcept {
 		EnumWindows(EnumWindProcSingleFileInstance, AsInteger<LPARAM>(&hwnd));
 		lpszFile = nullptr;
 	} else if (!flagNoReuseWindow) {
+		if (bOpenInNewTab && lpszFile == nullptr && !bReuseWindow) {
+			// launching the program without a file keeps opening a new window
+			return false;
+		}
 		lpFileArg = nullptr;
 		EnumWindows(EnumWindProcSingleFileInstance, AsInteger<LPARAM>(&hwnd));
 		lpFileArg = lpszFile;
@@ -12536,61 +12667,173 @@ void Recover_RestoreSession() noexcept {
 //
 // The window geometry is already kept in the settings by SaveWindowPosition(),
 // this adds the open documents, the active tab and the docked panes, so the
-// next start looks like the one that was just closed.  Only documents with a
-// path are listed; unsaved content lives in the crash recovery snapshots.
+// next start looks like the one that was just closed.  Unsaved content has to
+// survive a restart like Sublime Text, so dirty and untitled tabs store their
+// text in Session\tab_<n>.bin and come back modified; clean tabs are listed
+// by path only and are loaded from disk again.
 //
 //=============================================================================
-static LPCWSTR Session_GetFilePath(LPWSTR pszPath, int cchPath) noexcept {
-	WCHAR szFolder[MAX_PATH];
-	lstrcpyn(szFolder, AutoSave_GetDefaultFolder(), COUNTOF(szFolder));
-	PathRemoveFileSpec(szFolder);
-	PathCombine(szFolder, szFolder, L"Session");
-	const DWORD dwFileAttributes = GetFileAttributes(szFolder);
+static void Session_GetFolderPath(LPWSTR pszFolder, int cchFolder) noexcept {
+	lstrcpyn(pszFolder, AutoSave_GetDefaultFolder(), cchFolder);
+	PathRemoveFileSpec(pszFolder);
+	PathCombine(pszFolder, pszFolder, L"Session");
+	const DWORD dwFileAttributes = GetFileAttributes(pszFolder);
 	if (dwFileAttributes == INVALID_FILE_ATTRIBUTES) {
-		SHCreateDirectoryEx(nullptr, szFolder, nullptr);
+		SHCreateDirectoryEx(nullptr, pszFolder, nullptr);
 	}
-	PathCombine(pszPath, szFolder, L"session.txt");
-	return pszPath;
+}
+
+static void Session_GetBinPath(LPWSTR pszPath, int cchPath, LPCWSTR pszFolder, int iIndex) noexcept {
+	UNREFERENCED_PARAMETER(cchPath);
+	WCHAR tchName[32];
+	wsprintf(tchName, L"tab_%d.bin", iIndex);
+	PathCombine(pszPath, pszFolder, tchName);
+}
+
+static void Session_DeleteFile(LPCWSTR pszPath) noexcept {
+	SetFileAttributes(pszPath, FILE_ATTRIBUTE_NORMAL);
+	DeleteFile(pszPath);
+}
+
+// drop the content buffers written by the previous session
+static void Session_DeleteContentFiles(LPCWSTR pszFolder) noexcept {
+	WCHAR tchPattern[MAX_PATH];
+	WCHAR tchPath[MAX_PATH];
+	PathCombine(tchPattern, pszFolder, L"tab_*.bin");
+	WIN32_FIND_DATA fd{};
+	HANDLE hFind = FindFirstFile(tchPattern, &fd);
+	if (hFind != INVALID_HANDLE_VALUE) {
+		do {
+			if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+				PathCombine(tchPath, pszFolder, fd.cFileName);
+				Session_DeleteFile(tchPath);
+			}
+		} while (FindNextFile(hFind, &fd));
+		FindClose(hFind);
+	}
+	PathCombine(tchPath, pszFolder, L"restore.tmp");
+	Session_DeleteFile(tchPath);
+}
+
+static bool Session_WriteBin(LPCWSTR pszPath, const char *pszData, DWORD cbData) noexcept {
+	HANDLE hFile = CreateFile(pszPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return false;
+	}
+	DWORD cbWritten = 0;
+	BOOL bSuccess = TRUE;
+	if (cbData > 0) {
+		bSuccess = WriteFile(hFile, pszData, cbData, &cbWritten, nullptr);
+	}
+	CloseHandle(hFile);
+	return bSuccess == TRUE && cbWritten == cbData;
+}
+
+static void Session_PatchActive(char *pszBuffer, size_t cbOffset, int iActive) noexcept {
+	// the header is written as "active=0000\n", the four digits are filled in here
+	for (int k = 0; k < 4; k++) {
+		pszBuffer[cbOffset + 7 + (3 - k)] = static_cast<char>('0' + iActive % 10);
+		iActive /= 10;
+	}
 }
 
 void Session_Save() noexcept {
 	if (s_iTabCount == 0) {
 		return;
 	}
-	// written even while RestoreSession is off: turning the setting on has to take
-	// effect on the very next start, not one run later
 	TabSaveState();
+	WCHAR tchFolder[MAX_PATH];
 	WCHAR tchPath[MAX_PATH];
-	Session_GetFilePath(tchPath, COUNTOF(tchPath));
+	Session_GetFolderPath(tchFolder, COUNTOF(tchFolder));
+	PathCombine(tchPath, tchFolder, L"session.txt");
+	// stale buffers from the last run are dropped before the new ones are written
+	Session_DeleteContentFiles(tchFolder);
 
 	// one line per document, UTF-8 so that non ASCII paths survive
-	const size_t cbLine = (MAX_PATH + 16) * 4;
+	const size_t cbLine = (MAX_PATH + 128) * 4;
 	const size_t cbBuffer = (static_cast<size_t>(NP2_TAB_MAX) + 4) * cbLine;
 	char *pszBuffer = static_cast<char *>(NP2HeapAlloc(cbBuffer));
 	if (pszBuffer == nullptr) {
 		return;
 	}
 	size_t cbUsed = 0;
-	cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "active=%d\n", s_iTabActive));
+	cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "v=2\n"));
+	const size_t cbActiveOffset = cbUsed;
+	// placeholder, patched once the active tab has a record index
+	cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "active=0000\n"));
+	int iActiveOut = -1;
 	int cFiles = 0;
+	const int iActive = s_iTabActive;
 	for (int i = 0; i < s_iTabCount && i < NP2_TAB_MAX; i++) {
-		if (StrIsEmpty(s_tab[i].szFile)) {
+		if (i != s_iTabActive && !TabSwitchTo(i)) {
 			continue;
 		}
-		const int cbUtf8 = WideCharToMultiByte(CP_UTF8, 0, s_tab[i].szFile, -1, nullptr, 0, nullptr, nullptr);
-		if (cbUtf8 <= 1 || cbUsed + static_cast<size_t>(cbUtf8) + 8 > cbBuffer) {
+		const bool bDirty = IsDocumentModified() || iCurrentEncoding != iOriginalEncoding;
+		const bool bHasPath = StrNotEmpty(szCurFile);
+		if (!bRestoreSession) {
+			// setting off: only clean documents with a path are remembered
+			if (!bHasPath || bDirty) {
+				continue;
+			}
+			const int cbPath = WideCharToMultiByte(CP_UTF8, 0, szCurFile, -1, nullptr, 0, nullptr, nullptr);
+			if (cbPath <= 1 || cbUsed + static_cast<size_t>(cbPath) + 16 > cbBuffer) {
+				continue;
+			}
+			if (i == iActive) {
+				iActiveOut = cFiles;
+			}
+			cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "file="));
+			WideCharToMultiByte(CP_UTF8, 0, szCurFile, -1, pszBuffer + cbUsed,
+				static_cast<int>(cbBuffer - cbUsed), nullptr, nullptr);
+			cbUsed += static_cast<size_t>(cbPath) - 1;
+			pszBuffer[cbUsed++] = '\n';
+			cFiles++;
 			continue;
 		}
-		cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "file="));
-		WideCharToMultiByte(CP_UTF8, 0, s_tab[i].szFile, -1, pszBuffer + cbUsed,
-			static_cast<int>(cbBuffer - cbUsed), nullptr, nullptr);
-		cbUsed += static_cast<size_t>(cbUtf8) - 1;	// the terminator is replaced by the newline
+		const Sci_Position cchDoc = SciCall_GetLength();
+		if (!bHasPath && !bDirty && cchDoc == 0) {
+			// an untouched untitled tab adds nothing to the session
+			continue;
+		}
+		if (bDirty && cchDoc > 0) {
+			DWORD cbUtf8 = 0;
+			char *pszText = Recover_GetTextUtf8(&cbUtf8);
+			if (pszText != nullptr && cbUtf8 > 0) {
+				WCHAR tchBin[MAX_PATH];
+				Session_GetBinPath(tchBin, COUNTOF(tchBin), tchFolder, cFiles);
+				Session_WriteBin(tchBin, pszText, cbUtf8);
+			}
+			NP2HeapFree(pszText);
+		}
+		const int cbPath = bHasPath
+			? WideCharToMultiByte(CP_UTF8, 0, szCurFile, -1, nullptr, 0, nullptr, nullptr)
+			: 0;
+		if (cbUsed + static_cast<size_t>(max(cbPath, 0)) + 160 > cbBuffer) {
+			continue;
+		}
+		if (i == iActive) {
+			iActiveOut = cFiles;
+		}
+		// dirty|encoding|original encoding|EOL mode|caret|anchor|top line|x offset|path
+		cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "tab=%d|%d|%d|%d|%d|%d|%d|%d|",
+			bDirty ? 1 : 0, iCurrentEncoding, iOriginalEncoding, iCurrentEOLMode,
+			static_cast<int>(SciCall_GetCurrentPos()), static_cast<int>(SciCall_GetAnchor()),
+			static_cast<int>(SciCall_GetFirstVisibleLine()), static_cast<int>(SciCall_GetXOffset())));
+		if (bHasPath && cbPath > 1) {
+			WideCharToMultiByte(CP_UTF8, 0, szCurFile, -1, pszBuffer + cbUsed,
+				static_cast<int>(cbBuffer - cbUsed), nullptr, nullptr);
+			cbUsed += static_cast<size_t>(cbPath) - 1;
+		}
 		pszBuffer[cbUsed++] = '\n';
 		cFiles++;
 	}
+	if (s_iTabActive != iActive) {
+		TabSwitchTo(iActive);
+	}
+	Session_PatchActive(pszBuffer, cbActiveOffset, iActiveOut >= 0 ? iActiveOut : 0);
 	// count last so that a truncated write can be recognized
-	const size_t cbTail = static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "count=%d\n", cFiles));
-	cbUsed += cbTail;
+	cbUsed += static_cast<size_t>(wsprintfA(pszBuffer + cbUsed, "count=%d\n", cFiles));
 
 	HANDLE hFile = CreateFile(tchPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
 		FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -12613,8 +12856,104 @@ static bool Session_StartsWith(LPCWSTR pszText, LPCWSTR pszPrefix) noexcept {
 	return true;
 }
 
+// parse one integer field and step over the '|' separator that follows it
+static bool Session_NextInt(LPCWSTR *ppszText, int *piValue) noexcept {
+	LPCWSTR p = *ppszText;
+	bool bNegative = false;
+	if (*p == L'-') {
+		bNegative = true;
+		p++;
+	}
+	if (*p < L'0' || *p > L'9') {
+		return false;
+	}
+	int iValue = 0;
+	while (*p >= L'0' && *p <= L'9') {
+		iValue = iValue * 10 + (*p - L'0');
+		p++;
+	}
+	*piValue = bNegative ? -iValue : iValue;
+	if (*p == L'|') {
+		p++;
+	}
+	*ppszText = p;
+	return true;
+}
+
+static bool Session_IsPristineTab() noexcept {
+	return StrIsEmpty(szCurFile) && !IsDocumentModified() && iCurrentEncoding == iOriginalEncoding
+		&& SciCall_GetLength() == 0;
+}
+
+static BOOL CALLBACK Session_EnumOtherWindow(HWND hwnd, LPARAM lParam) noexcept {
+	if (hwnd == hwndMain) {
+		return TRUE;
+	}
+	WCHAR szClassName[64];
+	if (GetClassName(hwnd, szClassName, COUNTOF(szClassName)) && StrCaseEqual(szClassName, wchWndClass)) {
+		*AsPointer<BOOL *>(lParam) = TRUE;
+		return FALSE;
+	}
+	return TRUE;
+}
+
+struct SessionTabRecord {
+	bool bDirty;
+	int iEncoding;
+	int iOrigEncoding;
+	int iEolMode;
+	Sci_Position iPos;
+	Sci_Position iAnchor;
+	Sci_Line iFirstLine;
+	int iXOffset;
+	WCHAR szPath[MAX_PATH];
+};
+
+static void Session_ApplyCaret(const SessionTabRecord &rec) noexcept {
+	const Sci_Position iLength = SciCall_GetLength();
+	SciCall_SetSel(clamp<Sci_Position>(rec.iAnchor, 0, iLength), clamp<Sci_Position>(rec.iPos, 0, iLength));
+	SciCall_SetFirstVisibleLine(max<Sci_Line>(rec.iFirstLine, 0));
+	SciCall_SetXOffset(max(rec.iXOffset, 0));
+}
+
+// make the current (loaded from the temporary UTF-8 file) tab look like the
+// dirty tab that was saved: original path, scheme, encoding, EOL and modified flag
+static void Session_ApplyRestoredTab(const SessionTabRecord &rec) noexcept {
+	if (StrNotEmpty(rec.szPath)) {
+		lstrcpyn(szCurFile, rec.szPath, COUNTOF(szCurFile));
+		SetDlgItemText(hwndMain, IDC_FILENAME, szCurFile);
+		Style_SetLexerFromFile(szCurFile);
+	}
+	if (Encoding_IsValid(static_cast<UINT>(rec.iEncoding)) && rec.iEncoding != iCurrentEncoding) {
+		if (EditSetNewEncoding(iCurrentEncoding, rec.iEncoding, TRUE)) {
+			iCurrentEncoding = rec.iEncoding;
+			SciCall_SetCodePage((iCurrentEncoding == CPI_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8);
+		}
+	}
+	if (Encoding_IsValid(static_cast<UINT>(rec.iOrigEncoding))) {
+		iOriginalEncoding = rec.iOrigEncoding;
+	}
+	if (rec.iEolMode >= SC_EOL_CRLF && rec.iEolMode <= SC_EOL_LF) {
+		iCurrentEOLMode = rec.iEolMode;
+		SciCall_SetEOLMode(iCurrentEOLMode);
+	}
+	bDocumentModified = rec.bDirty;
+	UpdateStatusBarCache(StatusItem_Encoding);
+	UpdateStatusBarCache(StatusItem_EolMode);
+	UpdateStatusBarCacheLineColumn();
+	UpdateDocumentModificationStatus();
+	UpdateToolbar();
+	UpdateStatusbar();
+	Session_ApplyCaret(rec);
+	InstallFileWatching(false);
+	TabSaveState();
+	UpdateWindowTitle();
+	TabUpdateLabels();
+	PanelsFollowDocument();
+}
+
 void Session_Restore() noexcept {
-	// Settings > Other Settings: off by default, so a start is a blank document
+	// Settings > Other Settings: off restores a blank document like before
 	if (!bRestoreSession) {
 		return;
 	}
@@ -12622,8 +12961,16 @@ void Session_Restore() noexcept {
 	if (!StrIsEmpty(szCurFile) || SciCall_GetLength() != 0 || flagNewFromClipboard) {
 		return;
 	}
+	// another window already owns the session; a second window starts empty
+	BOOL bOtherWindow = FALSE;
+	EnumWindows(Session_EnumOtherWindow, AsInteger<LPARAM>(&bOtherWindow));
+	if (bOtherWindow) {
+		return;
+	}
+	WCHAR tchFolder[MAX_PATH];
 	WCHAR tchPath[MAX_PATH];
-	Session_GetFilePath(tchPath, COUNTOF(tchPath));
+	Session_GetFolderPath(tchFolder, COUNTOF(tchFolder));
+	PathCombine(tchPath, tchFolder, L"session.txt");
 	DWORD cbData = 0;
 	char *pszData = Recover_ReadFile(tchPath, &cbData);
 	if (pszData == nullptr) {
@@ -12640,24 +12987,120 @@ void Session_Restore() noexcept {
 	pszText[cchData] = L'\0';
 	NP2HeapFree(pszData);
 
-	int iActive = 0;
-	int cOpened = 0;
+	static int s_rgTabOfRecord[NP2_TAB_MAX];
+	for (int k = 0; k < NP2_TAB_MAX; k++) {
+		s_rgTabOfRecord[k] = -1;
+	}
+	// line ending warnings are for files the user opens, not for restored buffers
+	const bool bWarnLineEndingsOld = bWarnLineEndings;
+	bWarnLineEndings = false;
+	int iActiveRecord = 0;
+	int cRecords = 0;
 	LPWSTR pszLine = pszText;
-	while (!StrIsEmpty(pszLine)) {
+	while (!StrIsEmpty(pszLine) && cRecords < NP2_TAB_MAX) {
 		LPWSTR pszEnd = StrChr(pszLine, L'\n');
 		if (pszEnd != nullptr) {
 			*pszEnd = L'\0';
 		}
+		const size_t cchLine = lstrlen(pszLine);
+		if (cchLine > 0 && pszLine[cchLine - 1] == L'\r') {
+			pszLine[cchLine - 1] = L'\0';
+		}
 		if (Session_StartsWith(pszLine, L"active=")) {
 			int iValue = 0;
 			if (CRTStrToInt(pszLine + 7, &iValue)) {
-				iActive = iValue;
+				iActiveRecord = iValue;
 			}
-		} else if (Session_StartsWith(pszLine, L"file=") && cOpened < NP2_TAB_MAX) {
+		} else if (Session_StartsWith(pszLine, L"tab=")) {
+			SessionTabRecord rec{};
+			LPCWSTR p = pszLine + 4;
+			int iValue = 0;
+			bool bOk = true;
+			for (int k = 0; k < 8 && bOk; k++) {
+				bOk = Session_NextInt(&p, &iValue);
+				switch (k) {
+				case 0: rec.bDirty = (iValue != 0); break;
+				case 1: rec.iEncoding = iValue; break;
+				case 2: rec.iOrigEncoding = iValue; break;
+				case 3: rec.iEolMode = iValue; break;
+				case 4: rec.iPos = iValue; break;
+				case 5: rec.iAnchor = iValue; break;
+				case 6: rec.iFirstLine = iValue; break;
+				case 7: rec.iXOffset = iValue; break;
+				}
+			}
+			if (bOk) {
+				lstrcpyn(rec.szPath, p, COUNTOF(rec.szPath));
+				if (!Session_IsPristineTab() && TabNewEmpty() < 0) {
+					bOk = false;
+				}
+			}
+			if (bOk) {
+				const int iTabBefore = s_iTabActive;
+				bool bLoaded = false;
+				if (rec.bDirty) {
+					WCHAR tchBin[MAX_PATH];
+					WCHAR tchTemp[MAX_PATH];
+					Session_GetBinPath(tchBin, COUNTOF(tchBin), tchFolder, cRecords);
+					DWORD cbBin = 0;
+					char *pszBin = Recover_ReadFile(tchBin, &cbBin);
+					if (pszBin != nullptr) {
+						PathCombine(tchTemp, tchFolder, L"restore.tmp");
+						HANDLE hFile = CreateFile(tchTemp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+							FILE_ATTRIBUTE_NORMAL, nullptr);
+						if (hFile != INVALID_HANDLE_VALUE) {
+							// byte order mark makes the loader pick UTF-8 without guessing
+							static const char bom[3] = { '\xEF', '\xBB', '\xBF' };
+							DWORD cbWritten = 0;
+							const BOOL bBom = WriteFile(hFile, bom, 3, &cbWritten, nullptr);
+							const BOOL bText = (bBom != FALSE) && WriteFile(hFile, pszBin, cbBin, &cbWritten, nullptr);
+							CloseHandle(hFile);
+							if (bText) {
+								bLoaded = FileLoad(FileLoadFlag_Default, tchTemp);
+							}
+							// the temporary path must not stay in the recent files list
+							if (mruFile.iSize > 0 && mruFile.pszItems[0] != nullptr && PathEqual(mruFile.pszItems[0], tchTemp)) {
+								mruFile.Delete(0);
+							}
+							Session_DeleteFile(tchTemp);
+						}
+						NP2HeapFree(pszBin);
+					} else {
+						// empty buffer: the pristine tab itself becomes the dirty document
+						bLoaded = true;
+					}
+				} else if (StrNotEmpty(rec.szPath) && GetFileAttributes(rec.szPath) != INVALID_FILE_ATTRIBUTES) {
+					bLoaded = FileLoad(FileLoadFlag_Default, rec.szPath);
+				}
+				if (bLoaded) {
+					if (rec.bDirty) {
+						Session_ApplyRestoredTab(rec);
+					} else {
+						Session_ApplyCaret(rec);
+						TabSaveState();
+					}
+					s_rgTabOfRecord[cRecords] = s_iTabActive;
+					cRecords++;
+				} else if (s_iTabActive != iTabBefore) {
+					// rollback the empty tab created for a record that failed to load
+					TabRollbackEmpty(iTabBefore);
+				}
+			}
+		} else if (Session_StartsWith(pszLine, L"file=")) {
 			LPCWSTR pszPath = pszLine + 5;
 			if (GetFileAttributes(pszPath) != INVALID_FILE_ATTRIBUTES) {
-				if (FileLoad(FileLoadFlag_Default, pszPath)) {
-					cOpened++;
+				bool bReady = true;
+				if (!Session_IsPristineTab() && TabNewEmpty() < 0) {
+					bReady = false;
+				}
+				if (bReady) {
+					const int iTabBefore = s_iTabActive;
+					if (FileLoad(FileLoadFlag_Default, pszPath)) {
+						s_rgTabOfRecord[cRecords] = s_iTabActive;
+						cRecords++;
+					} else if (s_iTabActive != iTabBefore) {
+						TabRollbackEmpty(iTabBefore);
+					}
 				}
 			}
 		}
@@ -12666,13 +13109,13 @@ void Session_Restore() noexcept {
 		}
 		pszLine = pszEnd + 1;
 	}
+	bWarnLineEndings = bWarnLineEndingsOld;
 	NP2HeapFree(pszText);
 
-	if (iActive > 0 && iActive < s_iTabCount) {
-		TabSwitchTo(iActive);
+	if (iActiveRecord >= 0 && iActiveRecord < cRecords) {
+		const int iTab = s_rgTabOfRecord[iActiveRecord];
+		if (iTab >= 0 && iTab != s_iTabActive) {
+			TabSwitchTo(iTab);
+		}
 	}
 }
-
-
-
-

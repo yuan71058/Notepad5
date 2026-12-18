@@ -678,6 +678,9 @@ BEGIN
 		END
 		POPUP "Другие на&стройки"
 		BEGIN
+			MENUITEM "Open New Files in New &Tabs",	IDM_VIEW_OPENINNEWTAB
+			MENUITEM "Remember Caret Position per Tab",	IDM_VIEW_REMEMBERCARET
+			MENUITEM "Double-click Tab Bar Empty Area to New Tab",	IDM_VIEW_TABDBLCLK_NEW
 			MENUITEM "Запоминать недавние &файлы",							IDM_VIEW_NOSAVERECENT
 			MENUITEM "Запоминать параметры &поиска",						IDM_VIEW_NOSAVEFINDREPL
 		END
