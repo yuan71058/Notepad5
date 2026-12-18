@@ -27,8 +27,12 @@ Windows text editor, fork of zufuliu/notepad4 r6392 with a dark theme, better en
 
 ## What's new in this release
 
-- **Markdown preview (Ctrl+Alt+M)**: parsing is done by md4c (CommonMark + GFM), so tables, strikethrough, task lists and autolinks work; tables are drawn as solid box grids and task lists show ☐ / ☑.
+- **Open new files in a new tab**: files from Explorer double-click, the command line, drag-and-drop or a second instance land in a new tab of the running window (a file already open is brought to front) instead of opening a new window per file; switchable in *Settings → Other Settings*, and `-n` always forces a separate window.
+- **Double-click the empty tab strip area** for a new blank tab (switchable in *Settings → Other Settings*).
+- **Remember caret, selection and scroll position per tab** (switchable in *Settings → Other Settings*).
+- **Restore last session at startup, unsaved content included**: closing no longer prompts tab by tab; modified buffers and untitled documents are written to the `Session` folder and restored with their modified state in the original encoding (ANSI/GBK stays ANSI/GBK); switchable in *Settings → Other Settings*.
 - **Multi-tab + Save all**: File menu, toolbar and `Ctrl+Alt+Shift+S` save every modified tab at once.
+- **Markdown preview (Ctrl+Alt+M)**: parsing is done by md4c (CommonMark + GFM), tables are drawn as solid box grids and task lists show ☐ / ☑.
 - **Portable mode fixed**: with a `Notepad5.ini` beside the exe no `%LOCALAPPDATA%` folder is created any more.
 - **Find/replace checkboxes survive a restart**; the editor context menu starts with "Open link".
 - UI: self-drawn tab strip that follows light/dark, Lucide line toolbar icons, dark palette polish.
