@@ -206,7 +206,7 @@ flowchart TB
 
 #### 5.5 编码、自动完成
 
-- `EditDetermineEncoding`（`src/EditEncoding.cpp:2377`）：综合 BOM、UTF-8/7 合法性、区域检测与 INI 优先级决定编码；内部默认 `CPI_GLOBAL_DEFAULT = CPI_UTF8`。
+- `EditDetermineEncoding`（`src/EditEncoding.cpp:2384`）：综合 BOM、UTF-8/7 合法性、区域检测与 INI 优先级决定编码；内部默认 `CPI_GLOBAL_DEFAULT = CPI_UTF8`。系统 ANSI 校验通过时 `DetectLegacyEncoding` 只让 CJK 双字节候选（如 UHC 949）覆盖，单字节候选仅在 ANSI 校验失败时采用。
 - `EditCompleteWord`（`src/EditAutoC.cpp:1752`）、`EditAutoIndent`（同文件 2196）：词表驱动的补全与按语言规则的缩进。
 
 #### 5.6 深色模式与对话框
@@ -396,7 +396,7 @@ classDiagram
 
 | 现象 | 先看 |
 | --- | --- |
-| 打开乱码 | `EditDetermineEncoding`（`src/EditEncoding.cpp:2377`）、`NP2ENCODING` 表、INI 默认编码 |
+| 打开乱码 | `EditDetermineEncoding`（`src/EditEncoding.cpp:2384`）、`NP2ENCODING` 表、INI 默认编码 |
 | 某语言不高亮 | `Style_SetLexerFromName`（`src/Styles.cpp:2993`）、`EDITLEXER.szExtensions`、`pLexArray` |
 | 深色主题下控件发白 | `DarkMode_ApplyToBars`（`src/DarkMode.cpp:1656`）、对应控件的 `WM_DRAWITEM` 分支 |
 | 中文界面没生效 | 释放目录是否存在 `locale\zh-Hans\Notepad5.dll`；`LoadLocalizedResourceDLL` 的两级查找顺序 |
@@ -620,7 +620,7 @@ The theme (follow system / light / dark) is driven by `IDM_VIEW_STYLE_THEME_SYST
 
 #### 5.5 Encoding and completion
 
-- `EditDetermineEncoding` (`src/EditEncoding.cpp:2377`) combines BOM, UTF-8/7 validity, the system charset detector and INI precedence; internal default is `CPI_GLOBAL_DEFAULT = CPI_UTF8`.
+- `EditDetermineEncoding` (`src/EditEncoding.cpp:2384`) combines BOM, UTF-8/7 validity, the system charset detector and INI precedence; internal default is `CPI_GLOBAL_DEFAULT = CPI_UTF8`. When the system ANSI code page accepts the text, `DetectLegacyEncoding` lets only CJK double-byte candidates (e.g. UHC 949) override it; single-byte candidates are used only after ANSI validation fails.
 - `EditCompleteWord` (`src/EditAutoC.cpp:1752`) and `EditAutoIndent` (2196) implement word-list completion and language-aware indentation.
 
 #### 5.6 Dark mode, dialogs, helpers
@@ -810,7 +810,7 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 
 | Symptom | Look at |
 | --- | --- |
-| Mojibake on open | `EditDetermineEncoding` (`src/EditEncoding.cpp:2377`), `NP2ENCODING`, default encoding in the ini |
+| Mojibake on open | `EditDetermineEncoding` (`src/EditEncoding.cpp:2384`), `NP2ENCODING`, default encoding in the ini |
 | A language does not highlight | `Style_SetLexerFromName` (`src/Styles.cpp:2993`), `EDITLEXER.szExtensions`, `pLexArray` |
 | Controls stay light in dark mode | `DarkMode_ApplyToBars` (`src/DarkMode.cpp:1656`), the control's `WM_DRAWITEM` branch |
 | Chinese UI does not appear | Is `locale\zh-Hans\Notepad5.dll` present in the version directory? Check the two-step lookup in `LoadLocalizedResourceDLL` |

@@ -127,7 +127,7 @@ Switch inside the program: **Settings → Language** offers System Language / En
 
 ### Automatic encoding detection
 - BOM-less **GB18030** is detected correctly; four-byte characters (e.g. `𠀀`) no longer show up as `\xNN`.
-- **Korean UHC / cp949**, whose bytes are also valid GBK, is settled by the system charset detector (MLang) instead of turning into mojibake.
+- **Korean UHC / cp949**, whose bytes are also valid GBK, is settled by the system charset detector (MLang) instead of turning into mojibake; when the system ANSI code page (GBK etc.) accepts the text only CJK double-byte candidates may override it, so single-byte pages such as Windows-1254 cannot hijack the file.
 - BOM-less UTF-16LE / BE, UTF-8, Big5, Shift-JIS and GBK are all detected by content.
 - The result is shown in the status bar and can be changed with *Save As*.
 

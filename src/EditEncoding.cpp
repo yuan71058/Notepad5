@@ -2336,7 +2336,7 @@ LPSTR RecodeAsUTF8(LPSTR lpData, DWORD *cbData, UINT codePage, DWORD flags) noex
 static const CLSID kCLSID_CMultiLanguage = { 0x275C23E2, 0x3747, 0x11D0, { 0x9F, 0xEA, 0x00, 0xAA, 0x00, 0x3F, 0x86, 0x46 } };
 static const IID kIID_IMultiLanguage2 = { 0xDCCFC164, 0x2B38, 0x11D2, { 0xB7, 0xEC, 0x00, 0xC0, 0x4F, 0x8F, 0x5D, 0x9A } };
 
-static int DetectLegacyEncoding(const char *lpData, int cbData, UINT acp) noexcept {
+static int DetectLegacyEncoding(const char *lpData, int cbData, UINT acp, bool ansiValid) noexcept {
 	static IMultiLanguage2 *pML = nullptr;
 	static bool bTried = false;
 	if (!bTried) {
@@ -2364,6 +2364,13 @@ static int DetectLegacyEncoding(const char *lpData, int cbData, UINT acp) noexce
 		}
 		const UINT codePage = info[i].nCodePage;
 		if (codePage == acp || codePage == CP_UTF8) {
+			continue;
+		}
+		// when the system ANSI code page accepted the text, only CJK DBCS
+		// candidates (e.g. Korean UHC 949) may override it; single-byte pages
+		// such as Windows-1254 often win MLang's score on short bilingual GBK
+		// text and would turn the whole file into mojibake
+		if (ansiValid && !IsDBCSCodePage(codePage) && codePage != 54936) {
 			continue;
 		}
 		const int iEncoding = Encoding_GetIndex(codePage);
@@ -2579,7 +2586,8 @@ int EditDetermineEncoding(LPCWSTR pszFile, char *lpData, DWORD cbData, int *enco
 	// the text may be in a legacy charset of another language, which is often
 	// still "valid" as ANSI and thus silently misdetected before this point
 	if (iEncoding == CPI_DEFAULT && (*encodingFlag & EncodingFlag_Binary) == 0) {
-		const int iLegacyEncoding = DetectLegacyEncoding(multiData, static_cast<int>(multiLen), acp);
+		const bool ansiValid = (*encodingFlag & EncodingFlag_Invalid) == 0;
+		const int iLegacyEncoding = DetectLegacyEncoding(multiData, static_cast<int>(multiLen), acp, ansiValid);
 		if (iLegacyEncoding > CPI_DEFAULT) {
 			return iLegacyEncoding;
 		}
