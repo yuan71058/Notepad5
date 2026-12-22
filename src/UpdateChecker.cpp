@@ -474,6 +474,7 @@ private:
 struct ManifestAsset {
 	std::wstring name;
 	std::wstring platform;
+	std::wstring variant;
 	std::wstring sha256;
 	std::wstring url;
 	unsigned long long size = 0;
@@ -565,6 +566,9 @@ bool ParseManifest(const std::wstring &json, Manifest &manifest, std::wstring &e
 			if (const auto *platform = item.GetString(L"platform")) {
 				asset.platform = *platform;
 			}
+			if (const auto *variant = item.GetString(L"variant")) {
+				asset.variant = *variant;
+			}
 			if (const auto *sha = item.GetString(L"sha256")) {
 				asset.sha256 = NormalizeSha256(*sha);
 			}
@@ -619,6 +623,16 @@ bool EndsWith(const std::wstring &text, LPCWSTR suffix) {
 	return text.size() >= len && text.compare(text.size() - len, len, suffix) == 0;
 }
 
+std::wstring GetCurrentVariant() {
+#if NP2_ENABLE_EMBED_LOCALE_DLL
+	return L"single";
+#elif NP2_DEFAULT_UILANGUAGE == 1033
+	return L"folder-en";
+#else
+	return L"folder-zh";
+#endif
+}
+
 bool SelectAsset(const Manifest &manifest, ManifestAsset &chosen, std::wstring &error) {
 #if defined(_WIN64)
 	const wchar_t *wantArch = L"win64";
@@ -631,20 +645,40 @@ bool SelectAsset(const Manifest &manifest, ManifestAsset &chosen, std::wstring &
 	const wchar_t *wantPlatform = L"win-x86";
 	const wchar_t *otherPlatform = L"win-x64";
 #endif
+	const std::wstring wantVariant = GetCurrentVariant();
 	int bestScore = -1;
 	for (const ManifestAsset &asset : manifest.assets) {
 		const std::wstring low = ToLowerAscii(asset.name);
 		if (!ContainsAscii(low, L"notepad5")) {
 			continue;
 		}
-		// The single-file package is the safest target: it works for both
-		// single-file and folder installations and needs no folder layout.
-		if (ContainsAscii(low, L"folder") || ContainsAscii(low, L"-zh") || ContainsAscii(low, L"-en")) {
-			continue;
-		}
 		const bool isZip = EndsWith(low, L".zip");
 		const bool isExe = EndsWith(low, L".exe");
 		if (!isZip && !isExe) {
+			continue;
+		}
+		std::wstring variant = ToLowerAscii(asset.variant);
+		if (variant.empty()) {
+			// Backward compatibility for manifests without a variant field.
+			const bool hasFolder = ContainsAscii(low, L"folder");
+			const bool hasZh = ContainsAscii(low, L"-zh");
+			const bool hasEn = ContainsAscii(low, L"-en");
+			if (hasFolder) {
+				if (hasZh) {
+					variant = L"folder-zh";
+				} else if (hasEn) {
+					variant = L"folder-en";
+				} else {
+					continue;
+				}
+			} else {
+				if (hasZh || hasEn) {
+					continue;
+				}
+				variant = L"single";
+			}
+		}
+		if (variant != wantVariant) {
 			continue;
 		}
 		int score = 0;
@@ -665,6 +699,7 @@ bool SelectAsset(const Manifest &manifest, ManifestAsset &chosen, std::wstring &
 		if (score > bestScore) {
 			bestScore = score;
 			chosen = asset;
+			chosen.variant = wantVariant;
 		}
 	}
 	if (bestScore < 0) {
@@ -1419,7 +1454,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Package,
     [Parameter(Mandatory = $true)][string]$Target,
     [Parameter(Mandatory = $true)][int]$ParentPid,
-    [Parameter(Mandatory = $true)][string]$LogPath
+    [Parameter(Mandatory = $true)][string]$LogPath,
+    [Parameter(Mandatory = $true)][string]$Variant
 )
 $ErrorActionPreference = 'Stop'
 function Write-Log([string]$Message) {
@@ -1427,12 +1463,22 @@ function Write-Log([string]$Message) {
         Add-Content -LiteralPath $LogPath -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $Message) -Encoding UTF8
     } catch { }
 }
+function Get-SafePath([string]$Base, [string]$Relative) {
+    $rel = $Relative -replace '/', '\'
+    if ([string]::IsNullOrEmpty($rel) -or $rel.EndsWith('\')) { return $null }
+    if ([IO.Path]::IsPathRooted($rel) -or $rel -match '(^|\\)\.\.(\\|$)') { throw "unsafe zip entry: $Relative" }
+    $baseFull = [IO.Path]::GetFullPath($Base).TrimEnd('\') + '\'
+    $full = [IO.Path]::GetFullPath((Join-Path $Base $rel))
+    if (-not $full.StartsWith($baseFull, [StringComparison]::OrdinalIgnoreCase)) { throw "unsafe zip entry: $Relative" }
+    return $full
+}
 $work = $null
 $staged = $null
 $backup = $Target + '.bak'
+$backupRoot = $null
 $replaced = $false
 try {
-    Write-Log "start package=$Package target=$Target pid=$ParentPid"
+    Write-Log "start package=$Package target=$Target pid=$ParentPid variant=$Variant"
     $deadline = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $deadline) {
         $proc = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
@@ -1447,53 +1493,118 @@ try {
     }
     $work = Join-Path (Split-Path -Parent $LogPath) ('work-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $work | Out-Null
+    $targetDir = Split-Path -Parent $Target
     $newFile = $Package
-    if ([IO.Path]::GetExtension($Package).ToLowerInvariant() -eq '.zip') {
+    if ($Variant -like 'folder*') {
+        if ([IO.Path]::GetExtension($Package).ToLowerInvariant() -ne '.zip') { throw 'folder package must be a zip archive' }
         Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $entries = @()
         $archive = [IO.Compression.ZipFile]::OpenRead($Package)
         try {
-            $entry = $archive.Entries | Where-Object { $_.FullName -ieq 'Notepad5.exe' } | Select-Object -First 1
-            if (-not $entry) { throw 'package does not contain Notepad5.exe' }
-            $newFile = Join-Path $work 'Notepad5.exe'
-            $inStream = $entry.Open()
-            try {
-                $outStream = [IO.File]::Create($newFile)
-                try { $inStream.CopyTo($outStream) } finally { $outStream.Dispose() }
-            } finally {
-                $inStream.Dispose()
+            foreach ($entry in $archive.Entries) {
+                $rel = $entry.FullName -replace '/', '\'
+                if ([string]::IsNullOrEmpty($rel) -or $rel.EndsWith('\')) { continue }
+                $dest = Get-SafePath $targetDir $rel
+                $stage = Get-SafePath $work $rel
+                if (-not $stage) { throw "unsafe zip entry: $($entry.FullName)" }
+                $stageDir = Split-Path -Parent $stage
+                if (-not (Test-Path -LiteralPath $stageDir)) { New-Item -ItemType Directory -Force -Path $stageDir | Out-Null }
+                $inStream = $entry.Open()
+                try {
+                    $outStream = [IO.File]::Create($stage)
+                    try { $inStream.CopyTo($outStream) } finally { $outStream.Dispose() }
+                } finally { $inStream.Dispose() }
+                $entries += [pscustomobject]@{ Relative = $rel; Dest = $dest; Stage = $stage }
             }
-        } finally {
-            $archive.Dispose()
+        } finally { $archive.Dispose() }
+        $required = @('Notepad5.exe', 'matepath.exe')
+        if ($Variant -ieq 'folder-zh') { $required += 'locale\zh-Hans\Notepad5.dll' }
+        foreach ($req in $required) {
+            if (-not ($entries | Where-Object { $_.Relative -ieq $req })) { throw "package missing $req" }
         }
-    }
-    if (-not (Test-Path -LiteralPath $newFile)) { throw "new program not found: $newFile" }
-    $targetDir = Split-Path -Parent $Target
-    $staged = Join-Path $targetDir ('Notepad5.new.' + $PID + '.tmp')
-    for ($i = 1; $i -le 10; $i++) {
-        try {
-            Copy-Item -LiteralPath $newFile -Destination $staged -Force
-            if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
-            if (Test-Path -LiteralPath $Target) { Move-Item -LiteralPath $Target -Destination $backup -Force }
+        $backupRoot = Join-Path $targetDir ('Notepad5.update-backup.' + $PID)
+        for ($attempt = 1; $attempt -le 10; $attempt++) {
+            if (Test-Path -LiteralPath $backupRoot) { Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction SilentlyContinue }
+            New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
+            $done = @()
             try {
-                Move-Item -LiteralPath $staged -Destination $Target -Force
-            } catch {
-                if (-not (Test-Path -LiteralPath $Target)) {
-                    if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $Target -Force -ErrorAction SilentlyContinue }
+                foreach ($item in $entries) {
+                    $destDir = Split-Path -Parent $item.Dest
+                    if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
+                    $existed = Test-Path -LiteralPath $item.Dest
+                    $stored = $null
+                    if ($existed) {
+                        $stored = Join-Path $backupRoot $item.Relative
+                        $storedDir = Split-Path -Parent $stored
+                        if (-not (Test-Path -LiteralPath $storedDir)) { New-Item -ItemType Directory -Force -Path $storedDir | Out-Null }
+                        Move-Item -LiteralPath $item.Dest -Destination $stored -Force
+                    }
+                    $done += [pscustomobject]@{ Dest = $item.Dest; Stored = $stored; Existed = $existed }
+                    Copy-Item -LiteralPath $item.Stage -Destination $item.Dest -Force
                 }
-                throw
+                $replaced = $true
+                break
+            } catch {
+                Write-Log ("folder replace attempt " + $attempt + " failed: " + $_.Exception.Message)
+                for ($i = $done.Count - 1; $i -ge 0; $i--) {
+                    $d = $done[$i]
+                    if ($d.Stored -and (Test-Path -LiteralPath $d.Stored)) {
+                        if (Test-Path -LiteralPath $d.Dest) { Remove-Item -LiteralPath $d.Dest -Force -ErrorAction SilentlyContinue }
+                        $destDir = Split-Path -Parent $d.Dest
+                        if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
+                        Move-Item -LiteralPath $d.Stored -Destination $d.Dest -Force -ErrorAction SilentlyContinue
+                    } elseif (-not $d.Existed -and (Test-Path -LiteralPath $d.Dest)) {
+                        Remove-Item -LiteralPath $d.Dest -Force -ErrorAction SilentlyContinue
+                    }
+                }
+                Start-Sleep -Milliseconds 500
             }
-            $replaced = $true
-            break
-        } catch {
-            Write-Log ("replace attempt " + $i + " failed: " + $_.Exception.Message)
-            Start-Sleep -Milliseconds 500
         }
+        if (-not $replaced) { throw 'could not replace folder files' }
+    } else {
+        if ([IO.Path]::GetExtension($Package).ToLowerInvariant() -eq '.zip') {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $archive = [IO.Compression.ZipFile]::OpenRead($Package)
+            try {
+                $entry = $archive.Entries | Where-Object { $_.FullName -ieq 'Notepad5.exe' } | Select-Object -First 1
+                if (-not $entry) { throw 'package does not contain Notepad5.exe' }
+                $newFile = Join-Path $work 'Notepad5.exe'
+                $inStream = $entry.Open()
+                try {
+                    $outStream = [IO.File]::Create($newFile)
+                    try { $inStream.CopyTo($outStream) } finally { $outStream.Dispose() }
+                } finally { $inStream.Dispose() }
+            } finally { $archive.Dispose() }
+        }
+        if (-not (Test-Path -LiteralPath $newFile)) { throw "new program not found: $newFile" }
+        $staged = Join-Path $targetDir ('Notepad5.new.' + $PID + '.tmp')
+        for ($i = 1; $i -le 10; $i++) {
+            try {
+                Copy-Item -LiteralPath $newFile -Destination $staged -Force
+                if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
+                if (Test-Path -LiteralPath $Target) { Move-Item -LiteralPath $Target -Destination $backup -Force }
+                try {
+                    Move-Item -LiteralPath $staged -Destination $Target -Force
+                } catch {
+                    if (-not (Test-Path -LiteralPath $Target)) {
+                        if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $Target -Force -ErrorAction SilentlyContinue }
+                    }
+                    throw
+                }
+                $replaced = $true
+                break
+            } catch {
+                Write-Log ("replace attempt " + $i + " failed: " + $_.Exception.Message)
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        if (-not $replaced) { throw 'could not replace target file' }
     }
-    if (-not $replaced) { throw 'could not replace target file' }
     Write-Log 'replace ok'
     Start-Process -FilePath $Target -WorkingDirectory $targetDir
     Start-Sleep -Milliseconds 800
     if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
+    if ($backupRoot -and (Test-Path -LiteralPath $backupRoot)) { Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $Package) { Remove-Item -LiteralPath $Package -Force -ErrorAction SilentlyContinue }
     Write-Log 'success'
 } catch {
@@ -1506,8 +1617,7 @@ try {
 } finally {
     if ($staged -and (Test-Path -LiteralPath $staged)) { Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue }
     if ($work -and (Test-Path -LiteralPath $work)) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
-}
-)PS";
+})PS";
 
 std::wstring QuoteArgument(const std::wstring &arg) {
 	std::wstring result = L"\"";
@@ -1553,7 +1663,7 @@ bool IsProgramFolderWritable(std::wstring &exePath) {
 	return true;
 }
 
-bool LaunchUpdateScript(const std::wstring &packagePath, std::wstring &error) {
+bool LaunchUpdateScript(const std::wstring &packagePath, const std::wstring &variant, std::wstring &error) {
 	std::wstring targetExe;
 	if (!IsProgramFolderWritable(targetExe)) {
 		error = UpdateString(IDS_UPDATE_WRITE_DENIED);
@@ -1592,7 +1702,8 @@ bool LaunchUpdateScript(const std::wstring &packagePath, std::wstring &error) {
 		+ L" -Package " + QuoteArgument(packagePath)
 		+ L" -Target " + QuoteArgument(targetExe)
 		+ L" -ParentPid " + std::to_wstring(GetCurrentProcessId())
-		+ L" -LogPath " + QuoteArgument(logPath);
+		+ L" -LogPath " + QuoteArgument(logPath)
+		+ L" -Variant " + QuoteArgument(variant);
 	STARTUPINFOW startupInfo{};
 	startupInfo.cb = sizeof(startupInfo);
 	startupInfo.dwFlags = STARTF_USESHOWWINDOW;
@@ -1721,7 +1832,7 @@ void ShowAvailableState(UpdateDialogState *state) {
 
 bool HandleInstallAction(UpdateDialogState *state) {
 	std::wstring error;
-	if (!LaunchUpdateScript(state->downloadedFile, error)) {
+	if (!LaunchUpdateScript(state->downloadedFile, state->check.asset.variant, error)) {
 		SetDlgText(state->hwnd, IDC_UPDATE_STATUS,
 			FormatUpdateString1(IDS_UPDATE_LAUNCH_FAILED, error.c_str()));
 		return false;

@@ -1,23 +1,57 @@
 {
   "app": "notepad5",
-  "version": "26.28.6496",
+  "version": "26.29.6496",
   "channel": "stable",
-  "tag": "v26.28.6496",
-  "notes": "新增「帮助 → 检查更新」自动更新；合入上游 r6496 的 HTML/CSS 关键字表、Scintilla 5.7.0 与暗色模式修复。",
+  "tag": "v26.29.6496",
+  "notes": "「检查更新」支持目录版整包自动更新：按当前构建形态（单文件 / 中文目录 / 英文目录）选择对应安装包，整包解压替换运行文件并保留用户配置；同步更新 6 个发布资产。",
   "assets": [
     {
-      "name": "Notepad5-v26.28.6496-win64.zip",
+      "name": "Notepad5-v26.29.6496-win64.zip",
       "platform": "win-x64",
-      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.28.6496/Notepad5-v26.28.6496-win64.zip",
-      "sha256": "ddbc6f267837178ebd4591d31bb120e0abe00a099eb3c9e244c92da69d334e3a",
-      "size": 1868445
+      "variant": "single",
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win64.zip",
+      "sha256": "cf03e56f9d0fd3ba845e30c2f7ec92164746209a490beb47a70258ff71e6e955",
+      "size": 1871205
     },
     {
-      "name": "Notepad5-v26.28.6496-win32.zip",
+      "name": "Notepad5-v26.29.6496-win64-zh-folder.zip",
+      "platform": "win-x64",
+      "variant": "folder-zh",
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win64-zh-folder.zip",
+      "sha256": "ec6ae13caab34dd8b41fd62acf4b7d4aea46cbf5a0e708e916bd493bda033866",
+      "size": 1872483
+    },
+    {
+      "name": "Notepad5-v26.29.6496-win64-en-folder.zip",
+      "platform": "win-x64",
+      "variant": "folder-en",
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win64-en-folder.zip",
+      "sha256": "ebb82a51deb6d453cb0ad9452db4095f2c77b0b915dd40ebd686b735d820bac1",
+      "size": 1776502
+    },
+    {
+      "name": "Notepad5-v26.29.6496-win32.zip",
       "platform": "win-x86",
-      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.28.6496/Notepad5-v26.28.6496-win32.zip",
-      "sha256": "b67e9ad03a1ce1a631685db0588721c0604a8c9789807598e0669c6bbced65b5",
-      "size": 2005842
+      "variant": "single",
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win32.zip",
+      "sha256": "a3bc8d11ee7b7794f42cc45f7e7996163759c35e8c2ccdc940c522c9db035f1d",
+      "size": 2009059
+    },
+    {
+      "name": "Notepad5-v26.29.6496-win32-zh-folder.zip",
+      "platform": "win-x86",
+      "variant": "folder-zh",
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win32-zh-folder.zip",
+      "sha256": "c04938b6398c3d5b8c9095a8cc82d1aa4953bee9b2c1f97794818c59d6af13c2",
+      "size": 2009802
+    },
+    {
+      "name": "Notepad5-v26.29.6496-win32-en-folder.zip",
+      "platform": "win-x86",
+      "variant": "folder-en",
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win32-en-folder.zip",
+      "sha256": "0f8c8007f9c6ec9ef032c9fa591856a5793334b0b83db13f8ad803b331f1111a",
+      "size": 1913737
     }
   ]
 }

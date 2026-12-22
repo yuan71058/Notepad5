@@ -53,17 +53,17 @@ Every package carries the same features; pick whichever packaging you prefer.
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.28.6496-win64.zip` | x64 | single-file build, recommended |
-| `Notepad5-v26.28.6496-win32.zip` | x86 | single-file build for 32-bit Windows |
+| `Notepad5-v26.29.6496-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.29.6496-win32.zip` | x86 | single-file build for 32-bit Windows |
 
 **Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; two language flavours:
 
 | Package | Arch | UI language |
 | --- | :---: | --- |
-| `Notepad5-v26.28.6496-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
-| `Notepad5-v26.28.6496-win32-zh-folder.zip` | x86 | **Chinese**, same |
-| `Notepad5-v26.28.6496-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
-| `Notepad5-v26.28.6496-win32-en-folder.zip` | x86 | **English**, same |
+| `Notepad5-v26.29.6496-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.29.6496-win32-zh-folder.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.29.6496-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.29.6496-win32-en-folder.zip` | x86 | **English**, same |
 
 Want a bilingual folder build (follows the system language)? Compile it yourself with `build\singlefile_build.ps1 -Layout folder`; it is not published.
 
@@ -94,8 +94,8 @@ Switch inside the program: **Settings → Language** offers System Language / En
 
 ### Check for Updates (auto-update)
 - **Help → Check for &Updates...**: reads `latest.json` from the root of the `yuan71058/Notepad5` repository (trying built-in GitHub raw mirrors and a Gitee raw fallback in order), compares numeric version parts, and shows release notes and package size when a newer version exists.
-- Downloads the single-file zip for the running architecture (`platform` is `win-x64` / `win-x86` in the manifest); GitHub URLs are expanded through accelerator mirrors and support resume, cancel and retry. **SHA-256 is enforced** after download; a mismatch deletes the file and tries the next candidate.
-- After verification a detached PowerShell script waits for the editor to exit, backs up and replaces `Notepad5.exe`, restarts the new build, and rolls back if replacement fails. A read-only program folder is rejected before exit.
+- Downloads the package matching the running build shape (`variant` is `single`, `folder-zh` or `folder-en`; `platform` is `win-x64` / `win-x86` in the manifest); GitHub URLs are expanded through accelerator mirrors and support resume, cancel and retry. **SHA-256 is enforced** after download; a mismatch deletes the file and tries the next candidate.
+- After verification a detached PowerShell script waits for the editor to exit: the single-file build backs up and replaces `Notepad5.exe`; folder builds unpack and replace `Notepad5.exe`, `matepath.exe` and the locale DLLs as a package while preserving `Notepad5.ini` and other user files, rolling back on failure and restarting. A read-only program folder is rejected before exit.
 - Full details (manifest URLs, `latest.json` schema, release workflow, debugging and troubleshooting): [doc/check-for-updates.md](doc/check-for-updates.md).
 
 ### UI language
@@ -226,7 +226,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # doc\release-notes-<ver>.md, when present, is copied to build\release\发布说明-<ver>.md
 # packing also creates an annotated tag v<ver> at HEAD and pushes it to origin (Gitee)
 # and github (GitHub); an existing tag is not moved (-Retag forces it, -NoTag skips)
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.28.6496 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.29.6496 -Arch all -Layout langs
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.

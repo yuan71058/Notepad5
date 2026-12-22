@@ -2,9 +2,9 @@
 
 一份文档，中文在前、English follows — 两份内容一一对应，改一处就改另一处。
 
-版本 `26.28.6496`（上游 `r6496`，`VERSION_HASH f67bde2`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
+版本 `26.29.6496`（上游 `r6496`，`VERSION_HASH f67bde2`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
 
-One document: the Chinese edition comes first, the English edition is the translation of the same text. Version `26.28.6496` (upstream `r6496`, `VERSION_HASH f67bde2`); all paths are relative to the repository root and line numbers will drift as code changes.
+One document: the Chinese edition comes first, the English edition is the translation of the same text. Version `26.29.6496` (upstream `r6496`, `VERSION_HASH f67bde2`); all paths are relative to the repository root and line numbers will drift as code changes.
 
 ---
 
@@ -319,12 +319,12 @@ build\singlefile_build.ps1 x64   -Layout folder -UILanguage en   # 目录版（�
 #### 7.3 打包
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.28.6496 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.29.6496 -Arch all -Layout langs
 ```
 
 `-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all` / `langs`，决定打哪几种包。发布用的是 `langs`：每架构三套，单文件版 `Notepad5-<ver>-win64.zip`、中文目录版 `Notepad5-<ver>-win64-zh-folder.zip`、英文目录版 `Notepad5-<ver>-win64-en-folder.zip`（win32 同理），共 6 个 zip（12 个文件）。`all` 与 `both` 都只指单文件版 + 双语目录版（每架构 2 个），因为 `singlefile_build.ps1` 只产出 `Folder_<arch>`，没有 `Folder_<arch>_zh` / `_en` 的编译产物时不能打；双语目录版也不随发布提供（编号后缀的目录名分别是 `_zh`/`_en`，zip 名用 `-zh-folder`/`-en-folder` 前缀）。
 
-单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.28.6496`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
+单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.29.6496`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
 
 打包脚本还会检查输出目录里的 `Notepad5.exe` 是否比 `src\` / `matepath\src\` / `locale\` 里最新的源文件更旧，旧了就报错并打印重编命令——避免把旧二进制打进新包。
 
@@ -396,8 +396,8 @@ classDiagram
 
 - 实现：`src/UpdateChecker.cpp` / `src/UpdateChecker.h`；菜单命令 `IDM_HELP_CHECK_UPDATE` 在 `src/Notepad4.cpp` 的 `MsgCommand` 中打开 `IDD_UPDATE` 对话框。
 - 清单源：`kUpdateManifestUrls` 指向 `yuan71058/Notepad5` 仓库根目录 `latest.json` 的 GitHub raw 镜像、GitHub raw 直连、GitHub Release `latest/download/latest.json` 与 Gitee raw 备源；测试时可用环境变量 `NOTEPAD5_UPDATE_MANIFEST_URL` 覆盖。
-- 清单格式：`version`、`notes`、`assets[{name, platform, url, sha256, size}]`；`platform` 必须用 `win-x64` / `win-x86`，文件名必须含 `notepad5` 且不能含 `folder` / `-zh` / `-en`；平台/名称匹配最高分、SHA-256 必填。
-- 流程：清单回退 → 数字版本比较 → 资产选择 → `%TEMP%\Notepad5-update\` 断点下载（GitHub 链接自动展开 `kUpdateMirrors`）→ 强制 SHA-256 校验 → 写 `apply-update.ps1` 等待退出、用 `Notepad5.exe.bak` 备份替换并重启，失败回滚。
+- 清单格式：`version`、`notes`、`assets[{name, platform, variant, url, sha256, size}]`；`platform` 用 `win-x64` / `win-x86`，`variant` 为 `single` / `folder-zh` / `folder-en`；文件名必须含 `notepad5`。程序按当前构建形态（单文件 / 中文目录 / 英文目录）精确匹配 `variant`（缺省时按旧文件名规则兼容单文件），再按架构/平台最高分选择，SHA-256 必填。
+- 流程：清单回退 → 数字版本比较 → 资产选择 → `%TEMP%\Notepad5-update\` 断点下载（GitHub 链接自动展开 `kUpdateMirrors`）→ 强制 SHA-256 校验 → 写 `apply-update.ps1` 等待退出。单文件版备份替换 `Notepad5.exe`；目录版校验 zip 路径与必需文件后解压整包，用 `Notepad5.update-backup.<PID>` 备份并替换 `Notepad5.exe`、`matepath.exe`、语言 DLL，保留 `Notepad5.ini` 和其他用户文件；失败回滚并重启。
 - 完整字段说明、发布步骤、测试与排查见 `doc/check-for-updates.md`。
 
 ### 10. 排查索引
@@ -414,14 +414,14 @@ classDiagram
 | 预览内容不刷新 | `PreviewRender`（3851）是否被调用、`MdPreviewRender()` 的返回 |
 | 「全部保存」灰着 | `TabsAnyModified()` 的结果（`MsgInitMenu`，5725） |
 | 「浏览」打不开 | `TryBrowseFile`（`src/Edit.cpp:6774`）的释放失败提示、版本目录写权限 |
-| 检查更新失败 / 下载 404 / 找不到可用包 | `latest.json` 的 `version`、`assets[].platform`（`win-x64` / `win-x86`）、`url`、`sha256`；Release 附件是否已上传；见 `doc/check-for-updates.md` |
-| 更新替换失败 / 重启异常 | `%TEMP%\Notepad5-update\apply-update.log`；程序目录写权限和 `Notepad5.exe.bak` 回滚记录 |
+| 检查更新失败 / 下载 404 / 找不到可用包 | `latest.json` 的 `version`、`assets[].platform`（`win-x64` / `win-x86`）、`assets[].variant`（与当前程序形态匹配）、`url`、`sha256`；Release 附件是否已上传；见 `doc/check-for-updates.md` |
+| 更新替换失败 / 重启异常 | `%TEMP%\Notepad5-update\apply-update.log`；程序目录写权限、单文件版 `Notepad5.exe.bak` 与目录版 `Notepad5.update-backup.<PID>` 回滚记录 |
 | 打包哈希每次都变 | 归档时间戳是否被钉死、`-mtc/-mta` 是否关闭 |
 
 ### 11. 文档地图
 
 - `readme.md` / `readme.en.md`：功能、升级、构建入口。
-- `doc/release-notes-v26.28.6496.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
+- `doc/release-notes-v26.29.6496.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
 - `doc/check-for-updates.md`：检查更新 / 自动更新配置、清单格式与发布流程。
 - 英文版在本文件下半部分（`## English`）。
 - `doc/release.md`：上游版本历史与系统要求（上游视角，本分支的发布说明另发）。
@@ -744,12 +744,12 @@ The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mi
 #### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.28.6496 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.29.6496 -Arch all -Layout langs
 ```
 
 `-Layout` takes `embedded`, `folder`, `folder-zh`, `folder-en`, `both`, `all` or `langs`. Shipping uses `langs`: three packages per architecture — single-file `Notepad5-<ver>-win64.zip`, Chinese folder `Notepad5-<ver>-win64-zh-folder.zip`, English folder `Notepad5-<ver>-win64-en-folder.zip` (win32 likewise) — six zips, twelve files. `all` and `both` mean single-file plus the bilingual folder build only (two per architecture), because `singlefile_build.ps1` produces just `Folder_<arch>`; without `Folder_<arch>_zh` / `_en` output there is nothing to pack. The bilingual folder build is not published either (output folders carry the `_zh` / `_en` suffix, zip names the `-zh-folder` / `-en-folder` one).
 
-Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.28.6496`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
+Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.29.6496`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
 
 The pack script also refuses to run when `Notepad5.exe` in the output folder is older than the newest file under `src\`, `matepath\src\` or `locale\`, printing the rebuild command instead — that guard exists because a stale embedded binary once shipped with a fixed bug missing.
 
@@ -821,8 +821,8 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 
 - Implementation: `src/UpdateChecker.cpp` / `src/UpdateChecker.h`; menu command `IDM_HELP_CHECK_UPDATE` in `src/Notepad4.cpp` (`MsgCommand`) opens the `IDD_UPDATE` dialog.
 - Manifest sources: `kUpdateManifestUrls` points at `latest.json` in the root of `yuan71058/Notepad5` (GitHub raw mirrors, raw GitHub, GitHub Release `latest/download/latest.json`, and a Gitee raw fallback); tests can override with the `NOTEPAD5_UPDATE_MANIFEST_URL` environment variable.
-- Manifest schema: `version`, `notes`, `assets[{name, platform, url, sha256, size}]`; `platform` must be `win-x64` / `win-x86`, asset names must contain `notepad5` and must not contain `folder` / `-zh` / `-en`; highest name/platform score wins and SHA-256 is mandatory.
-- Flow: manifest fallback → numeric version compare → asset selection → resumable download under `%TEMP%\Notepad5-update\` (GitHub URLs expanded through `kUpdateMirrors`) → mandatory SHA-256 check → generated `apply-update.ps1` waits for exit, backs up to `Notepad5.exe.bak`, replaces and restarts, rolling back on failure.
+- Manifest schema: `version`, `notes`, `assets[{name, platform, variant, url, sha256, size}]`; `platform` is `win-x64` / `win-x86` and `variant` is `single` / `folder-zh` / `folder-en`; asset names must contain `notepad5`. The updater matches the running build's variant (falling back to the legacy filename heuristic when `variant` is absent) and then picks the highest architecture/platform score; SHA-256 is mandatory.
+- Flow: manifest fallback → numeric version compare → asset selection → resumable download under `%TEMP%\Notepad5-update\` (GitHub URLs expanded through `kUpdateMirrors`) → mandatory SHA-256 check → generated `apply-update.ps1` waits for exit. Single-file updates back up and replace `Notepad5.exe`; folder updates validate zip paths and required files, unpack the full package, back up under `Notepad5.update-backup.<PID>` and replace `Notepad5.exe`, `matepath.exe` and locale DLLs while preserving `Notepad5.ini` and other user files, rolling back on failure and restarting.
 - Full schema, release steps, debugging and troubleshooting: `doc/check-for-updates.md`.
 
 ### 10. Troubleshooting index
@@ -839,14 +839,14 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 | Preview does not refresh | Whether `PreviewRender` (3851) runs, and what `MdPreviewRender()` returns |
 | *Save All* stays greyed out | The result of `TabsAnyModified()` (`MsgInitMenu`, 5725) |
 | Browse does nothing | Failure path of `TryBrowseFile` (`src/Edit.cpp:6774`), write permission on the version directory |
-| Check for Updates fails / download 404 / no matching asset | `version`, `assets[].platform` (`win-x64` / `win-x86`), `url`, `sha256` in `latest.json`; whether the Release assets were uploaded; see `doc/check-for-updates.md` |
-| Update replacement fails / restart looks wrong | `%TEMP%\Notepad5-update\apply-update.log`; program-folder write permission and `Notepad5.exe.bak` rollback path |
+| Check for Updates fails / download 404 / no matching asset | `version`, `assets[].platform` (`win-x64` / `win-x86`), `assets[].variant` (must match the running build shape), `url`, `sha256` in `latest.json`; whether the Release assets were uploaded; see `doc/check-for-updates.md` |
+| Update replacement fails / restart looks wrong | `%TEMP%\Notepad5-update\apply-update.log`; program-folder write permission and rollback paths `Notepad5.exe.bak` (single-file) or `Notepad5.update-backup.<PID>` (folder) |
 | Package hash changes every run | Pinned entry timestamps and `-mtc/-mta` on the 7-Zip command line |
 
 ### 11. Documentation map
 
 - `readme.md` / `readme.en.md`: features, upgrading, build entry points.
-- `doc/release-notes-v26.28.6496.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
+- `doc/release-notes-v26.29.6496.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
 - `doc/check-for-updates.md`: Check for Updates / auto-update configuration, manifest schema and release workflow.
 - Chinese version of this document: `CODE_WIKI.md`.
 - `doc/release.md`: upstream version history and system requirements (upstream view).

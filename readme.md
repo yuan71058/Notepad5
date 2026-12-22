@@ -53,17 +53,17 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.28.6496-win64.zip` | x64 | 单文件版，推荐 |
-| `Notepad5-v26.28.6496-win32.zip` | x86 | 单文件版，给 32 位系统 |
+| `Notepad5-v26.29.6496-win64.zip` | x64 | 单文件版，推荐 |
+| `Notepad5-v26.29.6496-win32.zip` | x86 | 单文件版，给 32 位系统 |
 
 **目录版**——`matepath.exe`（及中文 DLL）就在 exe 旁边，运行期不写用户目录；按默认界面语言分两种：
 
 | 包 | 架构 | 界面语言 |
 | --- | :---: | --- |
-| `Notepad5-v26.28.6496-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
-| `Notepad5-v26.28.6496-win32-zh-folder.zip` | x86 | **中文**，同上 |
-| `Notepad5-v26.28.6496-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
-| `Notepad5-v26.28.6496-win32-en-folder.zip` | x86 | **英文**，同上 |
+| `Notepad5-v26.29.6496-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
+| `Notepad5-v26.29.6496-win32-zh-folder.zip` | x86 | **中文**，同上 |
+| `Notepad5-v26.29.6496-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
+| `Notepad5-v26.29.6496-win32-en-folder.zip` | x86 | **英文**，同上 |
 
 想要「目录版 + 跟随系统语言」的双语目录版，用 `build\singlefile_build.ps1 -Layout folder` 自行编译，不随发布提供。
 
@@ -93,8 +93,8 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 ### 检查更新（自动更新）
 - **帮助 → 检查更新(&U)...**：从 `yuan71058/Notepad5` 仓库根目录的 `latest.json` 读取清单（内置 GitHub raw 镜像与 Gitee raw 备源依次回退），按数字版本号比较；发现新版本时显示更新说明与包大小。
-- 下载自动选择当前架构的单文件版 zip（清单里 `platform` 为 `win-x64` / `win-x86`），GitHub 链接自动套用加速镜像并支持断点续传、取消与重试；下载完成后**强制校验 SHA-256**，校验失败会删除并尝试下一个候选地址。
-- 校验通过后由独立 PowerShell 脚本等待程序退出，备份旧 `Notepad5.exe`、替换并重启；替换失败自动回滚。程序目录不可写时会在退出前提示。
+- 下载自动选择与当前形态匹配的包（单文件版 `variant: single`、中文目录版 `folder-zh`、英文目录版 `folder-en`，`platform` 为 `win-x64` / `win-x86`），GitHub 链接自动套用加速镜像并支持断点续传、取消与重试；下载完成后**强制校验 SHA-256**，校验失败会删除并尝试下一个候选地址。
+- 校验通过后由独立 PowerShell 脚本等待程序退出：单文件版备份并替换 `Notepad5.exe`；目录版整包解压替换 `Notepad5.exe`、`matepath.exe` 与语言 DLL，保留 `Notepad5.ini` 和其他用户文件，失败自动回滚并重启。程序目录不可写时会在退出前提示。
 - 完整配置（清单地址、`latest.json` 字段、发布流程、调试和排查）：[doc/check-for-updates.md](doc/check-for-updates.md)。
 
 ### 界面语言
@@ -225,7 +225,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # 若 doc\release-notes-<版本>.md 存在，会一并复制成 build\release\发布说明-<版本>.md
 # 打完包会在 HEAD 建附注 tag v<版本> 并推送到 origin(Gitee) 与 github(GitHub)
 # 同名 tag 已存在时不移动（-Retag 强制移动，-NoTag 跳过）
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.28.6496 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.29.6496 -Arch all -Layout langs
 ```
 
 脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：每种布局（含语言变体）每个架构编一套目标文件，因为内嵌开关与默认语言不同、不能共用；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，单文件版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL，英文版不放），靠 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>` 走读取与默认语言路径。所有布局都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。
