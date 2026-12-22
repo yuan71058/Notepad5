@@ -441,6 +441,9 @@
     <ClCompile Include="..\..\src\MarkdownPreview.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\UpdateChecker.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\Helpers.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

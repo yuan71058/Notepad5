@@ -792,6 +792,8 @@ BEGIN
 	END
 	POPUP "帮助(&H)"
 	BEGIN
+		MENUITEM "检查更新(&U)...",				IDM_HELP_CHECK_UPDATE
+		MENUITEM SEPARATOR
 		MENUITEM "最新发布版本(&R)",				IDM_HELP_LATEST_RELEASE
 		MENUITEM "问题反馈(&I)",					IDM_HELP_REPORT_ISSUE
 		MENUITEM SEPARATOR
@@ -1105,6 +1107,18 @@ BEGIN
     CONTROL         "",IDC_SCI_PAGE_LINK,"SysLink",WS_TABSTOP,45,128,94,10
     LTEXT           "项目地址:",IDC_STATIC,142,100,180,8
     CONTROL         "",IDC_GITEE_LINK,"SysLink",WS_TABSTOP,142,108,180,10
+END
+IDD_UPDATE DIALOGEX 0, 0, 312, 176
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "检查更新"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "",IDC_UPDATE_HEADLINE,12,12,288,12
+    LTEXT           "",IDC_UPDATE_STATUS,12,28,288,20
+    EDITTEXT        IDC_UPDATE_NOTES,12,52,288,76,ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL
+    CONTROL         "",IDC_UPDATE_PROGRESS,"msctls_progress32",WS_BORDER,12,136,288,10
+    PUSHBUTTON      "下载并安装",IDC_UPDATE_ACTION,148,152,100,16
+    PUSHBUTTON      "关闭",IDCANCEL,254,152,46,16
 END
 IDD_FINDINFILES DIALOGEX 0, 0, 300, 132
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
@@ -1834,6 +1848,31 @@ BEGIN
     IDS_PANE_PREVIEW_TITLE  "Markdown 预览"
     IDS_PREVIEW_ONLY  "仅显示预览"
     IDS_TAB_REPLACE_ALL     "替换了 %s 处，涉及 %s 个标签。"
+    IDS_UPDATE_TITLE        "检查更新"
+    IDS_UPDATE_CHECKING     "正在检查更新..."
+    IDS_UPDATE_UP_TO_DATE   "当前已是最新版本（%s）。"
+    IDS_UPDATE_AVAILABLE    "发现新版本 %s（当前版本 %s）。"
+    IDS_UPDATE_PACKAGE_SIZE "安装包大小：%s"
+    IDS_UPDATE_NO_NOTES     "（无更新说明）"
+    IDS_UPDATE_DOWNLOADING  "正在下载 %s..."
+    IDS_UPDATE_VERIFIED     "下载完成并通过 SHA-256 校验。点击“立即重启并更新”完成安装。"
+    IDS_UPDATE_CHECK_FAILED "检查更新失败：%s"
+    IDS_UPDATE_FAILED       "更新失败：%s"
+    IDS_UPDATE_WRITE_DENIED "程序所在目录不可写，请以管理员身份运行 Notepad5 后重试。"
+    IDS_UPDATE_LAUNCH_FAILED "无法启动更新程序：%s"
+    IDS_UPDATE_CANCELING    "正在取消..."
+    IDS_UPDATE_BTN_DOWNLOAD "下载并安装"
+    IDS_UPDATE_BTN_INSTALL  "立即重启并更新"
+    IDS_UPDATE_BTN_RETRY    "重试"
+    IDS_UPDATE_BTN_CLOSE    "关闭"
+    IDS_UPDATE_BTN_CANCEL   "取消"
+    IDS_UPDATE_ERR_NETWORK  "无法连接更新服务器"
+    IDS_UPDATE_ERR_PARSE    "更新清单格式无效"
+    IDS_UPDATE_ERR_NO_ASSET "更新清单中没有适用于当前系统的安装包"
+    IDS_UPDATE_ERR_NO_SHA   "更新清单缺少此安装包的 SHA-256 校验值"
+    IDS_UPDATE_ERR_DOWNLOAD "下载失败"
+    IDS_UPDATE_ERR_SHA      "SHA-256 校验失败"
+    IDS_UPDATE_ERR_MANIFEST_VERSION "更新清单缺少版本号"
     IDS_FILTER_ALL          "所有文件(*.*)|*.*|"
     IDS_FILTER_EXE          "可执行文件(*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|所有文件(*.*)|*.*|"
 END

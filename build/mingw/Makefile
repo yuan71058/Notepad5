@@ -10,7 +10,7 @@ export CPPFLAGS += -D_WINDOWS -DNOMINMAX -DWIN32_LEAN_AND_MEAN -DSTRICT_TYPED_IT
 export CFLAGS += -std=gnu17 -municode -Wall -Wextra -Wshadow -Wimplicit-fallthrough -Wformat=2 -Wundef $(if $(CLANG),-Wcomma,)
 export CXXFLAGS += -std=gnu++20 -municode -Wall -Wextra -Wshadow -Wimplicit-fallthrough -Wformat=2 -Wundef $(if $(CLANG),-Wcomma,)
 export LDFLAGS += -mwindows -municode
-export LDLIBS += -lkernel32 -luser32 -lgdi32 -lcomctl32 -lcomdlg32 -ladvapi32 -lshlwapi \
+export LDLIBS += -lkernel32 -luser32 -lgdi32 -lcomctl32 -lcomdlg32 -ladvapi32 -lshlwapi -lwinhttp \
 	-lshell32 -lole32 -loleaut32 -luuid -luxtheme
 export RCFLAGS += -DRC_INVOKED -DUNICODE -D_UNICODE
 

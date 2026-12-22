@@ -792,6 +792,8 @@ BEGIN
 	POPUP "&Справка"
 	BEGIN
 		MENUITEM "&Домашняя страница проекта",								IDM_HELP_PROJECT_HOME
+		MENUITEM "Проверить &обновления...",				IDM_HELP_CHECK_UPDATE
+		MENUITEM SEPARATOR
 		MENUITEM "&Новейшая версия",									IDM_HELP_LATEST_RELEASE
 		MENUITEM "Новейшая &сборка",									IDM_HELP_LATEST_BUILD
 		MENUITEM "Сообщить о &проблеме",								IDM_HELP_REPORT_ISSUE
@@ -1104,6 +1106,18 @@ BEGIN
     CONTROL         "",IDC_EMAIL_LINK,"SysLink",WS_TABSTOP,45,108,94,10
     LTEXT           "Сайт &Scintilla:",IDC_STATIC,45,120,94,8
     CONTROL         "",IDC_SCI_PAGE_LINK,"SysLink",WS_TABSTOP,45,128,94,10
+END
+IDD_UPDATE DIALOGEX 0, 0, 312, 176
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Check for Updates"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "",IDC_UPDATE_HEADLINE,12,12,288,12
+    LTEXT           "",IDC_UPDATE_STATUS,12,28,288,20
+    EDITTEXT        IDC_UPDATE_NOTES,12,52,288,76,ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL
+    CONTROL         "",IDC_UPDATE_PROGRESS,"msctls_progress32",WS_BORDER,12,136,288,10
+    PUSHBUTTON      "Download and Install",IDC_UPDATE_ACTION,148,152,100,16
+    PUSHBUTTON      "Close",IDCANCEL,254,152,46,16
 END
 IDD_FINDINFILES DIALOGEX 0, 0, 300, 132
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
@@ -1777,6 +1791,31 @@ BEGIN
     IDS_PRINTFILE           "Печать страницы %s..."
     IDS_SAVINGSETTINGS      "Сохранение настроек..."
     IDS_LINKDESCRIPTION     "Редактировать в Notepad&5"
+    IDS_UPDATE_TITLE        "Check for Updates"
+    IDS_UPDATE_CHECKING     "Checking for updates..."
+    IDS_UPDATE_UP_TO_DATE   "You are already using the latest version (%s)."
+    IDS_UPDATE_AVAILABLE    "A new version is available: %s (current version: %s)."
+    IDS_UPDATE_PACKAGE_SIZE "Package size: %s"
+    IDS_UPDATE_NO_NOTES     "(No release notes.)"
+    IDS_UPDATE_DOWNLOADING  "Downloading %s..."
+    IDS_UPDATE_VERIFIED     "Download complete and SHA-256 verified. Click Restart and Update to finish."
+    IDS_UPDATE_CHECK_FAILED "Update check failed: %s"
+    IDS_UPDATE_FAILED       "Update failed: %s"
+    IDS_UPDATE_WRITE_DENIED "The program folder is not writable. Restart Notepad5 as administrator and try again."
+    IDS_UPDATE_LAUNCH_FAILED "Could not start the updater: %s"
+    IDS_UPDATE_CANCELING    "Cancelling..."
+    IDS_UPDATE_BTN_DOWNLOAD "Download and Install"
+    IDS_UPDATE_BTN_INSTALL  "Restart and Update"
+    IDS_UPDATE_BTN_RETRY    "Retry"
+    IDS_UPDATE_BTN_CLOSE    "Close"
+    IDS_UPDATE_BTN_CANCEL   "Cancel"
+    IDS_UPDATE_ERR_NETWORK  "Could not reach the update server."
+    IDS_UPDATE_ERR_PARSE    "The update manifest is invalid."
+    IDS_UPDATE_ERR_NO_ASSET "No package in the update manifest matches this system."
+    IDS_UPDATE_ERR_NO_SHA   "The update manifest has no SHA-256 checksum for this package."
+    IDS_UPDATE_ERR_DOWNLOAD "Download failed."
+    IDS_UPDATE_ERR_SHA      "SHA-256 verification failed."
+    IDS_UPDATE_ERR_MANIFEST_VERSION "The update manifest has no version number."
     IDS_FILTER_ALL          "Все файлы (*.*)|*.*|"
     IDS_FILTER_EXE          "Исполняемые файлы (*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|Все файлы (*.*)|*.*|"
 END

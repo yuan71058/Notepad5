@@ -42,6 +42,7 @@
 #include "resource.h"
 #include "VimMode.h"
 #include "MarkdownPreview.h"
+#include "UpdateChecker.h"
 
 //! show code folding level and state on line number margin
 #define NP2_DEBUG_CODE_FOLDING		0
@@ -8280,6 +8281,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 	case IDM_HELP_ABOUT:
 		// EditDumpDocumentStyledText(szCurFile);
 		ThemedDialogBox(g_hInstance, MAKEINTRESOURCE(IDD_ABOUT), hwnd, AboutDlgProc);
+		break;
+
+	case IDM_HELP_CHECK_UPDATE:
+		if (CheckForUpdatesDlg(hwnd)) {
+			DestroyWindow(hwnd);
+		}
 		break;
 
 	case IDM_CMDLINE_HELP:

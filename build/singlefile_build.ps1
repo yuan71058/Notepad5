@@ -100,7 +100,7 @@ $rcf  = @('-c', '65001', '-O', 'coff', '-DRC_INVOKED', '-DUNICODE', '-D_UNICODE'
 $ldf  = @('-mwindows', '-municode', '-s', '-O2', '-static', '-Wl,--gc-sections',
           '-ffast-math', '-fno-rtti', '-fomit-frame-pointer', '-flto',
           '-Wl,--major-os-version,6', '-Wl,--minor-os-version,0', '-Wl,--subsystem,windows:6.00') + $archFlags
-$libs = @('-lkernel32', '-luser32', '-lgdi32', '-lcomctl32', '-lcomdlg32', '-ladvapi32', '-lshlwapi',
+$libs = @('-lkernel32', '-luser32', '-lgdi32', '-lcomctl32', '-lcomdlg32', '-ladvapi32', '-lshlwapi', '-lwinhttp',
           '-lshell32', '-lole32', '-loleaut32', '-luuid', '-luxtheme', '-limm32')
 
 if (-not (Test-Path $scintillaLib)) { throw "missing $scintillaLib - build scintilla first" }

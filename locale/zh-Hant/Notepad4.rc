@@ -791,6 +791,8 @@ BEGIN
 	POPUP "說明(&H)"
 	BEGIN
 		MENUITEM "專案首頁(&H)",				IDM_HELP_PROJECT_HOME
+		MENUITEM "檢查更新(&U)...",				IDM_HELP_CHECK_UPDATE
+		MENUITEM SEPARATOR
 		MENUITEM "最新版本(&R)",				IDM_HELP_LATEST_RELEASE
 		MENUITEM "最新組件(&B)",				IDM_HELP_LATEST_BUILD
 		MENUITEM "問題回饋(&I)",				IDM_HELP_REPORT_ISSUE
@@ -1103,6 +1105,18 @@ BEGIN
     CONTROL         "",IDC_EMAIL_LINK,"SysLink",WS_TABSTOP,45,108,94,10
     LTEXT           "開啟 &Scintilla 網站:",IDC_STATIC,45,120,94,8
     CONTROL         "",IDC_SCI_PAGE_LINK,"SysLink",WS_TABSTOP,45,128,94,10
+END
+IDD_UPDATE DIALOGEX 0, 0, 312, 176
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "檢查更新"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "",IDC_UPDATE_HEADLINE,12,12,288,12
+    LTEXT           "",IDC_UPDATE_STATUS,12,28,288,20
+    EDITTEXT        IDC_UPDATE_NOTES,12,52,288,76,ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL
+    CONTROL         "",IDC_UPDATE_PROGRESS,"msctls_progress32",WS_BORDER,12,136,288,10
+    PUSHBUTTON      "下載並安裝",IDC_UPDATE_ACTION,148,152,100,16
+    PUSHBUTTON      "關閉",IDCANCEL,254,152,46,16
 END
 IDD_FINDINFILES DIALOGEX 0, 0, 300, 132
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
@@ -1776,6 +1790,31 @@ BEGIN
     IDS_PRINTFILE           "正在列印頁面 %s..."
     IDS_SAVINGSETTINGS      "正在儲存設定..."
     IDS_LINKDESCRIPTION     "使用 Notepad&5 編輯"
+    IDS_UPDATE_TITLE        "檢查更新"
+    IDS_UPDATE_CHECKING     "正在檢查更新..."
+    IDS_UPDATE_UP_TO_DATE   "目前已是最新版本（%s）。"
+    IDS_UPDATE_AVAILABLE    "發現新版本 %s（目前版本 %s）。"
+    IDS_UPDATE_PACKAGE_SIZE "安裝包大小：%s"
+    IDS_UPDATE_NO_NOTES     "（無更新說明）"
+    IDS_UPDATE_DOWNLOADING  "正在下載 %s..."
+    IDS_UPDATE_VERIFIED     "下載完成並通過 SHA-256 校驗。點擊「立即重啟並更新」完成安裝。"
+    IDS_UPDATE_CHECK_FAILED "檢查更新失敗：%s"
+    IDS_UPDATE_FAILED       "更新失敗：%s"
+    IDS_UPDATE_WRITE_DENIED "程式所在目錄不可寫入，請以管理員身分執行 Notepad5 後重試。"
+    IDS_UPDATE_LAUNCH_FAILED "無法啟動更新程式：%s"
+    IDS_UPDATE_CANCELING    "正在取消..."
+    IDS_UPDATE_BTN_DOWNLOAD "下載並安裝"
+    IDS_UPDATE_BTN_INSTALL  "立即重啟並更新"
+    IDS_UPDATE_BTN_RETRY    "重試"
+    IDS_UPDATE_BTN_CLOSE    "關閉"
+    IDS_UPDATE_BTN_CANCEL   "取消"
+    IDS_UPDATE_ERR_NETWORK  "無法連線更新伺服器"
+    IDS_UPDATE_ERR_PARSE    "更新清單格式無效"
+    IDS_UPDATE_ERR_NO_ASSET "更新清單中沒有適用於目前系統的安裝包"
+    IDS_UPDATE_ERR_NO_SHA   "更新清單缺少此安裝包的 SHA-256 校驗值"
+    IDS_UPDATE_ERR_DOWNLOAD "下載失敗"
+    IDS_UPDATE_ERR_SHA      "SHA-256 校驗失敗"
+    IDS_UPDATE_ERR_MANIFEST_VERSION "更新清單缺少版本號"
     IDS_FILTER_ALL          "所有檔案 (*.*)|*.*|"
     IDS_FILTER_EXE          "執行檔 (*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif)|*.exe;*.com;*.bat;*.cmd;*.lnk;*.pif|所有檔案 (*.*)|*.*|"
 END
