@@ -39,7 +39,7 @@
 #define HELP_LINK_ONLINE_WIKI		L"https://github.com/yuan71058/Notepad5/blob/main/CODE_WIKI.md"
 #define HELP_LINK_GITEE				L"https://gitee.com/yuan71058/notepad5"
 
-#define VERSION_BUILD_INFO_LIB		L",\nScintilla 5.6.9."
+#define VERSION_BUILD_INFO_LIB		L",\nScintilla 5.7.0."
 #define VERSION_BUILD_INFO_FORMAT	L"Compiled on " __DATE__ L" with %s %d.%d.%d" VERSION_BUILD_INFO_LIB
 #if defined(__INTEL_LLVM_COMPILER)
 #define VERSION_BUILD_TOOL_NAME		L"Intel oneAPI"
