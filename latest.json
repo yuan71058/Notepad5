@@ -1,0 +1,23 @@
+{
+  "app": "notepad5",
+  "version": "26.28.6496",
+  "channel": "stable",
+  "tag": "v26.28.6496",
+  "notes": "新增「帮助 → 检查更新」自动更新；合入上游 r6496 的 HTML/CSS 关键字表、Scintilla 5.7.0 与暗色模式修复。",
+  "assets": [
+    {
+      "name": "Notepad5-v26.28.6496-win64.zip",
+      "platform": "win64",
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.28.6496/Notepad5-v26.28.6496-win64.zip",
+      "sha256": "ddbc6f267837178ebd4591d31bb120e0abe00a099eb3c9e244c92da69d334e3a",
+      "size": 1868445
+    },
+    {
+      "name": "Notepad5-v26.28.6496-win32.zip",
+      "platform": "win32",
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.28.6496/Notepad5-v26.28.6496-win32.zip",
+      "sha256": "b67e9ad03a1ce1a631685db0588721c0604a8c9789807598e0669c6bbced65b5",
+      "size": 2005842
+    }
+  ]
+}

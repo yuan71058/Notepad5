@@ -46,18 +46,18 @@
 namespace {
 
 // ---------------------------------------------------------------------------
-// update-channel endpoints (config/update.json of yuan71058/update-channel)
+// update manifest endpoints (latest.json in yuan71058/Notepad5)
 // ---------------------------------------------------------------------------
 
 constexpr LPCWSTR kUpdateManifestUrls[] = {
-	L"https://ghgo.de5.net/raw.githubusercontent.com/yuan71058/update-channel/main/latest.json",
-	L"https://gh-proxy.com/raw.githubusercontent.com/yuan71058/update-channel/main/latest.json",
-	L"https://www.gh-proxy.cn/github/raw.githubusercontent.com/yuan71058/update-channel/main/latest.json",
-	L"https://gh.nxnow.top/raw.githubusercontent.com/yuan71058/update-channel/main/latest.json",
-	L"https://raw.githubusercontent.com/yuan71058/update-channel/main/latest.json",
-	L"https://ghgo.de5.net/github.com/yuan71058/update-channel/releases/latest/download/latest.json",
-	L"https://fastgit.cc/https://github.com/yuan71058/update-channel/releases/latest/download/latest.json",
-	L"https://github.com/yuan71058/update-channel/releases/latest/download/latest.json",
+	L"https://ghgo.de5.net/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
+	L"https://gh-proxy.com/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
+	L"https://www.gh-proxy.cn/github/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
+	L"https://gh.nxnow.top/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
+	L"https://raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
+	L"https://ghgo.de5.net/github.com/yuan71058/Notepad5/releases/latest/download/latest.json",
+	L"https://github.com/yuan71058/Notepad5/releases/latest/download/latest.json",
+	L"https://gitee.com/yuan71058/notepad4/raw/main/latest.json",
 };
 
 constexpr LPCWSTR kUpdateMirrors[] = {
@@ -1162,7 +1162,8 @@ std::vector<std::wstring> BuildManifestUrls() {
 	const unsigned long long now = static_cast<unsigned long long>(time(nullptr));
 	for (LPCWSTR url : kUpdateManifestUrls) {
 		std::wstring candidate = url;
-		if (candidate.find(L"raw.githubusercontent.com") != std::wstring::npos) {
+		if (candidate.find(L"raw.githubusercontent.com") != std::wstring::npos
+			|| candidate.find(L"gitee.com/") != std::wstring::npos) {
 			candidate += (candidate.find(L'?') == std::wstring::npos) ? L"?" : L"&";
 			candidate += L"t=" + std::to_wstring(now);
 		}

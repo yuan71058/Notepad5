@@ -2,9 +2,9 @@
 
 一份文档，中文在前、English follows — 两份内容一一对应，改一处就改另一处。
 
-版本 `26.27.6392`（上游 `r6392`，`VERSION_HASH 9498113`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
+版本 `26.28.6496`（上游 `r6496`，`VERSION_HASH f67bde2`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
 
-One document: the Chinese edition comes first, the English edition is the translation of the same text. Version `26.27.6392` (upstream `r6392`, `VERSION_HASH 9498113`); all paths are relative to the repository root and line numbers will drift as code changes.
+One document: the Chinese edition comes first, the English edition is the translation of the same text. Version `26.28.6496` (upstream `r6496`, `VERSION_HASH f67bde2`); all paths are relative to the repository root and line numbers will drift as code changes.
 
 ---
 
@@ -17,14 +17,14 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | 项目 | 内容 |
 | --- | --- |
 | 产品名 | Notepad5（`Notepad5.exe`，窗口类 `Notepad5`） |
-| 上游 | zufuliu/notepad4 r6392，BSD-3-Clause |
+| 上游 | zufuliu/notepad4 r6496，BSD-3-Clause |
 | 定位 | Windows 轻量文本 / 代码编辑器，绿色免安装 |
 | 核心引擎 | 内嵌 Scintilla（编辑器、词法器、Direct2D / GDI 双后端） |
 | UI | 原生 Win32 + Common Controls，自绘菜单与深色模式，高 DPI |
 | 语言 | C++20；Scintilla 为 C/C++；辅助脚本 Python / PowerShell |
 | 主工程 | `build/VisualStudio/Notepad4.vcxproj`（VS）；`build/singlefile_build.ps1`（MinGW） |
 | 发布形态 | 每架构三种包：单文件版（1 个 exe，包内 5 个文件）与目录版的中文 / 英文两个变体（包内 8 / 6 个文件） |
-| 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 21 / REV 6392 |
+| 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 28 / REV 6496 |
 | 支持系统 | Windows Vista ~ 11、Server 2008 ~ 2025；Win32 / x64（本分支只出这两者） |
 
 与上游的差异集中在五处：两种发布形态（集成 / 目录）、界面语言切换、配置与资源落 `%LOCALAPPDATA%`、帮助链接指向本仓库、matepath 跟随主程序主题。
@@ -319,12 +319,12 @@ build\singlefile_build.ps1 x64   -Layout folder -UILanguage en   # 目录版（�
 #### 7.3 打包
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.27.6392 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.28.6496 -Arch all -Layout langs
 ```
 
 `-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all` / `langs`，决定打哪几种包。发布用的是 `langs`：每架构三套，单文件版 `Notepad5-<ver>-win64.zip`、中文目录版 `Notepad5-<ver>-win64-zh-folder.zip`、英文目录版 `Notepad5-<ver>-win64-en-folder.zip`（win32 同理），共 6 个 zip（12 个文件）。`all` 与 `both` 都只指单文件版 + 双语目录版（每架构 2 个），因为 `singlefile_build.ps1` 只产出 `Folder_<arch>`，没有 `Folder_<arch>_zh` / `_en` 的编译产物时不能打；双语目录版也不随发布提供（编号后缀的目录名分别是 `_zh`/`_en`，zip 名用 `-zh-folder`/`-en-folder` 前缀）。
 
-单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.27.6392`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
+单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.28.6496`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
 
 打包脚本还会检查输出目录里的 `Notepad5.exe` 是否比 `src\` / `matepath\src\` / `locale\` 里最新的源文件更旧，旧了就报错并打印重编命令——避免把旧二进制打进新包。
 
@@ -411,7 +411,7 @@ classDiagram
 ### 11. 文档地图
 
 - `readme.md` / `readme.en.md`：功能、升级、构建入口。
-- `doc/release-notes-v26.27.6392.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
+- `doc/release-notes-v26.28.6496.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
 - 英文版在本文件下半部分（`## English`）。
 - `doc/release.md`：上游版本历史与系统要求（上游视角，本分支的发布说明另发）。
 - `doc/Readme.txt`：Notepad2 时代的历史说明。
@@ -431,14 +431,14 @@ Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the rele
 | Item | Value |
 | --- | --- |
 | Product | Notepad5 (`Notepad5.exe`, window class `Notepad5`) |
-| Upstream | zufuliu/notepad4 r6392, BSD-3-Clause |
+| Upstream | zufuliu/notepad4 r6496, BSD-3-Clause |
 | Role | Lightweight Windows text / code editor, portable |
 | Engine | Embedded Scintilla (editor, lexers, Direct2D / GDI back ends) |
 | UI | Raw Win32 + Common Controls, owner-drawn menus, dark mode, per-monitor DPI |
 | Language | C++20; Scintilla is C/C++; helper scripts in Python / PowerShell |
 | Main project | `build/VisualStudio/Notepad4.vcxproj` (MSVC); `build/singlefile_build.ps1` (MinGW) |
 | Release shape | three packages per architecture: *single-file* (one exe, five files) plus the *folder* shape in Chinese and English flavours (eight and six files) — six zips in total |
-| Version | `src/VersionRev.h`: MINOR 26 / BUILD 21 / REV 6392 |
+| Version | `src/VersionRev.h`: MINOR 26 / BUILD 28 / REV 6496 |
 | Platforms | Windows Vista to 11, Server 2008 to 2025; Win32 and x64 only in this fork |
 
 Five things differ from upstream: the two release shapes (single-file / folder, the folder one in three language flavours), the in-app UI language switch, settings and resources living under `%LOCALAPPDATA%`, help links pointing at this repository, and matepath following the editor's theme.
@@ -733,12 +733,12 @@ The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mi
 #### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.27.6392 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.28.6496 -Arch all -Layout langs
 ```
 
 `-Layout` takes `embedded`, `folder`, `folder-zh`, `folder-en`, `both`, `all` or `langs`. Shipping uses `langs`: three packages per architecture — single-file `Notepad5-<ver>-win64.zip`, Chinese folder `Notepad5-<ver>-win64-zh-folder.zip`, English folder `Notepad5-<ver>-win64-en-folder.zip` (win32 likewise) — six zips, twelve files. `all` and `both` mean single-file plus the bilingual folder build only (two per architecture), because `singlefile_build.ps1` produces just `Folder_<arch>`; without `Folder_<arch>_zh` / `_en` output there is nothing to pack. The bilingual folder build is not published either (output folders carry the `_zh` / `_en` suffix, zip names the `-zh-folder` / `-en-folder` one).
 
-Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.27.6392`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
+Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.28.6496`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
 
 The pack script also refuses to run when `Notepad5.exe` in the output folder is older than the newest file under `src\`, `matepath\src\` or `locale\`, printing the rebuild command instead — that guard exists because a stale embedded binary once shipped with a fixed bug missing.
 
@@ -825,7 +825,7 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 ### 11. Documentation map
 
 - `readme.md` / `readme.en.md`: features, upgrading, build entry points.
-- `doc/release-notes-v26.27.6392.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
+- `doc/release-notes-v26.28.6496.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
 - Chinese version of this document: `CODE_WIKI.md`.
 - `doc/release.md`: upstream version history and system requirements (upstream view).
 - `doc/Readme.txt`: Notepad2-era historical notes.
