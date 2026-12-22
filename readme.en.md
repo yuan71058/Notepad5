@@ -23,6 +23,7 @@ Notepad5 keeps what makes Notepad2 / Notepad4 great — **a single portable exe,
 | Chinese encodings | GBK / UTF-8 | **GB18030** four-byte range, Korean UHC and more, with far fewer misdetections |
 | Markdown | no preview | **built-in preview pane** (md4c parser, tables drawn with solid rules) |
 | Shell integration | requires administrator | file associations and notepad replacement work **per user** (HKCU) |
+| Auto-update | none | **Help → Check for Updates**: reads the repository `latest.json`, downloads through mirrors, enforces SHA-256 and rolls back on failure |
 | Release shape | main exe + `matepath.exe` + locale resource DLLs | **two shapes**: *single-file* (one exe, resources unpacked on first run) and *folder* (`locale\zh-Hans\` plus `matepath.exe` beside the exe); the folder shape comes in Chinese and English flavours |
 | Builds | x64 / Win32 / ARM64 | **win64 + win32** (no ARM64 build here) |
 
@@ -90,6 +91,12 @@ Switch inside the program: **Settings → Language** offers System Language / En
 - **Folder**: `locale\zh-Hans\Notepad5.dll`, `locale\zh-Hans\matepath.dll` and `matepath.exe` are shipped beside the exe and read from there; nothing is unpacked to `%LOCALAPPDATA%` at all, which suits read-only media or setups where you want to know exactly what files the program consists of. Two flavours are published: Chinese (default 2052) and English (default 1033, no Chinese DLL), the latter opening in the labelled language on any Windows; a bilingual folder build that follows the system is available by compiling with `-Layout folder`.
 - Settings default to `%LOCALAPPDATA%\Notepad5\Notepad5.ini`, so the program folder may be read-only; a `Notepad5.ini` next to the exe switches to portable mode.
 - Both shapes import system DLLs only (`kernel32/user32/gdi32/comctl32/comdlg32/advapi32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`) — no MinGW runtime DLLs.
+
+### Check for Updates (auto-update)
+- **Help → Check for &Updates...**: reads `latest.json` from the root of the `yuan71058/Notepad5` repository (trying built-in GitHub raw mirrors and a Gitee raw fallback in order), compares numeric version parts, and shows release notes and package size when a newer version exists.
+- Downloads the single-file zip for the running architecture (`platform` is `win-x64` / `win-x86` in the manifest); GitHub URLs are expanded through accelerator mirrors and support resume, cancel and retry. **SHA-256 is enforced** after download; a mismatch deletes the file and tries the next candidate.
+- After verification a detached PowerShell script waits for the editor to exit, backs up and replaces `Notepad5.exe`, restarts the new build, and rolls back if replacement fails. A read-only program folder is rejected before exit.
+- Full details (manifest URLs, `latest.json` schema, release workflow, debugging and troubleshooting): [doc/check-for-updates.md](doc/check-for-updates.md).
 
 ### UI language
 - One exe carries both languages: Settings → Language offers System Language / English / 中文(简体), and the change asks whether to restart now. A language whose resources are not shipped never shows up there - the English folder build has no `locale\zh-Hans\`, so its menu lists only System Language and English.
@@ -242,6 +249,7 @@ The script drives g++ / windres with the same switches as `build\mingw\Makefile`
 ## Documentation
 
 - Code structure, build chain, packaging and troubleshooting: [CODE_WIKI.md](CODE_WIKI.md), English edition in the `## English` section
+- Check for Updates (auto-update) configuration, manifest schema and release workflow: [doc/check-for-updates.md](doc/check-for-updates.md)
 - Chinese version: [CODE_WIKI.md](CODE_WIKI.md)
 
 ---

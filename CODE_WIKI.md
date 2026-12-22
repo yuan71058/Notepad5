@@ -27,7 +27,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 28 / REV 6496 |
 | 支持系统 | Windows Vista ~ 11、Server 2008 ~ 2025；Win32 / x64（本分支只出这两者） |
 
-与上游的差异集中在五处：两种发布形态（集成 / 目录）、界面语言切换、配置与资源落 `%LOCALAPPDATA%`、帮助链接指向本仓库、matepath 跟随主程序主题。
+与上游的差异集中在六处：两种发布形态（集成 / 目录）、界面语言切换、检查更新 / 自动更新、配置与资源落 `%LOCALAPPDATA%`、帮助链接指向本仓库、matepath 跟随主程序主题。
 
 ### 2. 目录职责
 
@@ -392,6 +392,14 @@ classDiagram
 
 菜单在 `src/Notepad4.rc`（英文）与 `locale/zh-Hans/Notepad4.rc`（中文）各一份，改一处必须同步另一处，否则切语言后菜单结构会不一致。改完用资源反查验证：`LoadLibraryEx(..., LOAD_LIBRARY_AS_DATAFILE)` + `LoadMenu(100)` + `GetMenuString` 递归 dump。
 
+#### 9.4 自动更新 / 检查更新
+
+- 实现：`src/UpdateChecker.cpp` / `src/UpdateChecker.h`；菜单命令 `IDM_HELP_CHECK_UPDATE` 在 `src/Notepad4.cpp` 的 `MsgCommand` 中打开 `IDD_UPDATE` 对话框。
+- 清单源：`kUpdateManifestUrls` 指向 `yuan71058/Notepad5` 仓库根目录 `latest.json` 的 GitHub raw 镜像、GitHub raw 直连、GitHub Release `latest/download/latest.json` 与 Gitee raw 备源；测试时可用环境变量 `NOTEPAD5_UPDATE_MANIFEST_URL` 覆盖。
+- 清单格式：`version`、`notes`、`assets[{name, platform, url, sha256, size}]`；`platform` 必须用 `win-x64` / `win-x86`，文件名必须含 `notepad5` 且不能含 `folder` / `-zh` / `-en`；平台/名称匹配最高分、SHA-256 必填。
+- 流程：清单回退 → 数字版本比较 → 资产选择 → `%TEMP%\Notepad5-update\` 断点下载（GitHub 链接自动展开 `kUpdateMirrors`）→ 强制 SHA-256 校验 → 写 `apply-update.ps1` 等待退出、用 `Notepad5.exe.bak` 备份替换并重启，失败回滚。
+- 完整字段说明、发布步骤、测试与排查见 `doc/check-for-updates.md`。
+
 ### 10. 排查索引
 
 | 现象 | 先看 |
@@ -406,12 +414,15 @@ classDiagram
 | 预览内容不刷新 | `PreviewRender`（3851）是否被调用、`MdPreviewRender()` 的返回 |
 | 「全部保存」灰着 | `TabsAnyModified()` 的结果（`MsgInitMenu`，5725） |
 | 「浏览」打不开 | `TryBrowseFile`（`src/Edit.cpp:6774`）的释放失败提示、版本目录写权限 |
+| 检查更新失败 / 下载 404 / 找不到可用包 | `latest.json` 的 `version`、`assets[].platform`（`win-x64` / `win-x86`）、`url`、`sha256`；Release 附件是否已上传；见 `doc/check-for-updates.md` |
+| 更新替换失败 / 重启异常 | `%TEMP%\Notepad5-update\apply-update.log`；程序目录写权限和 `Notepad5.exe.bak` 回滚记录 |
 | 打包哈希每次都变 | 归档时间戳是否被钉死、`-mtc/-mta` 是否关闭 |
 
 ### 11. 文档地图
 
 - `readme.md` / `readme.en.md`：功能、升级、构建入口。
 - `doc/release-notes-v26.28.6496.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
+- `doc/check-for-updates.md`：检查更新 / 自动更新配置、清单格式与发布流程。
 - 英文版在本文件下半部分（`## English`）。
 - `doc/release.md`：上游版本历史与系统要求（上游视角，本分支的发布说明另发）。
 - `doc/Readme.txt`：Notepad2 时代的历史说明。
@@ -441,7 +452,7 @@ Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the rele
 | Version | `src/VersionRev.h`: MINOR 26 / BUILD 28 / REV 6496 |
 | Platforms | Windows Vista to 11, Server 2008 to 2025; Win32 and x64 only in this fork |
 
-Five things differ from upstream: the two release shapes (single-file / folder, the folder one in three language flavours), the in-app UI language switch, settings and resources living under `%LOCALAPPDATA%`, help links pointing at this repository, and matepath following the editor's theme.
+Six things differ from upstream: the two release shapes (single-file / folder, the folder one in three language flavours), the in-app UI language switch, Check for Updates / self-update, settings and resources living under `%LOCALAPPDATA%`, help links pointing at this repository, and matepath following the editor's theme.
 
 ### 2. Directory map
 
@@ -806,6 +817,14 @@ Add `NP2_ENABLE_*` in `src/config.h` and guard the code with `#if`. If the `buil
 
 Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` (Chinese). Change both or the two languages will diverge structurally. Verify by dumping resources: `LoadLibraryEx(..., LOAD_LIBRARY_AS_DATAFILE)` + `LoadMenu(100)` + `GetMenuString`.
 
+#### 9.4 Auto-update / Check for Updates
+
+- Implementation: `src/UpdateChecker.cpp` / `src/UpdateChecker.h`; menu command `IDM_HELP_CHECK_UPDATE` in `src/Notepad4.cpp` (`MsgCommand`) opens the `IDD_UPDATE` dialog.
+- Manifest sources: `kUpdateManifestUrls` points at `latest.json` in the root of `yuan71058/Notepad5` (GitHub raw mirrors, raw GitHub, GitHub Release `latest/download/latest.json`, and a Gitee raw fallback); tests can override with the `NOTEPAD5_UPDATE_MANIFEST_URL` environment variable.
+- Manifest schema: `version`, `notes`, `assets[{name, platform, url, sha256, size}]`; `platform` must be `win-x64` / `win-x86`, asset names must contain `notepad5` and must not contain `folder` / `-zh` / `-en`; highest name/platform score wins and SHA-256 is mandatory.
+- Flow: manifest fallback → numeric version compare → asset selection → resumable download under `%TEMP%\Notepad5-update\` (GitHub URLs expanded through `kUpdateMirrors`) → mandatory SHA-256 check → generated `apply-update.ps1` waits for exit, backs up to `Notepad5.exe.bak`, replaces and restarts, rolling back on failure.
+- Full schema, release steps, debugging and troubleshooting: `doc/check-for-updates.md`.
+
 ### 10. Troubleshooting index
 
 | Symptom | Look at |
@@ -820,12 +839,15 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 | Preview does not refresh | Whether `PreviewRender` (3851) runs, and what `MdPreviewRender()` returns |
 | *Save All* stays greyed out | The result of `TabsAnyModified()` (`MsgInitMenu`, 5725) |
 | Browse does nothing | Failure path of `TryBrowseFile` (`src/Edit.cpp:6774`), write permission on the version directory |
+| Check for Updates fails / download 404 / no matching asset | `version`, `assets[].platform` (`win-x64` / `win-x86`), `url`, `sha256` in `latest.json`; whether the Release assets were uploaded; see `doc/check-for-updates.md` |
+| Update replacement fails / restart looks wrong | `%TEMP%\Notepad5-update\apply-update.log`; program-folder write permission and `Notepad5.exe.bak` rollback path |
 | Package hash changes every run | Pinned entry timestamps and `-mtc/-mta` on the 7-Zip command line |
 
 ### 11. Documentation map
 
 - `readme.md` / `readme.en.md`: features, upgrading, build entry points.
 - `doc/release-notes-v26.28.6496.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
+- `doc/check-for-updates.md`: Check for Updates / auto-update configuration, manifest schema and release workflow.
 - Chinese version of this document: `CODE_WIKI.md`.
 - `doc/release.md`: upstream version history and system requirements (upstream view).
 - `doc/Readme.txt`: Notepad2-era historical notes.

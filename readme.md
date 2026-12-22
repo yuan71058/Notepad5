@@ -23,6 +23,7 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 中文编码 | GBK / UTF-8 | 补上 **GB18030 四字节区**、韩文 UHC 等，误判明显减少 |
 | Markdown | 无预览 | **内置预览面板**（md4c 解析，表格用实线网格） |
 | 系统集成 | 需要管理员 | 文件关联、替换记事本都支持**按当前用户**生效（HKCU） |
+| 自动更新 | 无 | **帮助 → 检查更新**：读取仓库 `latest.json`，多镜像下载并强制 SHA-256 校验，失败自动回滚 |
 | 发布形态 | 主程序 + `matepath.exe` + 语言资源 DLL | 两种形态：**单文件版**（一个 exe，资源内嵌、首次运行释放）与**目录版**（`locale\zh-Hans\` + `matepath.exe` 放在 exe 旁边）；目录版再分中文 / 英文 |
 | 构建 | x64 / Win32 / ARM64 | **win64 + win32**（未出 ARM64） |
 
@@ -89,6 +90,12 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 - **目录版**：中文 DLL 与 `matepath.exe` 随包发布、就地读取，运行期不向 `%LOCALAPPDATA%` 释放任何东西，适合要塞进只读介质或想完全掌握文件构成的场景；代价是移动时必须整目录搬。目录版按语言分三种：双语（跟随系统）、中文（默认 2052）、英文（默认 1033、不含中文 DLL），后两种在任意语言的 Windows 上都按包名打开。
 - 配置默认写到 `%LOCALAPPDATA%\Notepad5\Notepad5.ini`，程序目录可以是只读的；exe 同级存在 `Notepad5.ini` 时按便携模式走——ini、释放的资源、`AutoSave`、`Recover`、`Session` 都落在 exe 所在目录，`%LOCALAPPDATA%` 下不再建目录（所以便携模式要求程序目录可写）。
 - 两种包都只依赖系统 DLL（`kernel32/user32/gdi32/comctl32/comdlg32/advapi32/shlwapi/shell32/ole32/oleaut32/uxtheme/imm32/msvcrt`），不附带 MinGW 运行库。
+
+### 检查更新（自动更新）
+- **帮助 → 检查更新(&U)...**：从 `yuan71058/Notepad5` 仓库根目录的 `latest.json` 读取清单（内置 GitHub raw 镜像与 Gitee raw 备源依次回退），按数字版本号比较；发现新版本时显示更新说明与包大小。
+- 下载自动选择当前架构的单文件版 zip（清单里 `platform` 为 `win-x64` / `win-x86`），GitHub 链接自动套用加速镜像并支持断点续传、取消与重试；下载完成后**强制校验 SHA-256**，校验失败会删除并尝试下一个候选地址。
+- 校验通过后由独立 PowerShell 脚本等待程序退出，备份旧 `Notepad5.exe`、替换并重启；替换失败自动回滚。程序目录不可写时会在退出前提示。
+- 完整配置（清单地址、`latest.json` 字段、发布流程、调试和排查）：[doc/check-for-updates.md](doc/check-for-updates.md)。
 
 ### 界面语言
 - 一个 exe 带中英文两套界面：设置 → 语言 可选「系统语言 / English / 中文(简体)」，切换后询问是否重启，重启生效。没有随包的语种不会出现在菜单里——英文目录版不铺 `locale\zh-Hans\`，所以它的语言菜单只剩「System Language / English」。
@@ -241,6 +248,7 @@ powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v
 ## 文档
 
 - 代码结构、构建链路、打包与排查索引：[CODE_WIKI.md](CODE_WIKI.md)
+- 检查更新（自动更新）配置、清单格式与发布流程：[doc/check-for-updates.md](doc/check-for-updates.md)
 - 英文版在同一份文档的下半部分：[CODE_WIKI.md](CODE_WIKI.md) 的 `## English` 一节
 
 ---
