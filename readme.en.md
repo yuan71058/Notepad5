@@ -266,3 +266,11 @@ BSD 3-Clause, inherited from upstream — see [License.txt](License.txt). Scinti
 - GitHub: <https://github.com/yuan71058/Notepad5>
 - Upstream: <https://github.com/zufuliu/notepad4>
 
+---
+
+## Buy the author a cola
+
+If Notepad5 has been useful to you, you are welcome to buy the author a bottle of cola — just scan the WeChat Pay QR code below:
+
+<img src="doc/images/wechat-pay.png" width="320" alt="WeChat Pay QR code">
+

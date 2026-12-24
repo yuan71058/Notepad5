@@ -265,3 +265,11 @@ BSD 3-Clause，沿用上游，见 [License.txt](License.txt)。Scintilla 5.7.0 �
 - GitHub：<https://github.com/yuan71058/Notepad5>
 - 上游：<https://github.com/zufuliu/notepad4>
 
+---
+
+## 请作者喝可乐
+
+如果 Notepad5 帮到了你，欢迎请作者喝一瓶可乐——微信扫码即可：
+
+<img src="doc/images/wechat-pay.png" width="320" alt="微信赞赏码">
+
