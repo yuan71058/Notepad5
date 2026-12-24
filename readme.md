@@ -53,17 +53,17 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 
 | 包 | 架构 | 说明 |
 | --- | :---: | --- |
-| `Notepad5-v26.29.6496-win64.zip` | x64 | 单文件版，推荐 |
-| `Notepad5-v26.29.6496-win32.zip` | x86 | 单文件版，给 32 位系统 |
+| `Notepad5-v26.30.6496-win64.zip` | x64 | 单文件版，推荐 |
+| `Notepad5-v26.30.6496-win32.zip` | x86 | 单文件版，给 32 位系统 |
 
 **目录版**——`matepath.exe`（及中文 DLL）就在 exe 旁边，运行期不写用户目录；按默认界面语言分两种：
 
 | 包 | 架构 | 界面语言 |
 | --- | :---: | --- |
-| `Notepad5-v26.29.6496-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
-| `Notepad5-v26.29.6496-win32-zh-folder.zip` | x86 | **中文**，同上 |
-| `Notepad5-v26.29.6496-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
-| `Notepad5-v26.29.6496-win32-en-folder.zip` | x86 | **英文**，同上 |
+| `Notepad5-v26.30.6496-win64-zh-folder.zip` | x64 | **中文**：任何 Windows 上都以简体中文打开，可在设置里切英文 |
+| `Notepad5-v26.30.6496-win32-zh-folder.zip` | x86 | **中文**，同上 |
+| `Notepad5-v26.30.6496-win64-en-folder.zip` | x64 | **英文**：不带中文 DLL，体积最小 |
+| `Notepad5-v26.30.6496-win32-en-folder.zip` | x86 | **英文**，同上 |
 
 想要「目录版 + 跟随系统语言」的双语目录版，用 `build\singlefile_build.ps1 -Layout folder` 自行编译，不随发布提供。
 
@@ -129,6 +129,8 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 - 暗色主题覆盖窗口、菜单、工具栏、标签栏与编辑区，主题内嵌进 exe，单文件夹即可用。
 - 「设置 → 主题风格」可选 **跟随系统 / 亮色 / 暗色**；跟随系统时随 Windows 深浅色实时切换。
 - 工具栏图标整套换成 [Lucide](https://lucide.dev) 线性图标（16/24/32/40/48 五档），暗色主题下线条均匀不发糊；内嵌的 matepath 文件浏览器用同一套线稿重画了它自己的 14 个按钮。
+- **工具栏随窗口宽度自动折行**：窗口变窄时右侧图标自动折成多行，不会溢出隐藏；窗口拉宽后恢复单行，编辑区随工具栏高度同步调整。
+- **标签悬停显示完整路径**：鼠标停在标签上时，在标签下方显示该标签的完整文件路径（未命名标签显示「无标题」），移开或点击即隐藏。
 - 标签栏取系统界面字体（`SPI_GETNONCLIENTMETRICS`，字号 110%，按 DPI 缩放），页签为直角色块、活动页签顶部一条蓝色指示条；关闭按钮是矢量细线叉，悬停时出现圆形浅底。
 
 ### 编码自动识别
@@ -184,6 +186,8 @@ Notepad5 保留 Notepad2 / Notepad4 的**绿色免安装、启动零延迟**，�
 | 打字时预览一直在闪（空白 / 跳底 / 跳顶各画一帧） | 重建期间冻结重绘、末尾只画一帧；源文本哈希与窗格列数都没变则整次渲染跳过；滚动 / 滚轮 / 拖窗格先冻结再一次性重绘 |
 | 标签条收窄后，预览上方留着一排「×」的旧像素 | 标签条即使隐藏也参与布局；宽度变化后整条标签行连同子窗口一起重画（`RDW_ALLCHILDREN`），旧格子与关闭叉不会残留 |
 | 点一下分隔条，预览就自己变宽了 | 按下分隔条后移动不足 3 px 当点击处理，宽度不变也就不写 config；`PreviewWidth` 只在真实拖动时更新 |
+| 窗口变窄时工具栏右侧图标被挤出、看不到 | 工具栏启用 `TBSTYLE_WRAPABLE`，窄窗口自动折成多行；ReBar band 改为可变高度并按折行后的工具栏高度同步（`ToolbarSyncHeight`），编辑区偏移随之调整 |
+| 标签多了只看得到被截断的文件名，不知道完整路径 | 鼠标悬停标签时用自绘 Tooltip 在标签下方显示完整文件路径（活动标签取当前文件，未命名标签显示「无标题」），移开或按下即隐藏 |
 
 ---
 
@@ -225,7 +229,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # 若 doc\release-notes-<版本>.md 存在，会一并复制成 build\release\发布说明-<版本>.md
 # 打完包会在 HEAD 建附注 tag v<版本> 并推送到 origin(Gitee) 与 github(GitHub)
 # 同名 tag 已存在时不移动（-Retag 强制移动，-NoTag 跳过）
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.29.6496 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.30.6496 -Arch all -Layout langs
 ```
 
 脚本按 `build\mingw\Makefile` 的同一组开关直接调用 g++ / windres：每种布局（含语言变体）每个架构编一套目标文件，因为内嵌开关与默认语言不同、不能共用；中文资源先用 windres + `g++ -shared -nostdlib` 做成 `Notepad5.dll` / `matepath.dll`，单文件版再连同 `matepath.exe` 一起作为 RCDATA 编进 exe；目录版跳过内嵌、直接把这三个文件放在输出目录（`locale\zh-Hans\` 下放两个 DLL，英文版不放），靠 `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>` 走读取与默认语言路径。所有布局都用 `build\bin\Release_x64\obj\libscintilla.a`（或 `Release_Win32` 下的那份），Scintilla 不随本仓库改动重编。

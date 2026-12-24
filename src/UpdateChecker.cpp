@@ -53,9 +53,9 @@ constexpr LPCWSTR kUpdateManifestUrls[] = {
 	L"https://ghgo.de5.net/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
 	L"https://gh-proxy.com/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
 	L"https://www.gh-proxy.cn/github/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
-	L"https://gh.nxnow.top/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
+	L"https://ghproxy.net/raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
 	L"https://raw.githubusercontent.com/yuan71058/Notepad5/main/latest.json",
-	L"https://ghgo.de5.net/github.com/yuan71058/Notepad5/releases/latest/download/latest.json",
+	L"https://gh-proxy.com/https://github.com/yuan71058/Notepad5/releases/latest/download/latest.json",
 	L"https://github.com/yuan71058/Notepad5/releases/latest/download/latest.json",
 	L"https://gitee.com/yuan71058/notepad4/raw/main/latest.json",
 };
@@ -64,9 +64,7 @@ constexpr LPCWSTR kUpdateMirrors[] = {
 	L"https://ghgo.de5.net",
 	L"https://gh-proxy.com",
 	L"https://www.gh-proxy.cn/github",
-	L"https://fastgit.cc",
 	L"https://gh.07150721.xyz",
-	L"https://gh.nxnow.top",
 	L"https://ghproxy.net",
 };
 

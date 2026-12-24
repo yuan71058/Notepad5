@@ -53,17 +53,17 @@ Every package carries the same features; pick whichever packaging you prefer.
 
 | Package | Arch | Notes |
 | --- | :---: | --- |
-| `Notepad5-v26.29.6496-win64.zip` | x64 | single-file build, recommended |
-| `Notepad5-v26.29.6496-win32.zip` | x86 | single-file build for 32-bit Windows |
+| `Notepad5-v26.30.6496-win64.zip` | x64 | single-file build, recommended |
+| `Notepad5-v26.30.6496-win32.zip` | x86 | single-file build for 32-bit Windows |
 
 **Folder build** — `matepath.exe` (plus the Chinese DLLs) sits beside the exe, nothing is written to the user profile; two language flavours:
 
 | Package | Arch | UI language |
 | --- | :---: | --- |
-| `Notepad5-v26.29.6496-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
-| `Notepad5-v26.29.6496-win32-zh-folder.zip` | x86 | **Chinese**, same |
-| `Notepad5-v26.29.6496-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
-| `Notepad5-v26.29.6496-win32-en-folder.zip` | x86 | **English**, same |
+| `Notepad5-v26.30.6496-win64-zh-folder.zip` | x64 | **Chinese**: opens in Simplified Chinese on any Windows, English still selectable |
+| `Notepad5-v26.30.6496-win32-zh-folder.zip` | x86 | **Chinese**, same |
+| `Notepad5-v26.30.6496-win64-en-folder.zip` | x64 | **English**: no Chinese DLL, smallest package |
+| `Notepad5-v26.30.6496-win32-en-folder.zip` | x86 | **English**, same |
 
 Want a bilingual folder build (follows the system language)? Compile it yourself with `build\singlefile_build.ps1 -Layout folder`; it is not published.
 
@@ -130,6 +130,8 @@ Switch inside the program: **Settings → Language** offers System Language / En
 - The dark theme covers window, menus, toolbar, tab strip and editor, and is compiled into the exe — a single folder is enough.
 - *Settings → Style Theme* offers **Follow system / Light / Dark**, and following the system reacts live to Windows theme changes.
 - The toolbar uses the [Lucide](https://lucide.dev) line icon set (16/24/32/40/48 px bitmaps), so strokes stay even in the dark theme; the embedded matepath browser got its own toolbar (14 buttons, 15 icon slots) redrawn from the same art.
+- **The toolbar wraps with the window width**: when the window narrows, icons on the right flow onto extra rows instead of disappearing; widening the window restores one row and the editor area follows the toolbar height.
+- **Hover a tab for the full path**: a tooltip under the tab shows that tab's complete file path (untitled tabs show "Untitled"); it hides when the mouse leaves or the button is pressed.
 - The tab strip takes the system UI font (`SPI_GETNONCLIENTMETRICS`, 110%, scaled with DPI), draws flat rectangular tabs with a blue indicator on the active one, and shows a vector close cross with a round hover backdrop.
 
 ### Automatic encoding detection
@@ -184,6 +186,8 @@ Switch inside the program: **Settings → Language** offers System Language / En
 | The preview flickered while typing (blank, jumped to the end, jumped to the top - one frame each) | Painting is frozen for the whole rebuild and exactly one frame is shown; a render whose source hash and pane width are unchanged is skipped entirely; scrolling, wheeling and resizing freeze first and repaint once |
 | After the tab strip narrowed, a row of stale close crosses stayed above the preview | The strip is laid out even while hidden, and a width change repaints the whole strip row, children included (`RDW_ALLCHILDREN`), so no old frames or crosses survive |
 | One click on the splitter widened the preview by itself | Moving less than 3 px after pressing the splitter counts as a click, so the width stays put and nothing is written to the config; `PreviewWidth` only changes on a real drag |
+| Toolbar icons on the right were pushed out of view on narrow windows | The toolbar now has `TBSTYLE_WRAPABLE` and wraps onto extra rows; the ReBar band is variable-height and follows the wrapped toolbar via `ToolbarSyncHeight`, and the editor offset is adjusted accordingly |
+| With many tabs only a truncated filename was visible, with no full path | Hovering a tab shows a custom tooltip below it with the complete file path (the active tab uses the current file, untitled tabs show "Untitled"); it hides on leaving or mouse down |
 
 ---
 
@@ -226,7 +230,7 @@ powershell -ExecutionPolicy Bypass -File build\singlefile_build.ps1 win32 -Layou
 # doc\release-notes-<ver>.md, when present, is copied to build\release\发布说明-<ver>.md
 # packing also creates an annotated tag v<ver> at HEAD and pushes it to origin (Gitee)
 # and github (GitHub); an existing tag is not moved (-Retag forces it, -NoTag skips)
-powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.29.6496 -Arch all -Layout langs
+powershell -ExecutionPolicy Bypass -File build\mingw\pack_release.ps1 -Version v26.30.6496 -Arch all -Layout langs
 ```
 
 The script drives g++ / windres with the same switches as `build\mingw\Makefile`: each layout (language variants included) compiles its own set of C++ objects per architecture, since the embed switches and default language differ and objects cannot be shared; the Chinese resources are turned into `Notepad5.dll` / `matepath.dll` with windres plus `g++ -shared -nostdlib`, the single-file layout then links them together with `matepath.exe` as RCDATA, while the folder layout skips the embedding and drops the three files into the output folder (`locale\zh-Hans\` holding the two DLLs, none in the English build), relying on `-DNP2_ENABLE_EMBED_LOCALE_DLL=0 -DNP2_ENABLE_EMBED_MATEPATH=0 -DNP2_DEFAULT_UILANGUAGE=<1033|2052>`. Every layout needs `build\bin\Release_x64\obj\libscintilla.a` (or the `Release_Win32` one) to already exist — Scintilla is not rebuilt by this repository.

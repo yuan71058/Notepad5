@@ -2,9 +2,9 @@
 
 一份文档，中文在前、English follows — 两份内容一一对应，改一处就改另一处。
 
-版本 `26.29.6496`（上游 `r6496`，`VERSION_HASH f67bde2`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
+版本 `26.30.6496`（上游 `r6496`，`VERSION_HASH 9698dc6`）。路径均相对仓库根目录，函数行号取自当前源码，改动后可能漂移。
 
-One document: the Chinese edition comes first, the English edition is the translation of the same text. Version `26.29.6496` (upstream `r6496`, `VERSION_HASH f67bde2`); all paths are relative to the repository root and line numbers will drift as code changes.
+One document: the Chinese edition comes first, the English edition is the translation of the same text. Version `26.30.6496` (upstream `r6496`, `VERSION_HASH 9698dc6`); all paths are relative to the repository root and line numbers will drift as code changes.
 
 ---
 
@@ -24,7 +24,7 @@ Notepad5 是 Notepad4 的增强分支：产品名改成 Notepad5，发布形态�
 | 语言 | C++20；Scintilla 为 C/C++；辅助脚本 Python / PowerShell |
 | 主工程 | `build/VisualStudio/Notepad4.vcxproj`（VS）；`build/singlefile_build.ps1`（MinGW） |
 | 发布形态 | 每架构三种包：单文件版（1 个 exe，包内 5 个文件）与目录版的中文 / 英文两个变体（包内 8 / 6 个文件） |
-| 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 28 / REV 6496 |
+| 版本 | `src/VersionRev.h`：MINOR 26 / BUILD 30 / REV 6496 |
 | 支持系统 | Windows Vista ~ 11、Server 2008 ~ 2025；Win32 / x64（本分支只出这两者） |
 
 与上游的差异集中在六处：两种发布形态（集成 / 目录）、界面语言切换、检查更新 / 自动更新、配置与资源落 `%LOCALAPPDATA%`、帮助链接指向本仓库、matepath 跟随主程序主题。
@@ -252,6 +252,10 @@ flowchart TB
 
 标签栏在只有一个标签时也显示（`TabUpdateVisibility()` 的 `bShow = s_iTabCount > 0`，此前为 `> 1`，这样单文件窗口也带标签栏、空白区也能双击）。标签栏是自绘的 `SysTabControl32`，鼠标消息在 `TabSubclassProc`（4445 附近）里处理：`WM_LBUTTONUP` 命中 `TabCloseRect()` 就关，`WM_MBUTTONUP`（中键）关掉指针下那个标签，`WM_LBUTTONDBLCLK`（双击标签）同样关；双击落在最后一个标签右侧的空白区（`TCM_HITTEST` 返回 `-1` 且 `pt.x >= 最后一项 right`）时调 `TabNewEmpty()` 新建空白标签，受 `bTabBarDoubleClickNew`（默认 true，ini `[Settings] TabBarDoubleClickNewTab`，菜单 `IDM_VIEW_TABDBLCLK_NEW` 40594）控制。`SysTabControl32` 对最后一个标签右侧空白区的 `WM_NCHITTEST` 返回 `HTTRANSPARENT`，真实鼠标点击会转给父窗口、子类收不到 `WM_LBUTTONDBLCLK`（只有直接 `SendMessage` 的测试能过）；`TabSubclassProc` 把落在自身客户区的 `HTTRANSPARENT` 改回 `HTCLIENT`，真实双击才会进入新建分支。双击分支的两个额外判断——落点在关闭按钮内则忽略（第一次点击已经把标签关了，第二次会落到顶上来的另一个标签），以及距上一次鼠标关闭不足 500 ms（`s_dwTabCloseTick`）也忽略，避免连点误关——只作用于命中标签项的分支。两条关闭路径最后都走 `TabCloseIndex()` → `TabCloseActive()`，因此未保存的内容照常弹保存提示，只剩一个标签时按「文件 → 新建」原地复用。
 
+**标签悬停显示完整路径**：`CreateTabBar()` 为标签栏自建 `TOOLTIPS_CLASS`（`TTF_TRACK | TTF_ABSOLUTE`，不再用 `TCS_TOOLTIPS`），`TabSubclassProc` 的 `WM_MOUSEMOVE` 用 `TCM_HITTEST` 取标签索引后调 `TabTooltipShow()` 在标签项左下方显示完整路径（活动标签取 `szCurFile`，其余取 `s_tab[i].szFile`，空路径显示 `IDS_UNTITLED`）；离开、按下鼠标或标签更新时调 `TabTooltipHide()`。
+
+**工具栏自动折行**：工具栏带 `TBSTYLE_WRAPABLE`，ReBar band 改为 `RBBS_VARIABLEHEIGHT`（不再固定高度）；`ToolbarSyncHeight()` 按折行后的工具栏窗口高度用 `RB_SETBANDINFO` 同步 band 的 `cyChild`，`MsgSize()` 与 `TBN_ENDADJUST` 后调用并更新 `cyReBar` 与编辑区 y 偏移，窗口变窄时图标折成多行、拉宽后恢复单行。
+
 **光标/选区/滚动按标签记忆**：Scintilla 的 caret、selection、`firstVisibleLine`、`xOffset` 都挂在 view 而不是 document 上（`Editor::SetDocPointer` 会 `sel.Clear()`），所以切换文档后必须手动恢复。`EditorTabState` 新增 `iCurrentPos` / `iAnchorPos` / `iFirstVisibleLine` / `iXOffset` 四个字段：`TabSaveViewState()` 用 `SCI_GETCURRENTPOS` / `SCI_GETANCHOR` / `SCI_GETFIRSTVISIBLELINE` / `SCI_GETXOFFSET` 保存，`TabApplyViewState()` 末尾在 `bRememberCaretPos`（默认 true，ini `[Settings] RememberCaretPosition`，菜单 `IDM_VIEW_REMEMBERCARET` 40593）为真时调用 `TabApplyCaretState()`，依次 `SCI_SETSEL`（先 clamp 到 `[0, SCI_GETLENGTH]`）、`SCI_SETFIRSTVISIBLELINE`、`SCI_SETXOFFSET` 恢复；设置关掉后行为回到补丁前（切回标签光标在 0）。
 
 **在新标签页打开新文件**：`[Settings2] OpenInNewTab`（`bOpenInNewTab`，默认 true，菜单 `IDM_VIEW_OPENINNEWTAB` 40592，切换时 `IniSetBoolEx` 立即写 ini）。`LoadFlags()` 里：命令行 `/r`、`/n` 优先；都没有时，`bOpenInNewTab` 为真就把 `flagNoReuseWindow=false`、`flagSingleFileInstance=false`，于是 `ActivatePrevInst()` 走「复用任意已有窗口」分支，用 `WM_COPYDATA` 把文件送进已有窗口（`MainWndProc` 里按 `FileLoad(FileLoadFlag_Default, ...)` 自动开新标签）。无文件参数启动时 `ActivatePrevInst()` 提前返回 false，仍开新窗口（除非显式打开 `ReuseWindow`）；`IDM_FILE_RESTART` / 新窗口命令的重启参数带 `-n`，不会被复用逻辑劫走。`WM_COPYDATA` 收到文件时先 `TabActivateByPath()`（`TabFindByPath()` 按 `PathEquivalent` 比较，活动标签比 `szCurFile`，其余比 `s_tab[i].szFile`），已打开的文件直接切过去不重复开。`bOpenInNewTab` 为假时回到旧的 `bReuseWindow` / `bSingleFileInstance` 组合。另外 `FileLoad()` 的保存提示前加了 `TabWillReuseForLoad()` 判断：只有真正替换当前标签的装载（同路径重载、`DontSave`、空白未命名标签复用、`s_bTabReuseForNew`）才 `FileSave(Ask)`，落到新标签的装载不先提示保存当前文档。
@@ -319,12 +323,12 @@ build\singlefile_build.ps1 x64   -Layout folder -UILanguage en   # 目录版（�
 #### 7.3 打包
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.29.6496 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.30.6496 -Arch all -Layout langs
 ```
 
 `-Layout` 取 `embedded` / `folder` / `folder-zh` / `folder-en` / `both` / `all` / `langs`，决定打哪几种包。发布用的是 `langs`：每架构三套，单文件版 `Notepad5-<ver>-win64.zip`、中文目录版 `Notepad5-<ver>-win64-zh-folder.zip`、英文目录版 `Notepad5-<ver>-win64-en-folder.zip`（win32 同理），共 6 个 zip（12 个文件）。`all` 与 `both` 都只指单文件版 + 双语目录版（每架构 2 个），因为 `singlefile_build.ps1` 只产出 `Folder_<arch>`，没有 `Folder_<arch>_zh` / `_en` 的编译产物时不能打；双语目录版也不随发布提供（编号后缀的目录名分别是 `_zh`/`_en`，zip 名用 `-zh-folder`/`-en-folder` 前缀）。
 
-单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.29.6496`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
+单文件版包内 5 个文件：`Notepad5.exe`、`License.txt`、`说明.md`、`README.md`、`SHA256SUMS.txt`；中文目录版 8 个，多出 `matepath.exe` 与 `locale\zh-Hans\` 下的两个 DLL，英文目录版 6 个（无 `locale\` 目录），并在包内说明的标题下插入一段「本包是哪种形态」的提示（中文与英文各一份）。`{VER}` 在模板里替换成不带 `v` 的版本号，用于写运行时释放目录 `%LOCALAPPDATA%\Notepad5\<版本>`（实测是 `26.30.6496`，没有前缀 `v`）。7-Zip 参数含 `-mcu=on`（中文文件名按 UTF-8 存）与 `-x'!Notepad5.ini' -x'!matepath.ini'`（防止测试实例写出的 ini 混入，目录版会递归清理）。归档前把所有条目（含子目录）的时间戳钉成该包 `Notepad5.exe` 自身的编译时间（`Get-PackStamp`，按 zip 的 2 秒粒度取整），并关掉 NTFS 创建 / 访问时间字段（`-mtc=off -mta=off`），因此同样输入两次打包哈希一致，资源管理器里看到的日期也和二进制对得上。
 
 打包脚本还会检查输出目录里的 `Notepad5.exe` 是否比 `src\` / `matepath\src\` / `locale\` 里最新的源文件更旧，旧了就报错并打印重编命令——避免把旧二进制打进新包。
 
@@ -421,7 +425,7 @@ classDiagram
 ### 11. 文档地图
 
 - `readme.md` / `readme.en.md`：功能、升级、构建入口。
-- `doc/release-notes-v26.29.6496.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
+- `doc/release-notes-v26.30.6496.md`：当前版本的发布说明（中英双语），`doc/release-notes-v26.19*` / `v26.20*` 是历史档。
 - `doc/check-for-updates.md`：检查更新 / 自动更新配置、清单格式与发布流程。
 - 英文版在本文件下半部分（`## English`）。
 - `doc/release.md`：上游版本历史与系统要求（上游视角，本分支的发布说明另发）。
@@ -449,7 +453,7 @@ Notepad5 is an enhanced fork of Notepad4: the product name is Notepad5, the rele
 | Language | C++20; Scintilla is C/C++; helper scripts in Python / PowerShell |
 | Main project | `build/VisualStudio/Notepad4.vcxproj` (MSVC); `build/singlefile_build.ps1` (MinGW) |
 | Release shape | three packages per architecture: *single-file* (one exe, five files) plus the *folder* shape in Chinese and English flavours (eight and six files) — six zips in total |
-| Version | `src/VersionRev.h`: MINOR 26 / BUILD 28 / REV 6496 |
+| Version | `src/VersionRev.h`: MINOR 26 / BUILD 30 / REV 6496 |
 | Platforms | Windows Vista to 11, Server 2008 to 2025; Win32 and x64 only in this fork |
 
 Six things differ from upstream: the two release shapes (single-file / folder, the folder one in three language flavours), the in-app UI language switch, Check for Updates / self-update, settings and resources living under `%LOCALAPPDATA%`, help links pointing at this repository, and matepath following the editor's theme.
@@ -677,6 +681,10 @@ Commands: `IDM_VIEW_MARKDOWN_PREVIEW` (`src/resource.h`, 40542, `Ctrl+Alt+M`, on
 
 The strip is shown even with a single tab (`TabUpdateVisibility()` uses `bShow = s_iTabCount > 0` instead of `> 1`), so a single-file window keeps its tab strip and blank area. It is an owner-drawn `SysTabControl32` and its mouse messages are handled in `TabSubclassProc` (around 4445): `WM_LBUTTONUP` inside `TabCloseRect()` closes the tab, `WM_MBUTTONUP` (middle click) closes the tab under the pointer, and `WM_LBUTTONDBLCLK` on a tab item does the same; a double-click on the empty area right of the last tab (`TCM_HITTEST` returns `-1` and `pt.x >=` the last item's right edge) calls `TabNewEmpty()` instead, gated by `bTabBarDoubleClickNew` (default true, ini `[Settings] TabBarDoubleClickNewTab`, menu `IDM_VIEW_TABDBLCLK_NEW` 40594). `SysTabControl32` returns `HTTRANSPARENT` from `WM_NCHITTEST` over the empty area right of the last tab, so real mouse clicks there are routed to the parent and never reach the subclass (`SendMessage` tests bypassed this); `TabSubclassProc` now maps `HTTRANSPARENT` inside its own client rect back to `HTCLIENT`, so a real double-click enters the new-tab branch. The two double-click guards — a hit inside the close button is ignored (the first click already closed that tab, so the second one would land on the tab that slid up), and so is a click within 500 ms of the previous mouse close (`s_dwTabCloseTick`) — apply to the item branch only. Both close paths end in `TabCloseIndex()` → `TabCloseActive()`, so a dirty document still prompts, and the last tab is reused as "File → New" instead of closing the window.
 
+**Full path on tab hover**: `CreateTabBar()` creates its own `TOOLTIPS_CLASS` (`TTF_TRACK | TTF_ABSOLUTE`, replacing `TCS_TOOLTIPS`); `TabSubclassProc`'s `WM_MOUSEMOVE` resolves the tab index with `TCM_HITTEST` and `TabTooltipShow()` shows the full path under the tab's lower-left corner (active tab uses `szCurFile`, others `s_tab[i].szFile`, empty path shows `IDS_UNTITLED`); leaving, pressing a mouse button or updating tabs calls `TabTooltipHide()`.
+
+**Toolbar auto-wrap**: the toolbar carries `TBSTYLE_WRAPABLE` and the ReBar band uses `RBBS_VARIABLEHEIGHT` instead of a fixed height. `ToolbarSyncHeight()` syncs the band's `cyChild` with the wrapped toolbar window height via `RB_SETBANDINFO`; `MsgSize()` and `TBN_ENDADJUST` call it and update `cyReBar` plus the editor's y offset, so icons wrap onto extra rows on narrow windows and return to one row when widened.
+
 **Caret / selection / scroll per tab**: Scintilla keeps caret, selection, `firstVisibleLine` and `xOffset` on the view, not the document (`Editor::SetDocPointer` calls `sel.Clear()`), so they have to be saved and restored manually. `EditorTabState` gained `iCurrentPos`, `iAnchorPos`, `iFirstVisibleLine`, `iXOffset`: `TabSaveViewState()` stores them via `SCI_GETCURRENTPOS` / `SCI_GETANCHOR` / `SCI_GETFIRSTVISIBLELINE` / `SCI_GETXOFFSET`; `TabApplyViewState()` ends with `TabApplyCaretState()` while `bRememberCaretPos` (default true, ini `[Settings] RememberCaretPosition`, menu `IDM_VIEW_REMEMBERCARET` 40593) is on — `SCI_SETSEL` (clamped to `[0, SCI_GETLENGTH]`), then `SCI_SETFIRSTVISIBLELINE`, then `SCI_SETXOFFSET`. With the option off switching tabs behaves as before (caret at 0).
 
 **Open new files in a new tab**: `[Settings2] OpenInNewTab` (`bOpenInNewTab`, default true, menu `IDM_VIEW_OPENINNEWTAB` 40592, written immediately with `IniSetBoolEx`). In `LoadFlags()`: `/r` and `/n` still win; otherwise when `bOpenInNewTab` is on it forces `flagNoReuseWindow=false` and `flagSingleFileInstance=false`, so `ActivatePrevInst()` takes the "reuse any running window" branch and hands the file over via `WM_COPYDATA` (`MainWndProc` calls `FileLoad(FileLoadFlag_Default, ...)`, which opens a new tab). Launching without a file argument returns false early from `ActivatePrevInst()` and still opens a new window (unless `ReuseWindow` is on); the relaunch parameters of Restart / New Window carry `-n`, so they cannot be captured by the reuse path. On receiving a file, `WM_COPYDATA` first tries `TabActivateByPath()` (`TabFindByPath()` compares with `PathEquivalent`, active tab against `szCurFile`, others against `s_tab[i].szFile`): a file already open in a tab is brought to front instead of duplicated. Turning `bOpenInNewTab` off falls back to the old `bReuseWindow` / `bSingleFileInstance` combination. `FileLoad()` additionally asks `TabWillReuseForLoad()` before its `FileSave(Ask)`: only loads that actually replace the current tab (same-path reload, `DontSave`, pristine untitled tab reuse, `s_bTabReuseForNew`) prompt to save it; a load that lands in a new tab leaves the current document untouched and unasked.
@@ -744,12 +752,12 @@ The script pins toolchain paths and `_WIN32_WINNT=0x0600`; for x86 the MSYS2 `mi
 #### 7.3 Packaging
 
 ```powershell
-build\mingw\pack_release.ps1 -Version v26.29.6496 -Arch all -Layout langs
+build\mingw\pack_release.ps1 -Version v26.30.6496 -Arch all -Layout langs
 ```
 
 `-Layout` takes `embedded`, `folder`, `folder-zh`, `folder-en`, `both`, `all` or `langs`. Shipping uses `langs`: three packages per architecture — single-file `Notepad5-<ver>-win64.zip`, Chinese folder `Notepad5-<ver>-win64-zh-folder.zip`, English folder `Notepad5-<ver>-win64-en-folder.zip` (win32 likewise) — six zips, twelve files. `all` and `both` mean single-file plus the bilingual folder build only (two per architecture), because `singlefile_build.ps1` produces just `Folder_<arch>`; without `Folder_<arch>_zh` / `_en` output there is nothing to pack. The bilingual folder build is not published either (output folders carry the `_zh` / `_en` suffix, zip names the `-zh-folder` / `-en-folder` one).
 
-Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.29.6496`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
+Five files per single-file package: `Notepad5.exe`, `License.txt`, `说明.md`, `README.md`, `SHA256SUMS.txt`. The Chinese folder package holds eight: it adds `matepath.exe` and the two DLLs under `locale\zh-Hans\`; the English one holds six (no `locale\` folder). Each inserts a "which shape this is" note under the title of both package readmes. `{VER}` is substituted with the version without the `v` prefix, which is how the runtime unpack path `%LOCALAPPDATA%\Notepad5\<version>` reads `26.30.6496`. 7-Zip runs with `-mcu=on` (so the Chinese doc name is stored as UTF-8) and `-x'!Notepad5.ini' -x'!matepath.ini'` (so a test run's ini never ships; the folder layouts sweep them recursively). Every entry, subdirectories included, is stamped with the packaged `Notepad5.exe`'s own build time (`Get-PackStamp`, rounded to zip's 2-second granularity), and 7-Zip's NTFS creation / access fields are disabled (`-mtc=off -mta=off`), so packing the same inputs twice yields the same hash while Explorer shows a date that matches the binary.
 
 The pack script also refuses to run when `Notepad5.exe` in the output folder is older than the newest file under `src\`, `matepath\src\` or `locale\`, printing the rebuild command instead — that guard exists because a stale embedded binary once shipped with a fixed bug missing.
 
@@ -846,7 +854,7 @@ Menus exist twice: `src/Notepad4.rc` (English) and `locale/zh-Hans/Notepad4.rc` 
 ### 11. Documentation map
 
 - `readme.md` / `readme.en.md`: features, upgrading, build entry points.
-- `doc/release-notes-v26.29.6496.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
+- `doc/release-notes-v26.30.6496.md`: release notes for the current version (Chinese and English); `doc/release-notes-v26.19*` / `v26.20*` are historical.
 - `doc/check-for-updates.md`: Check for Updates / auto-update configuration, manifest schema and release workflow.
 - Chinese version of this document: `CODE_WIKI.md`.
 - `doc/release.md`: upstream version history and system requirements (upstream view).

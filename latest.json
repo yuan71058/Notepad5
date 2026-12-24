@@ -1,57 +1,57 @@
 {
   "app": "notepad5",
-  "version": "26.29.6496",
+  "version": "26.30.6496",
   "channel": "stable",
-  "tag": "v26.29.6496",
-  "notes": "「检查更新」支持目录版整包自动更新：按当前构建形态（单文件 / 中文目录 / 英文目录）选择对应安装包，整包解压替换运行文件并保留用户配置；同步更新 6 个发布资产。",
+  "tag": "v26.30.6496",
+  "notes": "工具栏在窄窗口下自动折行，不再把图标挤出隐藏；标签栏鼠标悬停显示完整文件路径；修正自动更新清单来源与镜像列表。",
   "assets": [
     {
-      "name": "Notepad5-v26.29.6496-win64.zip",
+      "name": "Notepad5-v26.30.6496-win64.zip",
       "platform": "win-x64",
       "variant": "single",
-      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win64.zip",
-      "sha256": "cf03e56f9d0fd3ba845e30c2f7ec92164746209a490beb47a70258ff71e6e955",
-      "size": 1871205
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.30.6496/Notepad5-v26.30.6496-win64.zip",
+      "sha256": "cac0978b2f24a1b13557f49340404d41f47f2da04c29dc358c020c664cd6eb99",
+      "size": 1872564
     },
     {
-      "name": "Notepad5-v26.29.6496-win64-zh-folder.zip",
+      "name": "Notepad5-v26.30.6496-win64-zh-folder.zip",
       "platform": "win-x64",
       "variant": "folder-zh",
-      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win64-zh-folder.zip",
-      "sha256": "ec6ae13caab34dd8b41fd62acf4b7d4aea46cbf5a0e708e916bd493bda033866",
-      "size": 1872483
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.30.6496/Notepad5-v26.30.6496-win64-zh-folder.zip",
+      "sha256": "2f37eea451c53858e796ebf1daa1e5bc0c594b236b240d8b7aed50a632acb441",
+      "size": 1873119
     },
     {
-      "name": "Notepad5-v26.29.6496-win64-en-folder.zip",
+      "name": "Notepad5-v26.30.6496-win64-en-folder.zip",
       "platform": "win-x64",
       "variant": "folder-en",
-      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win64-en-folder.zip",
-      "sha256": "ebb82a51deb6d453cb0ad9452db4095f2c77b0b915dd40ebd686b735d820bac1",
-      "size": 1776502
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.30.6496/Notepad5-v26.30.6496-win64-en-folder.zip",
+      "sha256": "a84a22db3f82e3fdd20c39054888fe835c1194d2787e95341aa9ab240a4bb619",
+      "size": 1777144
     },
     {
-      "name": "Notepad5-v26.29.6496-win32.zip",
+      "name": "Notepad5-v26.30.6496-win32.zip",
       "platform": "win-x86",
       "variant": "single",
-      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win32.zip",
-      "sha256": "a3bc8d11ee7b7794f42cc45f7e7996163759c35e8c2ccdc940c522c9db035f1d",
-      "size": 2009059
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.30.6496/Notepad5-v26.30.6496-win32.zip",
+      "sha256": "2a697c48f5c99dbaa31cd461a64a484459934dbea72f6b635358c87760a12a64",
+      "size": 2009836
     },
     {
-      "name": "Notepad5-v26.29.6496-win32-zh-folder.zip",
+      "name": "Notepad5-v26.30.6496-win32-zh-folder.zip",
       "platform": "win-x86",
       "variant": "folder-zh",
-      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win32-zh-folder.zip",
-      "sha256": "c04938b6398c3d5b8c9095a8cc82d1aa4953bee9b2c1f97794818c59d6af13c2",
-      "size": 2009802
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.30.6496/Notepad5-v26.30.6496-win32-zh-folder.zip",
+      "sha256": "198f3877dc35d339c34fb244df154b7db7183e4bd215c145c0d9c5d6258789b2",
+      "size": 2010725
     },
     {
-      "name": "Notepad5-v26.29.6496-win32-en-folder.zip",
+      "name": "Notepad5-v26.30.6496-win32-en-folder.zip",
       "platform": "win-x86",
       "variant": "folder-en",
-      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.29.6496/Notepad5-v26.29.6496-win32-en-folder.zip",
-      "sha256": "0f8c8007f9c6ec9ef032c9fa591856a5793334b0b83db13f8ad803b331f1111a",
-      "size": 1913737
+      "url": "https://github.com/yuan71058/Notepad5/releases/download/v26.30.6496/Notepad5-v26.30.6496-win32-en-folder.zip",
+      "sha256": "61ac26cd89ab74199df8302394a3b90ff2111df1139b48fe14943c509588d176",
+      "size": 1914625
     }
   ]
 }
