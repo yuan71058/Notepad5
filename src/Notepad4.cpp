@@ -232,6 +232,8 @@ static WININFO wi;
 
 static int cyReBar;
 static int cyReBarFrame;
+// height of one toolbar row: the band cannot be made shorter than this
+static int cyToolbarRow;
 WindowPositionRecord positionRecord;
 
 static LPWSTR lpFileList[32];
@@ -1916,6 +1918,11 @@ static void PanelsFollowDocument() noexcept {
 static int s_iTabHot = -1;
 // index of the tab whose close button is under the mouse, or -1
 static int s_iTabHotClose = -1;
+// tooltip that shows the full path of the hovered tab
+static HWND s_hwndTabTip = nullptr;
+static TOOLINFO s_tiTabTip{};
+static WCHAR s_szTabTipText[MAX_PATH + 32];
+static int s_iTabTipIndex = -1;
 // tick of the last tab closed by the mouse: a double click that follows the close
 // button must not close the tab that slid under the pointer
 static DWORD s_dwTabCloseTick = 0;
@@ -1928,6 +1935,7 @@ void UpdateToolbar() noexcept;
 void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept;
 static void TabUpdateLabels() noexcept;
 static void TabUpdateVisibility(HWND hwnd) noexcept;
+static void TabTooltipHide() noexcept;
 #if NP2_ENABLE_APP_LOCALIZATION_DLL
 void PruneUnavailableLanguages(HMENU hmenu) noexcept;
 #endif
@@ -4540,6 +4548,7 @@ static void TabUpdateLabels() noexcept {
 	// indexes shift when tabs are added or closed, drop the stale hover index
 	s_iTabHot = -1;
 	s_iTabHotClose = -1;
+	TabTooltipHide();
 	TabSaveState();
 
 	// keep the control item count in sync with the tab array
@@ -4822,6 +4831,40 @@ static void TabSetHotClose(HWND hwnd, int index, const POINT &pt) noexcept {
 	}
 }
 
+static void TabTooltipHide() noexcept {
+	if (s_hwndTabTip != nullptr && s_iTabTipIndex >= 0) {
+		SendMessage(s_hwndTabTip, TTM_TRACKACTIVATE, FALSE, AsInteger<LPARAM>(&s_tiTabTip));
+	}
+	s_iTabTipIndex = -1;
+}
+
+// show the full document path below the hovered tab (or the untitled label)
+static void TabTooltipShow(HWND hwnd, int index) noexcept {
+	if (s_hwndTabTip == nullptr || index < 0 || index >= s_iTabCount) {
+		TabTooltipHide();
+		return;
+	}
+	if (s_iTabTipIndex == index) {
+		return;
+	}
+	LPCWSTR pszPath = (index == s_iTabActive) ? szCurFile : s_tab[index].szFile;
+	if (StrNotEmpty(pszPath)) {
+		lstrcpyn(s_szTabTipText, pszPath, COUNTOF(s_szTabTipText));
+	} else {
+		GetString(IDS_UNTITLED, s_szTabTipText, COUNTOF(s_szTabTipText));
+	}
+	s_tiTabTip.lpszText = s_szTabTipText;
+	SendMessage(s_hwndTabTip, TTM_UPDATETIPTEXT, 0, AsInteger<LPARAM>(&s_tiTabTip));
+	RECT rcItem{};
+	if (SendMessage(hwnd, TCM_GETITEMRECT, static_cast<WPARAM>(index), AsInteger<LPARAM>(&rcItem))) {
+		POINT pt = { rcItem.left, rcItem.bottom };
+		ClientToScreen(hwnd, &pt);
+		SendMessage(s_hwndTabTip, TTM_TRACKPOSITION, 0, MAKELPARAM(pt.x, pt.y));
+	}
+	SendMessage(s_hwndTabTip, TTM_TRACKACTIVATE, TRUE, AsInteger<LPARAM>(&s_tiTabTip));
+	s_iTabTipIndex = index;
+}
+
 // comctl32 paints a classic raised 3D frame over the outer pixels of every owner
 // drawn item; put the theme colours back on that band once it has finished.
 static void TabRepairItemFrames(HDC hdc) noexcept {
@@ -4880,6 +4923,7 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 		const int index = static_cast<int>(SendMessage(hwnd, TCM_HITTEST, 0, AsInteger<LPARAM>(&hti)));
 		TabSetHot(hwnd, index);
 		TabSetHotClose(hwnd, index, pt);
+		TabTooltipShow(hwnd, index);
 		TRACKMOUSEEVENT tme{};
 		tme.cbSize = sizeof(tme);
 		tme.dwFlags = TME_LEAVE;
@@ -4888,6 +4932,7 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 	} else if (msg == WM_MOUSELEAVE) {
 		TabSetHot(hwnd, -1);
 		TabSetHotClose(hwnd, -1, POINT{ -1, -1 });
+		TabTooltipHide();
 	} else if (msg == WM_PAINT) {
 		const LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
 		RECT rc;
@@ -4920,6 +4965,9 @@ static LRESULT CALLBACK TabSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 		TabRepairItemFrames(hdc);
 		ReleaseDC(hwnd, hdc);
 		return result;
+	}
+	if (msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN || msg == WM_MBUTTONDOWN) {
+		TabTooltipHide();
 	}
 	if (msg == WM_MBUTTONUP || msg == WM_LBUTTONDBLCLK) {
 		POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
@@ -5061,7 +5109,7 @@ static void CreateTabBar(HWND hwnd, HINSTANCE hInstance) noexcept {
 	}
 
 	hwndTab = CreateWindowEx(0, WC_TABCONTROL, nullptr,
-							 WS_CHILD | WS_CLIPSIBLINGS | TCS_FOCUSNEVER | TCS_TOOLTIPS | TCS_OWNERDRAWFIXED | TCS_FIXEDWIDTH,
+							 WS_CHILD | WS_CLIPSIBLINGS | TCS_FOCUSNEVER | TCS_OWNERDRAWFIXED | TCS_FIXEDWIDTH,
 							 0, 0, 0, 0, hwnd,
 							 AsPointer<HMENU, ULONG_PTR>(IDC_TABS), hInstance, nullptr);
 	if (hwndTab == nullptr) {
@@ -5071,6 +5119,23 @@ static void CreateTabBar(HWND hwnd, HINSTANCE hInstance) noexcept {
 		return;
 	}
 	SetWindowSubclass(hwndTab, TabSubclassProc, 1, 0);
+	// own tooltip: the control only shows the (ellipsized) label, this one shows
+	// the full document path; it is tracked manually from TabSubclassProc
+	s_hwndTabTip = CreateWindowEx(WS_EX_TOPMOST, TOOLTIPS_CLASS, nullptr,
+								  WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+								  CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
+								  hwndTab, nullptr, hInstance, nullptr);
+	if (s_hwndTabTip != nullptr) {
+		SendMessage(s_hwndTabTip, TTM_SETMAXTIPWIDTH, 0, MulDiv(800, static_cast<int>(g_uCurrentDPI), 96));
+		s_tiTabTip = {};
+		s_tiTabTip.cbSize = sizeof(s_tiTabTip);
+		s_tiTabTip.uFlags = TTF_TRACK | TTF_ABSOLUTE;
+		s_tiTabTip.hwnd = hwndTab;
+		s_tiTabTip.uId = 1;
+		s_tiTabTip.lpszText = s_szTabTipText;
+		SendMessage(s_hwndTabTip, TTM_ADDTOOL, 0, AsInteger<LPARAM>(&s_tiTabTip));
+	}
+	s_iTabTipIndex = -1;
 	if (hfontTabs != nullptr) {
 		if (s_hTabFont != nullptr) {
 			DeleteObject(s_hTabFont);
@@ -5524,6 +5589,41 @@ static void Toolbar_SetImageList(HWND hwndToolbar, HBITMAP hbmp, COLORREF crKey,
 	SendMessage(hwndToolbar, msgSetList, 0, AsInteger<LPARAM>(himl));
 }
 
+// The wrapable toolbar reports the height it needs for its current width, but
+// the band and the rebar keep the height they were created with, clipping every
+// row that wrapped below the first.  Follow the toolbar height with the band.
+static void ToolbarSyncHeight() noexcept {
+	if (hwndToolbar == nullptr || hwndReBar == nullptr) {
+		return;
+	}
+	RECT rcToolbar{};
+	if (!GetWindowRect(hwndToolbar, &rcToolbar)) {
+		return;
+	}
+	const int cyToolbar = rcToolbar.bottom - rcToolbar.top;
+	if (cyToolbar <= 0) {
+		return;
+	}
+	auto setBandHeight = [](int cyChild) noexcept {
+		REBARBANDINFO band{};
+		band.cbSize = sizeof(band);
+		band.fMask = RBBIM_CHILDSIZE;
+		band.cyMinChild = cyToolbarRow;
+		band.cyChild = cyChild;
+		band.cyMaxChild = 0x7FFF;
+		band.cyIntegral = 1;
+		SendMessage(hwndReBar, RB_SETBANDINFO, 0, AsInteger<LPARAM>(&band));
+	};
+	setBandHeight(cyToolbar);
+	RECT rcBand{};
+	SendMessage(hwndReBar, RB_GETRECT, 0, AsInteger<LPARAM>(&rcBand));
+	// the rebar adds its own frame around the band height
+	const int cyDelta = (rcBand.bottom - rcBand.top) - cyToolbar;
+	if (cyDelta != 0) {
+		setBandHeight(max(cyToolbar - cyDelta, cyToolbarRow));
+	}
+}
+
 void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	constexpr DWORD dwToolbarStyle = WS_TOOLBAR;
 	hwndToolbar = CreateWindowEx(0, TOOLBARCLASSNAME, nullptr, dwToolbarStyle,
@@ -5659,23 +5759,33 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	SendMessage(hwndReBar, RB_SETBARINFO, 0, AsInteger<LPARAM>(&rbi));
 
 	const BOOL bIsAppThemed = IsAppThemed();
-	REBARBANDINFO rbBand;
+	REBARBANDINFO rbBand{};
 	rbBand.cbSize = sizeof(REBARBANDINFO);
 	rbBand.fMask = /*RBBIM_COLORS | RBBIM_TEXT | RBBIM_BACKGROUND | */
 		RBBIM_STYLE | RBBIM_CHILD | RBBIM_CHILDSIZE /*| RBBIM_SIZE*/;
-	rbBand.fStyle	 = /*RBBS_CHILDEDGE |*//* RBBS_BREAK |*/ RBBS_FIXEDSIZE /*| RBBS_GRIPPERALWAYS*/;
+	// RBBS_VARIABLEHEIGHT lets the band grow to the wrapped toolbar height;
+	// RBBS_NOGRIPPER replaces RBBS_FIXEDSIZE, which also forbade that resize
+	rbBand.fStyle	 = /*RBBS_CHILDEDGE |*//* RBBS_BREAK |*/ RBBS_VARIABLEHEIGHT | RBBS_NOGRIPPER /*| RBBS_GRIPPERALWAYS*/;
 	if (bIsAppThemed) {
 		rbBand.fStyle |= RBBS_CHILDEDGE;
 	}
 	rbBand.hbmBack = nullptr;
 	rbBand.lpText = const_cast<LPWSTR>(L"Toolbar");
 	rbBand.hwndChild = hwndToolbar;
-	rbBand.cxMinChild = (rc.right - rc.left) * COUNTOF(tbbMainWnd);
-	rbBand.cyMinChild = (rc.bottom - rc.top) + 2 * rc.top;
+	// the band has to shrink with the window; the toolbar wraps inside the band
+	rbBand.cxMinChild = 0;
+	// a row is the item height: ToolbarSyncHeight() derives the band height from
+	// the toolbar window, keeping this as the floor for a single row
+	cyToolbarRow = rc.bottom - rc.top;
+	rbBand.cyMinChild = cyToolbarRow;
+	rbBand.cyChild = cyToolbarRow;
+	rbBand.cyMaxChild = 0x7FFF;
+	rbBand.cyIntegral = 1;
 	rbBand.cx		= 0;
 	SendMessage(hwndReBar, RB_INSERTBAND, static_cast<WPARAM>(-1), AsInteger<LPARAM>(&rbBand));
 
 	SetWindowPos(hwndReBar, nullptr, 0, 0, 0, 0, SWP_NOZORDER);
+	ToolbarSyncHeight();
 	GetWindowRect(hwndReBar, &rc);
 	cyReBar = rc.bottom - rc.top;
 	cyReBarFrame = bIsAppThemed ? 0 : 2;
@@ -5814,6 +5924,13 @@ void MsgSize(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 
 		//SendMessage(hwndToolbar, TB_GETITEMRECT, 0, (LPARAM)&rc);
 		SetWindowPos(hwndReBar, nullptr, 0, 0, cx, cyReBar, SWP_NOZORDER);
+		// the width change may wrap the toolbar onto more rows (or fold it back
+		// into one): grow/shrink the band and pick up the resulting rebar height
+		ToolbarSyncHeight();
+		RECT rcReBar{};
+		if (GetWindowRect(hwndReBar, &rcReBar)) {
+			cyReBar = rcReBar.bottom - rcReBar.top;
+		}
 		// the ReBar automatically sets the correct height
 		// calling SetWindowPos() with the height of one toolbar button
 		// causes the control not to temporarily use the whole client area
@@ -8943,6 +9060,8 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		case TBN_ENDADJUST:
 			DialogHook_Stop();
 			UpdateToolbar();
+			// a customized button set can be wider or narrower: re-wrap the toolbar
+			SendWMSize(hwnd);
 			break;
 
 		case TBN_QUERYDELETE:

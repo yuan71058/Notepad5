@@ -79,7 +79,7 @@ struct NP2PARAMS {
 //==== Toolbar Style ==========================================================
 #define WS_TOOLBAR (WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS |				\
 					TBSTYLE_TOOLTIPS | TBSTYLE_FLAT | TBSTYLE_ALTDRAG |		\
-					TBSTYLE_LIST | CCS_NODIVIDER | CCS_NOPARENTALIGN |		\
+					TBSTYLE_LIST | TBSTYLE_WRAPABLE | CCS_NODIVIDER | CCS_NOPARENTALIGN |		\
 					CCS_ADJUSTABLE)
 
 //==== ReBar Style ============================================================
